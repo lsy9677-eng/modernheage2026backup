@@ -58,4 +58,3 @@ export function readBankAlertFromLocation(locationLike = globalThis.location) {
         receivedAt: get('date') || get('bankDate') || new Date()
     };
 }
-
