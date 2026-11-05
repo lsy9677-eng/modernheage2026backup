@@ -8,8 +8,6 @@ export function parseKakaoBankDepositAlert({ title = '', text = '', receivedAt =
     const normalizedTitle = clean(title);
     const normalizedText = clean(text).replace(/\r\n?/g, '\n');
     const combined = `${normalizedTitle}\n${normalizedText}`.trim();
-    if (!combined.includes('카카오뱅크')) return { ok: false, reason: '카카오뱅크 알림이 아닙니다.' };
-
     const amountMatch = combined.match(/입금\s*([0-9][0-9,]*)\s*원/);
     if (!amountMatch) return { ok: false, reason: '입금 금액을 찾지 못했습니다.' };
 
