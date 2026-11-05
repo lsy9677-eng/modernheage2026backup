@@ -94,3 +94,13 @@ test('All inline application scripts and new modules parse', () => {
         assert.equal(result.status, 0, result.stderr);
     }
 });
+
+test('Bank alert draft initializes the member dues month picker', () => {
+    const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+    const applyStart = html.indexOf('window.applyBankAlertToLedger');
+    const applyEnd = html.indexOf('setTimeout(openPendingBankAlert', applyStart);
+    const applyCode = html.slice(applyStart, applyEnd);
+    assert.match(applyCode, /findMemberFromDesc\(description\)/);
+    assert.match(applyCode, /updateQuickMonthArea\(matchedMember\.name\)/);
+    assert.match(applyCode, /category === '월회비'/);
+});

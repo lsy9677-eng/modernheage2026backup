@@ -2301,6 +2301,11 @@ window.saveAndExit = () => {
         document.getElementById('tCat').value = category;
         document.getElementById('tAmt').value = amount;
         document.getElementById('tDesc').value = description;
+        // 입금 알림으로 채운 회원도 자동완성에서 직접 선택한 것처럼 처리해
+        // 월회비 납부 월 빠른 선택을 바로 사용할 수 있게 한다.
+        const matchedMember = category === '월회비' ? findMemberFromDesc(description) : null;
+        if (matchedMember) updateQuickMonthArea(matchedMember.name);
+        else resetSelectedDuesMonths();
         if (typeof window.onDescInput === 'function') window.onDescInput();
         window.closeBankAlertReview();
 
