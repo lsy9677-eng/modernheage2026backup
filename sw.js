@@ -1,5 +1,5 @@
 // modern-tennis-accounting SW - network first (no HTML caching)
-const CACHE_NAME = 'modern-tennis-accounting-v20261030_settings_07';
+const CACHE_NAME = 'modern-tennis-accounting-v20261105_bank_alert_01';
 const ASSETS = [
   './manifest.json',
   './modern-192.png',

@@ -1364,6 +1364,33 @@ th:first-child, td:first-child {
     </div>
 
 
+<!-- 카카오뱅크 입금 알림 확인 -->
+<div id="bankAlertModal" class="modal-wrap" style="display:none; z-index:2600;">
+  <div class="modal" style="max-width:460px;">
+    <button class="modal-close-x" onclick="closeBankAlertReview()">×</button>
+    <h3 style="margin-top:0;">🏦 입금 알림 확인</h3>
+    <div style="font-size:.8rem; color:#636e72; line-height:1.5; margin-bottom:12px;">
+      모던 계좌(7917) 입금입니다. 항목과 내용을 확인한 뒤 장부 입력란에 적용해 주세요. 자동 저장되지 않습니다.
+    </div>
+    <div id="bankAlertOriginal" style="white-space:pre-line; font-size:.78rem; line-height:1.45; background:#f5f6fa; border-radius:10px; padding:10px; margin-bottom:10px;"></div>
+    <label style="font-size:.74rem; color:#777;">입금일</label>
+    <input type="date" id="bankAlertDate">
+    <label style="font-size:.74rem; color:#777;">입금액</label>
+    <input type="number" id="bankAlertAmount">
+    <label style="font-size:.74rem; color:#777;">장부 항목</label>
+    <select id="bankAlertCategory">
+      <option value="월회비" selected>월회비 (기본)</option>
+      <option value="찬조금">찬조금</option>
+      <option value="가입비">가입비</option>
+      <option value="기타수입">기타수입</option>
+    </select>
+    <label style="font-size:.74rem; color:#777;">내용</label>
+    <input type="text" id="bankAlertDescription" placeholder="입금자 이름 또는 장부 내용">
+    <button class="btn-main" onclick="applyBankAlertToLedger()">장부 입력란에 적용</button>
+    <button class="btn-main" style="background:#eee; color:#333; margin-top:7px;" onclick="closeBankAlertReview()">취소</button>
+  </div>
+</div>
+
 <!-- 자동 복구점 관리 -->
 <div id="restorePointModal" class="modal-wrap" style="display:none; z-index:2500;">
   <div class="modal" style="max-width:520px;">
@@ -1384,6 +1411,7 @@ th:first-child, td:first-child {
     import { installAccountAccess } from './account-access.js?v=20261030_07';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
+    import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
     import { getDatabase, ref, set, get, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -2202,6 +2230,7 @@ window.saveAndExit = () => {
         lastAutoRestoreAt = Number(localStorage.getItem('modernAccountLastRestorePointAt') || 0);
         setTimeout(() => { if(window.isAdmin) createRestorePoint('Account login', false); }, 1200);
         setTimeout(() => { if(window.isAdmin) window.refreshRestoreHealth(true); }, 250);
+        setTimeout(() => { if(window.isAdmin) openPendingBankAlert(); }, 350);
     }});
     installCalendarReminders({ getEvents: () => window.events || [], getMembers: () => visibleRoster(window.members || []) });
     watchRosterYear(() => { if(typeof window.renderAll === 'function') window.renderAll(); });
@@ -2219,6 +2248,68 @@ window.saveAndExit = () => {
     function formatStandard(amount) {
         return amount ? amount.toLocaleString() + "원" : '0원';
     }
+
+    let pendingBankAlert = readBankAlertFromLocation();
+    let reviewedBankDeposit = null;
+
+    function clearBankAlertFromAddress() {
+        const url = new URL(location.href);
+        ['bankAlert', 'bankText', 'bankTitle', 'bankDate'].forEach(key => url.searchParams.delete(key));
+        url.hash = '';
+        history.replaceState(null, '', `${url.pathname}${url.search}`);
+    }
+
+    function openPendingBankAlert() {
+        if (!pendingBankAlert || !window.isAdmin) return;
+        const parsed = parseKakaoBankDepositAlert(pendingBankAlert);
+        pendingBankAlert = null;
+        clearBankAlertFromAddress();
+        if (!parsed.ok) {
+            if (!parsed.ignored) alert(`입금 알림을 불러오지 못했습니다.\n${parsed.reason}`);
+            return;
+        }
+        reviewedBankDeposit = parsed;
+        document.getElementById('bankAlertOriginal').textContent = `${parsed.title}\n${parsed.text}`.trim();
+        document.getElementById('bankAlertDate').value = parsed.date;
+        document.getElementById('bankAlertAmount').value = parsed.amount;
+        document.getElementById('bankAlertCategory').value = '월회비';
+        document.getElementById('bankAlertDescription').value = parsed.sender;
+        document.getElementById('bankAlertModal').style.display = 'flex';
+    }
+    window.openPendingBankAlert = openPendingBankAlert;
+
+    window.closeBankAlertReview = () => {
+        reviewedBankDeposit = null;
+        document.getElementById('bankAlertModal').style.display = 'none';
+    };
+
+    window.applyBankAlertToLedger = () => {
+        if (!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
+        if (!reviewedBankDeposit) return alert('확인할 입금 알림이 없습니다.');
+        const date = document.getElementById('bankAlertDate').value;
+        const amount = Number(document.getElementById('bankAlertAmount').value);
+        const category = document.getElementById('bankAlertCategory').value;
+        const description = document.getElementById('bankAlertDescription').value.trim();
+        if (!date || !Number.isSafeInteger(amount) || amount <= 0 || !description) {
+            return alert('입금일, 입금액, 내용을 확인해 주세요.');
+        }
+
+        window.goTab('ledger', document.querySelector('.nav-item'));
+        document.getElementById('tDate').value = date;
+        document.getElementById('tType').value = 'income';
+        window.setCategories();
+        document.getElementById('tCat').value = category;
+        document.getElementById('tAmt').value = amount;
+        document.getElementById('tDesc').value = description;
+        if (typeof window.onDescInput === 'function') window.onDescInput();
+        window.closeBankAlertReview();
+
+        const formCard = document.getElementById('tDate').closest('.card');
+        formCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => document.getElementById('btnAdd')?.focus(), 350);
+    };
+
+    setTimeout(openPendingBankAlert, 500);
 
     // --- 장부 ---
     window.setCategories = () => {

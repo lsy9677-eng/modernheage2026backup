@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { OWNER_EMAIL, resolveRole, canManage, canManageMatch } from '../access-policy.js';
 import { privatizeMatchTree, findPhoneLikePaths, toPublicAccountMember, isPhoneValue } from '../member-privacy.js';
 
@@ -88,8 +89,8 @@ test('All inline application scripts and new modules parse', () => {
             assert.equal(result.status, 0, `${page}: ${result.stderr}`);
         }
     }
-    for (const file of ['account-access.js', 'settings-view.js', 'access-policy.js', 'member-privacy.js']) {
-        const result = spawnSync(process.execPath, ['--check', new URL('../' + file, import.meta.url).pathname.replace(/^\/(\w:)/, '$1')], { encoding: 'utf8' });
+    for (const file of ['account-access.js', 'settings-view.js', 'access-policy.js', 'member-privacy.js', 'bank-alert.js']) {
+        const result = spawnSync(process.execPath, ['--check', fileURLToPath(new URL('../' + file, import.meta.url))], { encoding: 'utf8' });
         assert.equal(result.status, 0, result.stderr);
     }
 });
