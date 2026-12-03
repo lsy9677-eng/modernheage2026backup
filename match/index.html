@@ -403,6 +403,18 @@
         .sb-val { font-size: 0.95rem; font-weight: 800; color: #1e293b; line-height: 1.4; word-break: keep-all; }
 
         /* MVP 및 기타 스타일 */
+        #mvpNoticeDialog { width:min(92vw,520px); max-height:88vh; padding:0; border:none; border-radius:16px; color:#172e52; background:#fff; box-shadow:0 14px 55px #0005; }
+        #mvpNoticeDialog::backdrop { background:#0f1e3ab5; }
+        .mvp-notice-tools, .mvp-list-tools { display:flex; align-items:center; justify-content:flex-end; gap:6px; flex-wrap:wrap; }
+        .mvp-list-tools { padding:6px; }
+        .mvp-list-tools .btn-action { width:auto; min-height:38px; padding:6px 10px; font-size:.82rem; margin:0; }
+        .mvp-list-tools button:disabled { cursor:default; opacity:.55; }
+        .mvp-notice-tools { padding:10px 14px; background:#fff; border-bottom:1px solid #e2eaf7; position:sticky; top:0; }
+        .mvp-notice-tools > * { font:inherit; font-size:.85rem; padding:7px 10px; border:1px solid #d1dcec; border-radius:7px; background:#fff; color:#172e52; text-decoration:none; cursor:pointer; margin:0; }
+        .mvp-notice-tools > a { background:#176766; border-color:#176766; color:#fff; font-weight:700; }
+        .mvp-notice-preview { display:block; width:100%; height:auto; }
+        .mvp-notice-help { margin:0; padding:10px 14px; font-size:.78rem; }
+        .mvp-notice-status:empty { display:none; }
         .mvp-btn { 
             background: var(--ball-yellow); color: var(--text-main); border: none; 
             padding: 6px 12px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; 
@@ -2184,6 +2196,17 @@
         <button class="btn-action bg-gray" onclick="closeModal('mvpModal')">닫기</button>
     </div>
 </div>
+
+<dialog id="mvpNoticeDialog" aria-label="MVP 순위 공지 이미지">
+    <form method="dialog" class="mvp-notice-tools">
+        <a data-mvp-image-download>PNG 다운로드</a>
+        <button type="button" data-mvp-image-share hidden>공유</button>
+        <button type="submit">닫기</button>
+    </form>
+    <p class="mvp-notice-help">다운로드가 안 되면 이미지를 길게 눌러 저장해 보세요.</p>
+    <p class="mvp-notice-help mvp-notice-status" data-mvp-image-status role="status"></p>
+    <img class="mvp-notice-preview" data-mvp-image-preview alt="">
+</dialog>
 
 <div id="mvpDetailModal" class="modal-overlay" onclick="closeModal('mvpDetailModal')" style="z-index:3200;">
     <div class="modal" onclick="event.stopPropagation()">
@@ -4908,8 +4931,9 @@ window.calculateMVP = function(targetYear) {
                     ${sortedYears.map(y => `<option value="${y}">${y} 시즌</option>`).join('')}
                 </select>
             </div>
-            <div style="text-align:right; margin-bottom:5px;">
-                <button class="btn-action bg-teal" style="width:auto; padding:6px 12px; font-size:0.85rem;" onclick="openMVPFullReport()">📋 전체 리포트</button>
+            <div class="mvp-list-tools">
+                <button type="button" id="mvpNoticeButton" class="btn-action bg-teal" onclick="openMVPNoticeImage(this)">공지용 이미지 저장</button>
+                <button type="button" class="btn-action bg-teal" onclick="openMVPFullReport()">📋 전체 리포트</button>
             </div>
             <div id="mvpListContent"></div>
         `;
@@ -4919,10 +4943,37 @@ window.calculateMVP = function(targetYear) {
         document.getElementById('mvpModal').style.display = 'flex';
     }
 
+    let showMvpNotice;
+    let mvpNoticeBusy = false;
+    window.openMVPNoticeImage = async (button) => {
+        const selector = document.getElementById('mvpYearSelector');
+        if (!selector || button.disabled || mvpNoticeBusy) return;
+        const year = selector.value;
+        const list = window.calculateMVP(year);
+        if (!list.length) return;
+        button.disabled = true;
+        mvpNoticeBusy = true;
+        try {
+            if (!showMvpNotice) {
+                const { bindMvpRankingNotice } = await import('./mvp-ranking-image.mjs?v=20261203_01');
+                showMvpNotice = bindMvpRankingNotice(document.getElementById('mvpNoticeDialog'));
+            }
+            await showMvpNotice(year, list);
+        } catch (error) {
+            console.error('MVP notice export failed:', error);
+            alert('공지용 이미지를 만들지 못했습니다. 다시 시도해 주세요.');
+        } finally {
+            mvpNoticeBusy = false;
+            button.disabled = !window.calculateMVP(selector.value).length;
+        }
+    };
+
     // [신규] 선택된 연도 리스트 렌더링
     window.renderMVPList = (year) => {
         const listContent = document.getElementById('mvpListContent');
-        const list = window.calculateMVP(year); 
+        const list = window.calculateMVP(year);
+        const noticeButton = document.getElementById('mvpNoticeButton');
+        if (noticeButton) noticeButton.disabled = mvpNoticeBusy || list.length === 0;
 
         if(list.length === 0) {
             listContent.innerHTML = `<div style="padding:20px; text-align:center; color:#888;">${year}년도 MVP 기록이 없습니다.</div>`;
