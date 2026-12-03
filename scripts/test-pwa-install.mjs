@@ -65,7 +65,7 @@ test('설치된 앱을 실행하거나 은행 알림으로 열었을 때는 팝�
         { hash: '#bank-alert?test=1' }, { search: '?bankText=test' },
     ]) {
         const d = demo(flags);
-        assert.equal(d.offer().event.defaultPrevented, false);
+        assert.equal(d.offer().event.defaultPrevented, true);
         assert.equal(d.panel.hidden, true);
     }
 });
@@ -118,7 +118,7 @@ test('브라우저 확인 창에서 거절해도 같은 페이지에서 바로 �
     d.action.click();
     await new Promise(setImmediate);
     assert.equal(d.panel.hidden, true);
-    assert.equal(d.offer().event.defaultPrevented, false);
+    assert.equal(d.offer().event.defaultPrevented, true);
 });
 
 test('데스크톱에서는 이 모바일 팝업을 띄우지 않는다', () => {

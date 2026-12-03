@@ -66,8 +66,9 @@
     }
 
     if (android) window.addEventListener('beforeinstallprompt', event => {
-        if (!canOffer() || prompting || typeof event.prompt !== 'function') return;
-        event.preventDefault();
+        if (typeof event.prompt !== 'function') return;
+        event.preventDefault(); // Always suppress the default infobar, including during dismissal cooldown.
+        if (!canOffer() || prompting) return;
         deferredPrompt = event;
         showOffer(true);
     });
