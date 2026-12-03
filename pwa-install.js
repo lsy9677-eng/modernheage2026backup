@@ -13,14 +13,50 @@
     const android = /Android/i.test(ua) || navigator.userAgentData?.platform === 'Android';
     if (!appleMobile && !android) return;
 
+    const kakao = /KAKAOTALK/i.test(ua);
     const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|\bwv\b/i.test(ua);
     const appMode = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)');
-    // An android-app referrer can be KakaoTalk handing a link to Chrome, not an installed app.
-    const hasLaunchedAsApp = () => appMode.matches || navigator.standalone === true;
+    const hasLaunchedAsApp = () => appMode.matches || navigator.standalone === true
+        || document.referrer.startsWith('android-app://');
     const fromBankAlert = () => {
         const query = new URLSearchParams(window.location.search);
         return window.location.hash.startsWith('#bank-alert') || query.has('bankAlert') || query.has('bankText');
     };
+    // KakaoTalk's embedded browser can only explain how to install. Its dismissal
+    // applies to this opening, not future openings or the regular Chrome session.
+    if (kakao) {
+        const allowGuide = () => !appMode.matches && navigator.standalone !== true && !fromBankAlert();
+        if (!allowGuide()) return;
+        action.disabled = false;
+        action.textContent = '설치 안내';
+        action.setAttribute('aria-controls', 'accountingInstallHelp');
+        action.setAttribute('aria-expanded', 'false');
+        help.textContent = appleMobile
+            ? '카카오톡 메뉴에서 Safari로 열어 주세요. Safari에서 공유 → 홈 화면에 추가를 눌러 주세요.'
+            : '카카오톡 메뉴에서 다른 브라우저로 열기 → Chrome을 선택하세요. Chrome 오른쪽 위 ⋮ → 홈 화면에 추가 → 설치를 누르면 됩니다.';
+        help.hidden = true;
+        panel.hidden = false;
+        action.addEventListener('click', () => {
+            help.hidden = !help.hidden;
+            action.textContent = help.hidden ? '설치 안내' : '안내 접기';
+            action.setAttribute('aria-expanded', String(!help.hidden));
+        });
+        const dismissGuide = () => { panel.hidden = true; };
+        dismiss.addEventListener('click', dismissGuide);
+        panel.addEventListener('keydown', event => {
+            if (event.key === 'Escape') dismissGuide();
+        });
+        window.addEventListener('beforeinstallprompt', event => event.preventDefault());
+        window.addEventListener('appinstalled', dismissGuide);
+        window.addEventListener('hashchange', () => {
+            if (!allowGuide()) dismissGuide();
+        });
+        appMode.addEventListener?.('change', () => {
+            if (!allowGuide()) dismissGuide();
+        });
+        return;
+    }
+
     const dismissKey = 'modernAccountingInstallDismissedAt';
     const cooldown = 7 * 24 * 60 * 60 * 1000;
     let deferredPrompt = null;
@@ -58,8 +94,8 @@
         help.textContent = appleMobile
             ? (safari ? 'Safari에서 공유 → 홈 화면에 추가를 눌러 주세요.'
                 : '이 링크를 Safari에서 열고 공유 → 홈 화면에 추가를 눌러 주세요.')
-            : (inApp ? '앱 내 브라우저 메뉴에서 Chrome으로 열어 주세요. Chrome에서 설치창이 안 뜨면 오른쪽 위 ⋮ → 홈 화면에 추가 → 설치를 눌러 주세요.'
-                : '브라우저 메뉴(⋮) → 홈 화면에 추가 → 설치를 눌러 주세요. 메뉴에 앱 설치가 바로 보이면 그 항목을 선택하세요.');
+            : (inApp ? '메뉴(⋮)에서 Chrome으로 열어 주세요. Chrome 메뉴에서 앱 설치 또는 홈 화면에 추가를 선택할 수 있어요.'
+                : '브라우저 메뉴(⋮)에서 앱 설치 또는 홈 화면에 추가를 선택해 주세요.');
         action.textContent = '설치 방법';
         help.hidden = false;
         panel.hidden = false;
@@ -115,7 +151,7 @@
         if (fromBankAlert()) panel.hidden = true;
     });
 
-    // Keep a manual path visible on first arrival, including a handoff from KakaoTalk.
-    // An Android browser can upgrade the button when its native prompt becomes available.
-    showOffer(false);
+    // Ordinary Chromium tabs show this offer only when the browser says installation is available.
+    // iOS and embedded webviews cannot offer a programmatic install, so show manual instructions there.
+    if (appleMobile || (android && inApp)) showOffer(false);
 })();
