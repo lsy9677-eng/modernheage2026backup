@@ -45,9 +45,21 @@ function demo({ ua = chrome, appMode = false, standalone = false, referrer = '',
     return { panel, action, dismiss, help, window, offer, storage };
 }
 
-test('Android에서는 설치 가능한 경우만 표시하고 실제 버튼 터치로 설치 확인을 연다', async () => {
+test('카카오톡에서 크롬으로 열면 브라우저 설치 이벤트 없이도 설치 안내가 보인다', () => {
+    for (const referrer of ['', 'android-app://com.kakao.talk', 'https://talk.kakao.com/']) {
+        const d = demo({ referrer });
+        assert.equal(d.panel.hidden, false);
+        assert.equal(d.action.textContent, '설치 방법');
+        d.action.click();
+        assert.match(d.help.textContent, /홈 화면에 추가 → 설치/);
+        assert.equal(d.help.hidden, false);
+    }
+});
+
+test('안드로이드에서 설치 준비가 되면 실제 버튼 터치로 설치 확인을 연다', async () => {
     const d = demo();
-    assert.equal(d.panel.hidden, true);
+    assert.equal(d.panel.hidden, false);
+    assert.equal(d.action.textContent, '설치 방법');
     const offered = d.offer();
     assert.equal(offered.event.defaultPrevented, true);
     assert.equal(d.panel.hidden, false);
@@ -61,7 +73,7 @@ test('Android에서는 설치 가능한 경우만 표시하고 실제 버튼 터
 
 test('설치된 앱을 실행하거나 은행 알림으로 열었을 때는 팝업이 나타나지 않는다', () => {
     for (const flags of [
-        { appMode: true }, { standalone: true }, { referrer: 'android-app://dev.example' },
+        { appMode: true }, { standalone: true },
         { hash: '#bank-alert?test=1' }, { search: '?bankText=test' },
     ]) {
         const d = demo(flags);
@@ -76,6 +88,7 @@ test('나중에 버튼을 누르면 다시 방문해도 바로 뜨지 않는다'
     d.dismiss.click();
     assert.equal(d.panel.hidden, true);
     const second = demo({ storage: d.storage });
+    assert.equal(second.panel.hidden, true);
     second.offer();
     assert.equal(second.panel.hidden, true);
 });

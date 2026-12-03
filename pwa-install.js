@@ -15,8 +15,8 @@
 
     const inApp = /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|\bwv\b/i.test(ua);
     const appMode = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui), (display-mode: window-controls-overlay)');
-    const hasLaunchedAsApp = () => appMode.matches || navigator.standalone === true
-        || document.referrer.startsWith('android-app://');
+    // An android-app referrer can be KakaoTalk handing a link to Chrome, not an installed app.
+    const hasLaunchedAsApp = () => appMode.matches || navigator.standalone === true;
     const fromBankAlert = () => {
         const query = new URLSearchParams(window.location.search);
         return window.location.hash.startsWith('#bank-alert') || query.has('bankAlert') || query.has('bankText');
@@ -58,8 +58,8 @@
         help.textContent = appleMobile
             ? (safari ? 'Safari에서 공유 → 홈 화면에 추가를 눌러 주세요.'
                 : '이 링크를 Safari에서 열고 공유 → 홈 화면에 추가를 눌러 주세요.')
-            : (inApp ? '메뉴(⋮)에서 Chrome으로 열어 주세요. Chrome 메뉴에서 앱 설치 또는 홈 화면에 추가를 선택할 수 있어요.'
-                : '브라우저 메뉴(⋮)에서 앱 설치 또는 홈 화면에 추가를 선택해 주세요.');
+            : (inApp ? '앱 내 브라우저 메뉴에서 Chrome으로 열어 주세요. Chrome에서 설치창이 안 뜨면 오른쪽 위 ⋮ → 홈 화면에 추가 → 설치를 눌러 주세요.'
+                : '브라우저 메뉴(⋮) → 홈 화면에 추가 → 설치를 눌러 주세요. 메뉴에 앱 설치가 바로 보이면 그 항목을 선택하세요.');
         action.textContent = '설치 방법';
         help.hidden = false;
         panel.hidden = false;
@@ -115,7 +115,7 @@
         if (fromBankAlert()) panel.hidden = true;
     });
 
-    // Ordinary Chromium tabs show this offer only when the browser says installation is available.
-    // iOS and embedded webviews cannot offer a programmatic install, so show manual instructions there.
-    if (appleMobile || (android && inApp)) showOffer(false);
+    // Keep a manual path visible on first arrival, including a handoff from KakaoTalk.
+    // An Android browser can upgrade the button when its native prompt becomes available.
+    showOffer(false);
 })();
