@@ -136,6 +136,33 @@
       ".read": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
       ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
     },
+    "auditReports": {
+      "$year": {
+        ".read": "$year.matches(/^[0-9]{4}$/) && ((auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) || (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email) && auth.token.email_verified == true)))",
+        "$uid": {
+          ".write": "$year.matches(/^[0-9]{4}$/) && (auth != null && auth.uid == $uid) && (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email) && auth.token.email_verified == true)) && newData.exists()",
+          ".validate": "newData.hasChildren(['checked','name','sig','signedAt','reportHash'])",
+          "checked": {
+            ".validate": "newData.val() == true"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val() == root.child('accountAccess/roles').child(auth.uid).child('name').val()"
+          },
+          "sig": {
+            ".validate": "newData.isString() && newData.val().beginsWith('data:image/png;base64,') && newData.val().length > 30 && newData.val().length <= 200000"
+          },
+          "signedAt": {
+            ".validate": "newData.isNumber() && newData.val() == now"
+          },
+          "reportHash": {
+            ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "accountAccess": {
       "roles": {
         ".read": "auth != null && auth.token.email == 'canyone2@naver.com'",
@@ -144,7 +171,7 @@
           ".write": "auth != null && auth.token.email == 'canyone2@naver.com'",
           ".validate": "newData.hasChildren(['role','email','name','grantedAt','grantedBy'])",
           "role": {
-            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'revoked'"
+            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'revoked'"
           },
           "email": {
             ".validate": "newData.isString() && newData.val().length <= 254"
@@ -182,7 +209,7 @@
             ".validate": "newData.val() == 'pending' || newData.val() == 'approved' || newData.val() == 'rejected' || newData.val() == 'revoked'"
           },
           "requestedRole": {
-            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director'"
+            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor'"
           },
           "requestedAt": {
             ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"

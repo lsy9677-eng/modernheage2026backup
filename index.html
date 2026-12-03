@@ -876,7 +876,12 @@ th:first-child, td:first-child {
         <button class="viewer-close-btn" onclick="closeAuditReport()">닫기</button>
         <button class="viewer-print-btn" onclick="window.print()">🖨 인쇄</button>
         <button class="viewer-image-btn" onclick="captureElement('auditReportPaper', '감사승인보고서')">📸 이미지 저장</button>
-        <button class="audit-sign-btn" id="btnUnlockAudit" onclick="unlockAuditMode()">🔐 감사 승인 모드</button>
+        <button class="audit-sign-btn" id="btnUnlockAudit" onclick="unlockAuditMode()" style="display:none;">✍️ 증빙 확인·서명</button>
+        <details id="auditLegacyBlock" hidden style="margin:8px 0;">
+            <summary>이전 방식 감사 서명 보기 (연도 미기록)</summary>
+            <p id="auditLegacyName"></p>
+            <img id="auditLegacySignature" alt="이전 방식으로 저장된 감사 서명" width="180" height="90">
+        </details>
         
         <div class="a4-paper" id="auditReportPaper">
             <div class="a4-header">
@@ -929,18 +934,19 @@ th:first-child, td:first-child {
                         위 결산 내용과 영수증 등 증빙서류가 일치함을 확인하였습니다.
                     </label>
                 </div>
+                <p id="auditApprovalStatus" role="status" aria-live="polite" style="font-size:0.9rem;"></p>
                 <p id="auditDateLine" style="margin-bottom:20px;">2024년 00월 00일</p>
                 
                 <div class="signature-box">
                     <span style="font-size:14pt; font-weight:bold;">감 사 : </span>
-                    <input type="text" id="auditNameInput" class="audit-input-name" placeholder="이름" disabled>
+                    <input type="text" id="auditNameInput" class="audit-input-name" aria-label="감사 이름" placeholder="이름" readonly disabled>
                     <span style="font-size:14pt; font-weight:bold;"> (인)</span>
                     
                     <canvas id="sigCanvas" class="signature-pad locked" width="180" height="90"></canvas>
                     
                     <div id="auditControlsArea" class="audit-controls" style="text-align:center; margin-top:5px; display:none;">
                         <button class="btn-sub" style="font-size:0.7rem; color:red;" onclick="clearSignature()">지우기</button>
-                        <button class="btn-sub" style="font-size:0.7rem; background:blue; color:white;" onclick="saveAuditData()">승인 저장</button>
+                        <button class="btn-sub" style="font-size:0.7rem; background:blue; color:white;" id="auditSaveApproval" onclick="saveAuditData()">서명 저장</button>
                     </div>
                 </div>
             </div>
@@ -1410,12 +1416,14 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261030_07';
+    import { installAccountAccess } from './account-access.js?v=20261203_audit';
+    import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
+    import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
     import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref, set, get, onValue, remove, update } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref, set, get, onValue, remove, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
    const firebaseConfig = {
   apiKey: "AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",
@@ -1704,10 +1712,11 @@ window.onload = () => {
         const applyClubData = async () => {
             document.getElementById('loadingOverlay').style.display = 'none';
             const data = clubData;
-            let mirror = {};
+            let mirror = {}, auditMirrorReady = false;
             try {
                 const mirrorSnap = await get(ref(db, `${SAFETY_ROOT}/liveMirror`));
                 mirror = mirrorSnap.val() || {};
+                auditMirrorReady = true;
             } catch(e) {
                 console.warn('안전 미러 읽기 실패(본 데이터는 계속 사용):', e);
             }
@@ -1739,6 +1748,7 @@ window.onload = () => {
             window.events = data.events || [];
             window.settings = data.settings || {};
             if(data.auditState) window.auditState = data.auditState;
+            window.auditDataReady = auditMirrorReady && ['trans','transItems','deletedTrans'].every(key => Object.hasOwn(data, key));
 
             // 데이터가 비어 있어도 자동 초기화/덮어쓰기를 절대 하지 않음
             if(window.settings && window.settings.fees) currentFees = { ...DEFAULT_FEES, ...window.settings.fees };
@@ -2226,7 +2236,7 @@ window.saveAndExit = () => {
         if(typeof window.renderAccessSettings === 'function') window.renderAccessSettings();
     }
 
-    installAccountAccess({ app, auth, db, onManagerChange: watchAccountMembers, refreshUI: () => {
+    installAccountAccess({ app, auth, db, onManagerChange: watchAccountMembers, onAuditIdentityChange: () => window.closeAuditReport?.(), refreshUI: () => {
         if(typeof window.renderAll === 'function') window.renderAll(); else updateAdminUI();
     }, onManagerReady: () => {
         lastAutoRestoreAt = Number(localStorage.getItem('modernAccountLastRestorePointAt') || 0);
@@ -4555,17 +4565,39 @@ function initReportYears() {
         if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
     }
 
-    window.openAuditReport = () => {
+    let auditSession = null, auditViewerEpoch = 0, auditSaving = false, signatureDrawn = false;
+    const auditEl = id => document.getElementById(id);
+    const auditCanEdit = () => !!auditSession?.ready && !!auth.currentUser && !!window.auditIdentity
+        && window.auditIdentity.uid === auth.currentUser.uid && auditSession.uid === auth.currentUser.uid
+        && auditSession.identityName === window.auditIdentity.name;
+    const auditStatus = text => { auditEl('auditApprovalStatus').textContent = text; };
+    const drawStoredAudit = (name, signature, checked, epoch) => {
+        const pad = auditEl('sigCanvas'), context = pad.getContext('2d');
+        auditEl('auditCheckReceipt').checked = checked === true;
+        auditEl('auditNameInput').value = name || '';
+        context.clearRect(0, 0, pad.width, pad.height);
+        if (typeof signature === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature)) {
+            const img = new Image();
+            img.onload = () => {
+                if (epoch === auditViewerEpoch && !window.isAuditMode) context.drawImage(img, 0, 0, pad.width, pad.height);
+            };
+            img.src = signature;
+        }
+    };
+
+    window.openAuditReport = async () => {
+        const year = auditEl('reportYear').value;
+        if (!/^\d{4}$/.test(year)) return;
+        const epoch = ++auditViewerEpoch;
         const metaViewport = document.querySelector('meta[name="viewport"]');
         if (metaViewport) metaViewport.setAttribute('content', 'width=1024, user-scalable=yes'); 
-        const year = document.getElementById('reportYear').value;
         const now = getKoreaParts();
         document.getElementById('auditTitle').innerText = `${year}년도 감사 보고서`;
         document.getElementById('auditDateLine').innerText = `${now.year}년 ${now.month}월 ${now.day}일`;
 
         const filtered = window.trans.filter(t => t.date.startsWith(year));
         let totalInc = 0, totalExp = 0;
-        let monthly = {}, catsInc = {}, catsExp = {};
+        let monthly = {}, catsInc = Object.create(null), catsExp = Object.create(null);
         for(let i=1; i<=12; i++) monthly[String(i).padStart(2,'0')] = { inc:0, exp:0 };
 
         filtered.forEach(t => {
@@ -4591,6 +4623,7 @@ function initReportYears() {
         });
         document.getElementById('auditMonthlyBody').innerHTML = mHtml || '<tr><td colspan="5">내역 없음</td></tr>';
 
+        const auditLabel = value => String(value).replace(/[&<>]/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;'}[char]));
         const incKeys = Object.keys(catsInc); const expKeys = Object.keys(catsExp);
         const maxRows = Math.max(incKeys.length, expKeys.length);
         let mergedHtml = '';
@@ -4599,83 +4632,169 @@ function initReportYears() {
             for(let i=0; i<maxRows; i++) {
                 const iKey = incKeys[i] || ''; const iVal = iKey ? formatStandard(catsInc[iKey]) : '';
                 const eKey = expKeys[i] || ''; const eVal = eKey ? formatStandard(catsExp[eKey]) : '';
-                mergedHtml += `<tr><td style="background:#f9f9f9;">${iKey}</td><td class="money" style="color:blue; border-right: 2px solid #ccc;">${iVal}</td><td style="background:#f9f9f9;">${eKey}</td><td class="money" style="color:red;">${eVal}</td></tr>`;
+                mergedHtml += `<tr><td style="background:#f9f9f9;">${auditLabel(iKey)}</td><td class="money" style="color:blue; border-right: 2px solid #ccc;">${iVal}</td><td style="background:#f9f9f9;">${auditLabel(eKey)}</td><td class="money" style="color:red;">${eVal}</td></tr>`;
             }
             mergedHtml += `<tr style="background:#e3f2fd; font-weight:bold; border-top:2px solid #aaa;"><td style="text-align:center;">수입 합계</td><td class="money" style="color:blue; border-right: 2px solid #ccc;">${formatStandard(totalInc)}</td><td style="text-align:center;">지출 합계</td><td class="money" style="color:red;">${formatStandard(totalExp)}</td></tr>`;
         }
         document.getElementById('auditCatMergedBody').innerHTML = mergedHtml;
 
-        const audit = window.auditState || { checked: false, name: "", sig: null };
-        document.getElementById('auditCheckReceipt').checked = audit.checked;
-        document.getElementById('auditNameInput').value = audit.name;
-        const ctx = document.getElementById('sigCanvas').getContext('2d');
-        ctx.clearRect(0, 0, 250, 120); 
-        if(audit.sig) { const img = new Image(); img.onload = () => ctx.drawImage(img, 0, 0); img.src = audit.sig; }
+        const user = auth.currentUser;
+        const role = window.accountRole;
+        const input = auditReportInput(year, window.trans);
+        auditSession = { year, epoch, input, uid: user?.uid, identityName: window.auditIdentity?.name, ready: false };
+        window.isAuditMode = false;
+        disableAuditInputs();
+        drawStoredAudit('', null, false, epoch);
+        auditStatus('');
+        auditEl('auditReportPage').style.display = 'block';
 
-        window.isAuditMode = false; disableAuditInputs();
-        document.getElementById('auditReportPage').style.display = 'block';
-    }
+        const legacy = window.auditState;
+        const legacyBlock = auditEl('auditLegacyBlock'), legacySignature = auditEl('auditLegacySignature');
+        legacyBlock.open = false;
+        legacyBlock.hidden = !(window.isAdmin && legacy?.checked && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(legacy.sig || ''));
+        if (legacyBlock.hidden) {
+            legacySignature.removeAttribute('src');
+            auditEl('auditLegacyName').textContent = '';
+        } else {
+            legacySignature.src = legacy.sig;
+            auditEl('auditLegacyName').textContent = legacy.name || '';
+        }
+        if (!canViewSignedAudits(role) || !user) return;
+        if (role === 'auditor' && !window.auditIdentity) {
+            auditStatus('내 계정에서 이메일을 확인한 뒤 감사 보고서를 다시 열어 주세요.');
+            return;
+        }
+        if (!window.auditDataReady) {
+            auditStatus('거래 내역이 아직 확인되지 않았습니다. 동기화 후 보고서를 다시 열어 주세요.');
+            return;
+        }
+        auditStatus('서명 상태 확인 중…');
+        try {
+            const [hash, snapshot] = await Promise.all([
+                hashAuditReport(input), get(ref(db, `auditReports/${year}`))
+            ]);
+            if (epoch !== auditViewerEpoch || role !== window.accountRole || user.uid !== auth.currentUser?.uid) return;
+            Object.assign(auditSession, { hash, ready: true });
+            const approvals = snapshot.val();
+            const approved = selectAuditApproval(approvals, hash, user.uid);
+            drawStoredAudit(approved?.name, approved?.sig, approved?.checked, epoch);
+            auditStatus(approved ? '감사 계정 서명 완료'
+                : approvals ? '보고서의 거래 내역이 바뀌었습니다. 변경된 내역을 확인한 뒤 서명해 주세요.'
+                    : '이 연도의 감사 계정 서명이 아직 없습니다.');
+            if (approved) {
+                const date = new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'}).format(approved.signedAt);
+                auditEl('auditDateLine').textContent = date;
+            }
+            disableAuditInputs();
+        } catch {
+            if (epoch === auditViewerEpoch) auditStatus('서명 상태를 불러오지 못했습니다. 연결 및 감사 권한을 확인해 주세요.');
+        }
+    };
 
-    window.closeAuditReport = () => { 
-        document.getElementById('auditReportPage').style.display = 'none'; 
+    window.closeAuditReport = () => {
+        auditViewerEpoch++;
+        auditSession = null;
+        window.isAuditMode = false;
+        signatureDrawn = false;
+        if (canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        auditEl('auditCheckReceipt').checked = false;
+        auditEl('auditNameInput').value = '';
+        auditStatus('');
+        auditEl('auditLegacyBlock').hidden = true;
+        auditEl('auditLegacySignature').removeAttribute('src');
+        auditEl('auditLegacyName').textContent = '';
+        disableAuditInputs();
+        auditEl('auditReportPage').style.display = 'none';
         const metaViewport = document.querySelector('meta[name="viewport"]');
         if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
-    }
+    };
 
     window.unlockAuditMode = () => {
-        if(!window.isAdmin || !auth.currentUser) return alert('관리자 또는 승인된 총무로 로그인해주세요.');
+        if (!auditCanEdit() || auditSaving) return;
+        if (auditReportInput(auditSession.year, window.trans) !== auditSession.input) {
+            alert('거래 내역이 변경되었습니다. 보고서를 다시 열어 확인해 주세요.');
+            window.closeAuditReport();
+            return;
+        }
         window.isAuditMode = true;
-        enableAuditInputs();
-    }
-
-    function enableAuditInputs() {
-        document.getElementById('auditCheckReceipt').disabled = false;
-        document.getElementById('auditNameInput').disabled = false;
-        document.getElementById('sigCanvas').classList.remove('locked');
-        document.getElementById('auditControlsArea').style.display = 'block';
-        document.getElementById('btnUnlockAudit').style.display = 'none';
-    }
+        window.clearSignature();
+        auditEl('auditNameInput').value = window.auditIdentity.name;
+        auditEl('auditCheckReceipt').checked = false;
+        auditEl('auditCheckReceipt').disabled = false;
+        auditEl('sigCanvas').classList.remove('locked');
+        auditEl('auditControlsArea').style.display = 'block';
+        auditEl('btnUnlockAudit').style.display = 'none';
+        auditStatus('새로 서명하면 이 연도의 본인 서명이 갱신됩니다.');
+        const date = getKoreaParts();
+        auditEl('auditDateLine').textContent = `${date.year}년 ${date.month}월 ${date.day}일`;
+    };
 
     function disableAuditInputs() {
-        document.getElementById('auditCheckReceipt').disabled = true;
-        document.getElementById('auditNameInput').disabled = true;
-        document.getElementById('sigCanvas').classList.add('locked');
-        document.getElementById('auditControlsArea').style.display = 'none';
-        document.getElementById('btnUnlockAudit').style.display = 'block';
+        auditEl('auditCheckReceipt').disabled = true;
+        auditEl('auditNameInput').disabled = true;
+        auditEl('sigCanvas').classList.add('locked');
+        auditEl('auditControlsArea').style.display = 'none';
+        auditEl('btnUnlockAudit').style.display = auditCanEdit() ? 'block' : 'none';
     }
 
-    let canvas, ctx, isDrawing = false;
+    let canvas, ctx, activePointer = null;
     function initSignaturePad() {
-        canvas = document.getElementById('sigCanvas'); ctx = canvas.getContext('2d');
+        canvas = auditEl('sigCanvas');
+        ctx = canvas.getContext('2d');
         ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.strokeStyle = '#000';
-        canvas.addEventListener('mousedown', startDraw); canvas.addEventListener('mouseup', endDraw);
-        canvas.addEventListener('mousemove', draw); canvas.addEventListener('mouseout', endDraw);
-        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startDraw(e.touches[0]); }, {passive: false});
-        canvas.addEventListener('touchend', (e) => { e.preventDefault(); endDraw(); }, {passive: false});
-        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); draw(e.touches[0]); }, {passive: false});
+        canvas.style.touchAction = 'none';
+        canvas.addEventListener('pointerdown', event => {
+            if (!window.isAuditMode || !auditCanEdit() || auditSaving || activePointer !== null || event.button !== 0) return;
+            activePointer = event.pointerId;
+            canvas.setPointerCapture(event.pointerId);
+            const point = auditSignaturePoint(canvas, event);
+            ctx.beginPath(); ctx.moveTo(point.x, point.y);
+        });
+        canvas.addEventListener('pointermove', event => {
+            if (activePointer !== event.pointerId || !window.isAuditMode || !auditCanEdit() || auditSaving) return;
+            const point = auditSignaturePoint(canvas, event);
+            ctx.lineTo(point.x, point.y); ctx.stroke(); signatureDrawn = true;
+        });
+        for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, event => {
+            if (activePointer === event.pointerId) activePointer = null;
+        });
     }
-    function startDraw(e) { if(!window.isAuditMode) return; isDrawing = true; const rect = canvas.getBoundingClientRect(); ctx.beginPath(); ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top); }
-    function draw(e) { if (!isDrawing) return; const rect = canvas.getBoundingClientRect(); ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top); ctx.stroke(); }
-    function endDraw() { isDrawing = false; ctx.beginPath(); }
-
-    window.clearSignature = () => { if(!window.isAuditMode) return; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    window.clearSignature = () => {
+        if (!window.isAuditMode || !auditCanEdit() || auditSaving) return;
+        activePointer = null;
+        signatureDrawn = false;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    };
     window.saveAuditData = async () => {
-        if(!window.isAuditMode || !window.isAdmin || !auth.currentUser) return;
-        const checked = document.getElementById('auditCheckReceipt').checked;
-        const name = document.getElementById('auditNameInput').value;
-        const sig = canvas.toDataURL(); 
-        if(!checked) return alert("영수증 확인 항목에 체크해주세요.");
-        if(!name) return alert("감사 이름을 입력해주세요.");
-        const previous = window.auditState;
-        window.auditState = { checked, name, sig, date: getKoreaTimestampISO() };
-        try {
-            await saveToFirebase();
-            alert("승인 완료."); disableAuditInputs(); window.isAuditMode = false;
-        } catch(error) {
-            window.auditState = previous;
-            alert('승인 저장 실패: 권한과 인터넷 연결을 확인해주세요.');
+        if (!window.isAuditMode || !auditCanEdit() || auditSaving || !window.auditDataReady) return;
+        if (!auditEl('auditCheckReceipt').checked) return alert('영수증 확인 항목에 체크해 주세요.');
+        if (!signatureDrawn) return alert('서명란에 직접 서명해 주세요.');
+        const session = auditSession;
+        if (auditReportInput(session.year, window.trans) !== session.input) {
+            alert('거래 내역이 변경되었습니다. 보고서를 다시 열어 확인해 주세요.');
+            window.closeAuditReport();
+            return;
         }
-    }
+        auditSaving = true;
+        auditEl('auditSaveApproval').disabled = true;
+        try {
+            const approval = {
+                checked: true, name: session.identityName, sig: canvas.toDataURL('image/png'),
+                signedAt: serverTimestamp(), reportHash: session.hash
+            };
+            await set(ref(db, `auditReports/${session.year}/${session.uid}`), approval);
+            if (auditSession === session) {
+                window.isAuditMode = false;
+                disableAuditInputs();
+                auditStatus('감사 계정 서명 완료');
+            }
+        } catch {
+            if (auditSession === session) auditStatus('서명을 저장하지 못했습니다. 감사 권한과 연결 상태를 확인해 주세요.');
+        } finally {
+            auditSaving = false;
+            auditEl('auditSaveApproval').disabled = false;
+        }
+    };
     window.setUnpaidSort = (type) => {
         window.unpaidSort = type;
         document.getElementById('btnSortUnpaidName').classList.toggle('active', type==='name');

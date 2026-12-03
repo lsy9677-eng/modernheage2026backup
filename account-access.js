@@ -1,25 +1,26 @@
-import { createSettingsPage } from './settings-view.js?v=20261030_07';
+import { createSettingsPage } from './settings-view.js?v=20261203_audit';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-    onAuthStateChanged, sendPasswordResetEmail,
+    onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification,
     updatePassword, reauthenticateWithCredential, EmailAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { ref, get, set, onValue, update, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import { OWNER_EMAIL, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest } from './access-policy.js?v=20261030_05';
+import { OWNER_EMAIL, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest, getAuditIdentity } from './access-policy.js?v=20261203_audit';
 
 const STAFF_APP_NAME = 'staff-provisioning';
 
-export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange }) {
+export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange }) {
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
-    const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사' };
+    const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사' };
     const roleDescriptions = {
-        owner: '관리자 계정입니다. 회계와 월례대회를 모두 관리하고, 설정에서 권한 신청을 승인하거나 총무·경기이사 계정을 만들 수 있습니다.',
+        owner: '관리자 계정입니다. 회계와 월례대회를 모두 관리하고, 설정에서 권한 신청을 승인하거나 총무·경기이사·감사 계정을 만들 수 있습니다.',
         treasurer: '총무 권한으로 거래·회원·영수증·일정과 결산을 관리할 수 있습니다. 월례대회는 보기만 할 수 있습니다.',
         director: '경기이사 권한으로 월례대회의 매치·등급·회원을 관리할 수 있습니다. 회계는 보기만 할 수 있습니다.',
+        auditor: '감사 보고서를 확인하고 본인 서명을 저장할 수 있습니다. 장부, 회원, 설정, 월례대회는 수정할 수 없습니다.',
         pending: '아직 편집 권한이 없는 계정입니다. 아래에서 신청 상태를 확인할 수 있습니다.'
     };
     const statuses = { pending: '승인 대기', approved: '승인됨', rejected: '반려됨 · 다시 신청할 수 있습니다.', revoked: '권한 회수됨 · 다시 신청할 수 있습니다.' };
@@ -88,7 +89,13 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     }
     function applyRole(nextRole) {
         const wasManager = !!window.isAdmin;
+        const oldAuditIdentity = window.auditIdentity;
         role = nextRole;
+        const user = auth.currentUser;
+        window.auditIdentity = getAuditIdentity(user, grant);
+        if (oldAuditIdentity?.uid !== window.auditIdentity?.uid || oldAuditIdentity?.name !== window.auditIdentity?.name || oldAuditIdentity?.email !== window.auditIdentity?.email) {
+            onAuditIdentityChange?.();
+        }
         window.accountRole = role;
         window.isOwner = role === 'owner';
         // Compatibility with existing transaction, member and settlement handlers.
@@ -137,6 +144,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('roleRequestForm').hidden = !requestReady || grant?.role === 'revoked' || !canRequest(user, request, role);
         if (user) el('myRequestStatus').textContent = requestStatusText(user);
         el('accessApprovalCard').hidden = !window.isOwner;
+        el('auditorReportShortcut').hidden = !window.auditIdentity;
+        el('verifyAuditEmailActions').hidden = role !== 'auditor' || user?.emailVerified === true;
         page.querySelectorAll('form button').forEach(button => button.disabled = busy);
     }
     window.renderAccessSettings = render;
@@ -199,6 +208,22 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (!email || !el('accountLoginEmail').checkValidity()) return tell('위 이메일 입력란에 올바른 이메일을 입력해주세요.', true);
         await sendPasswordResetEmail(auth, email);
         tell('등록된 계정이면 비밀번호 재설정 메일을 받을 수 있습니다.');
+    }));
+    el('sendAuditVerification').addEventListener('click', () => perform(async () => {
+        const user = auth.currentUser;
+        if (role !== 'auditor' || !user || user.emailVerified) return;
+        auth.languageCode = 'ko';
+        await sendEmailVerification(user);
+        tell('이메일 확인 링크를 보냈습니다. 메일에서 확인한 뒤 여기서 확인 완료 버튼을 눌러주세요.');
+    }));
+    el('reloadAuditVerification').addEventListener('click', () => perform(async () => {
+        const user = auth.currentUser;
+        if (role !== 'auditor' || !user) return;
+        await user.reload();
+        await user.getIdToken(true);
+        if (auth.currentUser?.uid !== user.uid) return;
+        applyRole(resolveRole(user, grant));
+        tell(user.emailVerified ? '이메일이 확인됐습니다. 감사 보고서에 서명할 수 있습니다.' : '아직 이메일이 확인되지 않았습니다.', !user.emailVerified);
     }));
     el('btnLogin').addEventListener('click', () => perform(async () => {
         await signOut(auth);
@@ -279,13 +304,15 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         const entries = Object.entries(roles).sort((a, b) => a[1].name.localeCompare(b[1].name));
         if (!entries.length) { list.textContent = '아직 등록된 계정이 없습니다.'; return; }
         for (const [uid, item] of entries) {
-            const actions = item.role === 'revoked'
-                ? [actionButton('총무로 복구', changeRole(uid, item, 'treasurer', '총무로 복구')), actionButton('경기이사로 복구', changeRole(uid, item, 'director', '경기이사로 복구'))]
-                : [
-                    item.role === 'treasurer' ? actionButton('경기이사로 변경', changeRole(uid, item, 'director', '경기이사로 변경')) : actionButton('총무로 변경', changeRole(uid, item, 'treasurer', '총무로 변경')),
-                    actionButton('메일 다시 보내기', async () => { await sendPasswordResetEmail(auth, item.email); tell(`${item.email}로 비밀번호 설정 메일을 보냈습니다.`); }),
-                    actionButton('권한 회수', changeRole(uid, item, 'revoked', '권한 회수'))
-                ];
+            const verb = item.role === 'revoked' ? '복구' : '변경';
+            const actions = STAFF_ROLES.filter(nextRole => nextRole !== item.role).map(nextRole => {
+                const label = `${roleLabels[nextRole]}로 ${verb}`;
+                return actionButton(label, changeRole(uid, item, nextRole, label));
+            });
+            if (item.role !== 'revoked') actions.push(
+                actionButton('메일 다시 보내기', async () => { await sendPasswordResetEmail(auth, item.email); tell(`${item.email}로 비밀번호 설정 메일을 보냈습니다.`); }),
+                actionButton('권한 회수', changeRole(uid, item, 'revoked', '권한 회수'))
+            );
             list.append(accountRow(item, roleLabels[item.role] || '권한 회수됨', actions));
         }
     }
@@ -304,6 +331,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             list.append(accountRow(item, `${wanted} · 승인 대기`, [
                 actionButton('총무로 승인', decide('approved', 'treasurer', '총무로 승인')),
                 actionButton('경기이사로 승인', decide('approved', 'director', '경기이사로 승인')),
+                actionButton('감사로 승인', decide('approved', 'auditor', '감사로 승인')),
                 actionButton('반려', decide('rejected', null, '반려'))
             ]));
         }

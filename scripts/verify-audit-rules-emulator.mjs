@@ -1,0 +1,72 @@
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { OWNER_EMAIL } from '../access-policy.js';
+
+const require = process.env.AUDIT_EMULATOR_DEPS
+    ? createRequire(process.env.AUDIT_EMULATOR_DEPS + '/package.json')
+    : createRequire(import.meta.url);
+const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
+const { ref, get, set, serverTimestamp } = require('firebase/database');
+const host = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
+if (!host?.startsWith('127.0.0.1:')) throw new Error('Need a local Realtime Database Emulator.');
+const env = await initializeTestEnvironment({
+    projectId:'demo-modern-audit',
+    database: { rules:readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8') }
+});
+const login = (uid,email,verified = true) => env.authenticatedContext(uid, {email,email_verified:verified}).database();
+const owner = login('owner', OWNER_EMAIL);
+const audit = login('audit', 'audit@example.test');
+const another = login('another', 'another@example.test');
+const unverified = login('audit', 'audit@example.test', false);
+const mismatch = login('audit', 'mismatch@example.test');
+const treasurer = login('finance', 'finance@example.test');
+const director = login('match', 'match@example.test');
+const pending = login('pending', 'pending@example.test');
+const guest = env.unauthenticatedContext().database();
+const grant = (uid, role, email, name) => set(ref(owner, 'accountAccess/roles/' + uid), {
+    role,email,name,grantedAt:serverTimestamp(),grantedBy:'owner'
+});
+const yearPath = 'auditReports/2026';
+const path = yearPath + '/audit';
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ';
+const record = { checked:true, name:'감사 A', sig:png, signedAt:serverTimestamp(), reportHash:'a'.repeat(64) };
+try {
+    await env.clearDatabase();
+    for (const [uid, role, email, name] of [
+        ['audit','auditor','audit@example.test','감사 A'],
+        ['another','auditor','another@example.test','감사 B'],
+        ['finance','treasurer','finance@example.test','총무'],
+        ['match','director','match@example.test','경기이사']
+    ]) await assertSucceeds(grant(uid,role,email,name));
+    await assertSucceeds(set(ref(pending,'accountAccess/requests/pending'), {
+        uid:'pending',name:'테스트',email:'pending@example.test',requestedRole:'auditor',status:'pending',requestedAt:serverTimestamp()
+    }));
+    await assertFails(set(ref(pending,'accountAccess/roles/pending'), {role:'auditor',email:'pending@example.test',name:'test',grantedAt:serverTimestamp(),grantedBy:'pending'}));
+    for (const bad of [
+        { ...record, checked:false }, { ...record, name:'다른 감사' }, { ...record, signedAt:0 },
+        { ...record, sig:'data:text/html;base64,AAAB' }, { ...record, reportHash:'bad' }, { ...record, extra:'unexpected' }, null
+    ]) await assertFails(set(ref(audit,path),bad));
+    for (const badActor of [owner,another,treasurer,director,pending,guest,mismatch,unverified]) await assertFails(set(ref(badActor,path),record));
+    await assertFails(set(ref(audit,'auditReports/not-a-year/audit'),record));
+    await assertSucceeds(set(ref(audit,path),record));
+    assert.equal((await get(ref(audit,path))).val().name,'감사 A');
+    await assertSucceeds(set(ref(another,yearPath + '/another'), { ...record, name:'감사 B' }));
+    for (const reader of [audit,another,owner,treasurer]) await assertSucceeds(get(ref(reader,yearPath)));
+    for (const nonReader of [guest,pending,director,mismatch,unverified]) await assertFails(get(ref(nonReader,yearPath)));
+    await assertFails(get(ref(audit,'auditReports')));
+    for (const key of ['clubData/transItems/demo','clubData/receiptItems/demo','clubData/settings','clubData/members_acc','clubData/auditState','matchData/demo','matchPrivate/demo','accountingSafety/restorePoints/demo']) {
+        await assertFails(set(ref(audit,key), { test:true }));
+    }
+    for (const key of ['clubData/members_acc','matchPrivate','accountingSafety/restorePoints','accountAccess/roles']) await assertFails(get(ref(audit,key)));
+    await assertSucceeds(set(ref(treasurer,'clubData/transItems/demo'),{ test:true }));
+    await assertSucceeds(set(ref(director,'matchData/demo'),{ test:true }));
+    await assertFails(set(ref(treasurer,'matchData/demo'),{ test:true }));
+    await assertFails(set(ref(director,'clubData/transItems/demo'),{ test:true }));
+    await assertSucceeds(grant('audit','revoked','audit@example.test','감사 A'));
+    await assertFails(get(ref(audit,yearPath)));
+    await assertFails(set(ref(audit,path),record));
+    console.log('Audit database rules pass: approved grant, signed report, role isolation, denial, and revocation.');
+} finally {
+    await env.cleanup();
+}
