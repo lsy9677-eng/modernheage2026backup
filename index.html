@@ -280,9 +280,14 @@ th:first-child, td:first-child {
         .ledger-entry-main { display:flex; align-items:center; width:100%; gap:10px; }
         .ledger-entry-info { flex:1; min-width:0; }
         .ledger-entry-side { display:flex; align-items:center; gap:8px; flex-shrink:0; }
-        .ledger-entry-money { display:grid; text-align:right; justify-items:end; gap:3px; min-width:0; }
-        .ledger-entry-balance { margin:0; color:var(--muted, #526179); font-size:.75rem; font-weight:600; line-height:1.4; font-variant-numeric:tabular-nums; }
-        .ledger-entry-balance strong { font-weight:800; white-space:nowrap; }
+        .ledger-amount-grid { box-sizing:border-box; width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr); gap:clamp(4px,2vw,12px); margin-top:4px; padding:7px 8px; border:1px solid rgba(128,140,165,.20); border-radius:9px; background:rgba(128,140,165,.06); }
+        .ledger-amount-cell { min-width:0; text-align:right; }
+        .ledger-amount-cell + .ledger-amount-cell { border-inline-start:1px solid rgba(128,140,165,.22); padding-inline-start:5px; }
+        .ledger-amount-label { display:block; color:var(--muted, #526179); font-size:.72rem; font-weight:650; line-height:1.35; }
+        .ledger-amount-value { display:block; margin-top:3px; font-size:clamp(.78rem,3.4vw,1rem); font-weight:800; font-variant-numeric:tabular-nums; line-height:1.4; overflow-wrap:anywhere; }
+        .ledger-amount-value.income { color:var(--income); }
+        .ledger-amount-value.expense { color:var(--expense); }
+        .ledger-amount-value.empty { color:var(--muted, #526179); font-weight:550; }
         .ledger-balance-hint { margin:9px 8px 0; color:var(--muted, #526179); font-size:.76rem; line-height:1.45; }
         .ledger-receipt-row { width:100%; display:flex; justify-content:flex-end; padding:8px 0 2px; }
         .ledger-receipt-btn { border:none; border-radius:10px; padding:8px 12px; font-size:0.75rem; font-weight:800; cursor:pointer; white-space:nowrap; margin:0; }
@@ -3275,17 +3280,25 @@ window.renderLedger = () => {
                         <div class="ti-desc">${t.desc} <span class="ti-cat">${t.cat}</span></div>
                     </div>
                     <div class="ledger-entry-side">
-                        <div class="ledger-entry-money">
-                            <div class="ti-amt" onclick="openEditTrans(${t.id})" style="color:${t.type==='income'?'var(--income)':'var(--expense)'}">
-                                ${t.type==='income'?'+':'-'}${formatStandard(t.amt)}
-                            </div>
-                            ${balance !== undefined ? `<p class="ledger-entry-balance">거래 후 잔액 <strong>${balance < 0 ? '−' : ''}${formatStandard(Math.abs(balance))}</strong></p>` : ''}
-                        </div>
                         <div class="item-actions">
                             <i class="fas fa-copy" title="이 내역 다시 입력" style="color:#00a884; cursor:pointer; margin-left:5px;" onclick="event.stopPropagation(); reuseTrans(${t.id})"></i>
                             <i class="fas fa-edit" title="수정" style="color:#3498db; cursor:pointer; margin-left:5px;" onclick="openEditTrans(${t.id})"></i>
                             <i class="fas fa-trash" title="삭제" style="color:#e74c3c; cursor:pointer; margin-left:5px;" onclick="deleteTransDirect(${t.id})"></i>
                         </div>
+                    </div>
+                </div>
+                <div class="ledger-amount-grid">
+                    <div class="ledger-amount-cell" onclick="openEditTrans(${t.id})">
+                        <span class="ledger-amount-label">수입</span>
+                        <span class="ledger-amount-value ${t.type === 'income' ? 'income' : 'empty'}">${t.type === 'income' ? '+' + formatStandard(t.amt) : '—'}</span>
+                    </div>
+                    <div class="ledger-amount-cell" onclick="openEditTrans(${t.id})">
+                        <span class="ledger-amount-label">지출</span>
+                        <span class="ledger-amount-value ${t.type === 'expense' ? 'expense' : 'empty'}">${t.type === 'expense' ? '−' + formatStandard(t.amt) : '—'}</span>
+                    </div>
+                    <div class="ledger-amount-cell">
+                        <span class="ledger-amount-label">거래 후 잔액</span>
+                        <span class="ledger-amount-value ${balance === undefined ? 'empty' : 'balance'}">${balance === undefined ? '—' : (balance < 0 ? '−' : '') + formatStandard(Math.abs(balance))}</span>
                     </div>
                 </div>
                 ${t.type === 'expense' ? `<div class="ledger-receipt-row">${receiptButton}</div>` : ''}`;

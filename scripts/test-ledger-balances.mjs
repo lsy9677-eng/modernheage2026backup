@@ -38,3 +38,28 @@ test('invalid or missing records do not fabricate a balance',()=>{
     assert.equal(buildLedgerBalances([row(1,'2026-01-02','transfer',10)]),null);
     assert.equal(buildLedgerBalances([]).size,0);
 });
+
+test('ledger renders income on the left, expenses in the middle and balance last without moving receipt actions',async()=>{
+    const vm=await import('node:vm');
+    const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+    const code=html.slice(html.indexOf('window.renderLedger ='),html.indexOf('window.goLedgerPage ='));
+    const a={...row(1,'2026-01-01','income',80000,'회비'),desc:'수입 예시'};
+    const b={...row(2,'2026-01-02','expense',20000,'기타지출'),desc:'지출 예시'};
+    const el=Object.fromEntries(['ledgerSearch','ledgerList','ledgerSummary','ledgerBalanceHint'].map(id=>[id,{innerHTML:'',value:'',appendChild(node){this.innerHTML+=node.innerHTML;}}]));
+    const context={
+        window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
+        document:{getElementById:id=>el[id],createElement:()=>({style:{}})},
+        ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
+    };
+    vm.runInNewContext(code+'\nwindow.renderLedger()',context);
+    const out=el.ledgerList.innerHTML;
+    const [expense,income]=out.split('<div class="ledger-amount-grid">').slice(1);
+    for(const rendered of [expense,income])
+        assert.match(rendered,/>수입<\/span>[\s\S]*?>지출<\/span>[\s\S]*?>거래 후 잔액<\/span>/);
+    assert.match(expense,/value empty">—[\s\S]*?value expense">−20,000원[\s\S]*?value balance">60,000원/);
+    assert.match(income,/value income">\+80,000원[\s\S]*?value empty">—[\s\S]*?value balance">80,000원/);
+    assert.match(expense,/viewLinkedReceipt\(2\)/);
+    assert.match(html,/\.ledger-amount-value\.income\s*\{\s*color:var\(--income\)/);
+    assert.match(html,/\.ledger-amount-value\.expense\s*\{\s*color:var\(--expense\)/);
+});
