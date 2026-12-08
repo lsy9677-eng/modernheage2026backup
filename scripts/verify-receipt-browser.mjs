@@ -6,16 +6,15 @@ import {createRequire} from 'node:module';
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const source = fs.readFileSync('index.html','utf8');
-const actual = source.match(/<select id="tType"[\s\S]+?<\/select>/)[0];
-const ui = source.match(/<div id="newReceiptBox"[\s\S]*?(?=\s*<div class="autocomplete-wrap">)/)[0];
+const composer=source.slice(source.indexOf('<div class="card admin-only" id="ledgerEntryCard">'),source.indexOf('<div class="filter-container">',source.indexOf('id="ledgerEntryCard"')));
 const flow = source.slice(source.indexOf("    const receiptDraftFields ="), source.indexOf("    // --- 장부 ---"));
 const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
 const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('async function readReceiptFileAsDataURL'));
 const read = source.slice(source.indexOf("async function readReceiptFileAsDataURL"), source.indexOf("window.pendingLinkedReceiptFile = null;"));
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
-const html = '<meta charset=utf-8>'+actual+'<input id=tDate type=date><select id=tCat><option>식대</option><option>간식</option><option>비품</option></select><input id=tAmt type=number><input id=tDesc><div id=acList></div><div id=quickMonthArea></div><button id=btnAdd onclick=addTrans()>Save</button>'+ui+
+const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryChoices()>+</button>'+composer+
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
-'window.isAdmin=true; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
+'window.isAdmin=true; window.goTab=()=>{}; window.showRecentLedgerHistory=()=>{}; window.onDescInput=()=>{}; window.applyExactLedgerCategory=()=>{}; window.onDescKeydown=()=>{}; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
 'const CATS={income:["월회비"],expense:["식대","간식","비품"]}; window.members=[]; const resetSelectedDuesMonths=()=>{}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
 'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+flow+categories+receiptLookup+read+mainSave+
 'window.viewLinkedReceipt=id=>{window.lastViewedReceipt=getReceiptForTransaction(id)?.id||null;}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';
@@ -37,13 +36,12 @@ try {
     await page.route('**/*',route=>{if(!route.request().url().startsWith(url)){external.push(route.request().url()); return route.abort();} return route.continue();});
     await page.goto(url);
     assert.equal(await page.locator('#tType').inputValue(),'income');
-    assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
-    assert.equal(await page.locator('#newReceiptPick').isVisible(),true);
-    assert.equal(await page.locator('#newReceiptTake').isVisible(),true);
-    await page.locator('#newReceiptGallery').setInputFiles([]);
-    assert.equal(await page.locator('#tType').inputValue(),'income');
-    await page.locator('#newReceiptGallery').setInputFiles({name:'not-a-receipt.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
-    assert.equal(await page.locator('#tType').inputValue(),'income');
+    assert.equal(await page.locator('#ledgerEntryForm').isVisible(),false);
+    await page.locator('#entryFab').click();
+    assert.equal(await page.locator('#ledgerIncomeEntry').evaluate(el=>document.activeElement===el),true);
+    await page.locator('#ledgerIncomeEntry').click();
+    assert.equal(await page.locator('#newReceiptBox').isVisible(),false);
+    assert.equal(await page.locator('#tType').isVisible(),false);
     const png=await page.evaluate(()=>{
         const c=document.createElement("canvas"); c.width=1050;c.height=560;
         const x=c.getContext("2d");x.fillStyle="white";x.fillRect(0,0,c.width,c.height);x.fillStyle="black";x.font='48px "Malgun Gothic", sans-serif';
@@ -54,12 +52,15 @@ try {
     await page.locator('#tAmt').fill('72000');
     await page.locator('#tDesc').fill('회비');
     page.once('dialog', dialog => dialog.dismiss());
-    await attach();
+    await page.locator('#ledgerExpenseEntry').click();
     assert.equal(await page.locator('#tType').inputValue(),'income');
     assert.equal(await page.locator('#tAmt').inputValue(),'72000');
     assert.equal(await page.locator('#tDesc').inputValue(),'회비');
     await page.locator('#tAmt').fill('');
     await page.locator('#tDesc').fill('');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#ledgerExpenseEntry').click();
+    assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
     await attach();
     assert.equal(await page.locator('#tType').inputValue(),'expense');
     await page.waitForFunction(()=>!document.querySelector('#btnAdd').disabled, null, {timeout:85000});
@@ -73,7 +74,7 @@ try {
     assert.equal(await page.locator('#btnAdd').innerText(),'지출과 영수증 함께 저장');
     await page.evaluate(()=>{window.setCategories();});
     assert.equal(await page.locator('#tCat').inputValue(),'간식');
-    await page.evaluate(()=>{document.querySelector('#tType').value='income';window.setCategories();});
+    await page.locator('#ledgerIncomeEntry').click();
     assert.equal(await page.locator('#tType').inputValue(),'expense');
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),true);
     assert.equal(await page.evaluate(()=>window.writes.length),0);
@@ -109,9 +110,10 @@ try {
     await attach();
     await page.waitForFunction(()=>!document.querySelector('#newReceiptManual').hidden);
     await page.locator('#newReceiptRemove').click();
-    assert.equal(await page.locator('#btnAdd').innerText(),'사진 없이 지출 저장');
-    await page.locator('#tType').selectOption('income');
-    assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
+    assert.equal(await page.locator('#btnAdd').innerText(),'지출 저장');
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#ledgerIncomeEntry').click();
+    assert.equal(await page.locator('#newReceiptBox').isVisible(),false);
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
     assert.equal(await page.evaluate(()=>window.writes.length),1);
     console.log('Photo-first expense switching, cancellation, income draft protection, OCR, edited atomic save, and no external requests passed.');

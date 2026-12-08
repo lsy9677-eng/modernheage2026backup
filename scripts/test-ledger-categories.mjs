@@ -8,15 +8,13 @@ const part=(start,end)=>{
     assert(a>=0&&b>a);
     return html.slice(a,b);
 };
-const code=part('const receiptDraftFields =','function renderExpenseReceiptDraft')+
+const formCode=part('const receiptDraftFields =','function renderExpenseReceiptDraft')+
     part('function getLedgerCategoryCandidates','// 2026-09-23 9')+
     part('window.onDescInput = () =>','window.selectLedgerHistoryItem =')+
-    part('window.addTrans = async () =>','//')+ '';
-const save=part('window.addTrans = async () =>','// ✅ 문자 작성창 자동 열기 (설정 ON + 월회비/찬조금 수입일 때)')+'};';
-const formCode=code.slice(0,code.lastIndexOf('window.addTrans = async () =>'))+save;
+    part('window.addTrans = async () =>','function createFilterChips');
 const fixture=(trans=[])=>{
     const saved=[],events={},visible=new Set(),cats={expense:['식대','간식','기타지출'],income:['월회비','가입비','기타수입']};
-    const el=Object.fromEntries(['tDate','tCat','tAmt','tDesc','tType','smartCatRecommend','smartCatChips','acList'].map(id=>[id,{
+    const el=Object.fromEntries(['tDate','tCat','tAmt','tDesc','tType','smartCatRecommend','smartCatChips','acList','ledgerEntryForm','newReceiptTake','newReceiptPick','btnAdd'].map(id=>[id,{
         value:'',options:[],dataset:{},style:{},innerHTML:'',addEventListener:(event,fn)=>{events[id+event]=fn;},
         classList:{add(){visible.add(id);},remove(){visible.delete(id);}},
     }]));
@@ -25,7 +23,7 @@ const fixture=(trans=[])=>{
     const w={isAdmin:true,members:[],trans:[...trans],ensureAccountingMonthEditable:async()=>true};
     const c={window:w,CATS:cats,document:{getElementById:id=>el[id]},normalizeLedgerKeyword:v=>v.trim(),
         escapeHtmlText:v=>v,buildLedgerHistorySuggestions:()=>[],setTimeout(){},keepExpenseWhileReceiptAttached:()=>true,
-        confirmPossibleDuplicate:()=>true,confirmAmountAnomaly:()=>true,persistTransItem:async row=>saved.push(row),console,alert:assert.fail};
+        confirmPossibleDuplicate:()=>true,confirmAmountAnomaly:()=>true,persistTransItem:async row=>saved.push(row),resetSelectedDuesMonths(){},renderExpenseReceiptDraft(){},maybeComposeSmsForTrans:async()=>{},console,alert:assert.fail};
     vm.runInNewContext(formCode,c);
     return {el,visible,w,saved,choose:cat=>{el.tCat.value=cat;events.tCatchange();},
         type:val=>{el.tDesc.value=val;w.onDescInput();},blur:()=>w.applyExactLedgerCategory()};
@@ -52,6 +50,7 @@ test('exact same-type description assigns an untouched category, but partial mat
 test('conflicting exact matches do not choose a category, and a match cannot flip expense to income',()=>{
     const f=fixture([row('후원','기타수입','income'),row('총회 비용','간식'),row('총회 비용','기타지출')]);
     f.type('후원');f.blur();assert.equal(f.el.tType.value,'expense');assert.equal(f.el.tCat.value,'식대');
+    assert.doesNotMatch(f.el.smartCatChips.innerHTML,/기타수입/);
     f.type('총회 비용');f.blur();assert.equal(f.el.tCat.value,'식대');
     assert.match(f.el.smartCatChips.innerHTML,/기타지출/);
 });

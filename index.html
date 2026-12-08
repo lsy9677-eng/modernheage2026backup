@@ -277,6 +277,17 @@ th:first-child, td:first-child {
             .dynamic-quick-chip .dq-main { max-width:145px; }
         }
 
+        #ledgerEntryForm[hidden], #newReceiptBox[hidden], #tType[hidden] { display:none !important; }
+        #ledgerEntryCard { scroll-margin-top:88px; }
+        .ledger-entry-choices { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+        .ledger-entry-choice { border:1px solid currentColor; border-radius:10px; min-height:46px; margin:0; font-size:.95rem; font-weight:800; cursor:pointer; }
+        .ledger-entry-choice.income { color:var(--income); background:#eff6ff; }
+        .ledger-entry-choice.expense { color:var(--expense); background:#fff1f2; }
+        .ledger-entry-choice[aria-expanded="true"] { box-shadow:inset 0 0 0 1px currentColor; }
+        .ledger-entry-heading { margin:14px 0 8px; font-size:1rem; }
+        #ledgerEntryForm[data-entry-type="income"] .ledger-entry-heading { color:var(--income); }
+        #ledgerEntryForm[data-entry-type="expense"] .ledger-entry-heading { color:var(--expense); }
+        .fab { border:0; padding:0; cursor:pointer; }
         .ledger-entry-main { display:flex; align-items:center; width:100%; gap:10px; }
         .ledger-entry-info { flex:1; min-width:0; }
         .ledger-entry-side { display:flex; align-items:center; gap:8px; flex-shrink:0; }
@@ -771,10 +782,16 @@ th:first-child, td:first-child {
                 <div class="monthly-overview-card receipt"><span class="monthly-overview-label">영수증 미등록</span><span class="monthly-overview-value" id="monthlyOverviewMissing">0건</span></div>
             </div>
         </div>
-<div class="card admin-only">
+<div class="card admin-only" id="ledgerEntryCard">
+            <div class="ledger-entry-choices" role="group" aria-label="장부 입력 추가">
+                <button type="button" class="ledger-entry-choice income" id="ledgerIncomeEntry" aria-expanded="false" aria-controls="ledgerEntryForm" onclick="openLedgerEntry('income', {focus:true})">＋ 수입 입력</button>
+                <button type="button" class="ledger-entry-choice expense" id="ledgerExpenseEntry" aria-expanded="false" aria-controls="ledgerEntryForm" onclick="openLedgerEntry('expense', {focus:true})">− 지출 입력</button>
+            </div>
+            <section id="ledgerEntryForm" aria-labelledby="ledgerEntryHeading" hidden>
+            <h3 class="ledger-entry-heading" id="ledgerEntryHeading" tabindex="-1"></h3>
             <div style="display:flex; gap:8px;">
-                <input type="date" id="tDate" style="flex:1;">
-                <select id="tType" onchange="setCategories()" style="flex:1; font-weight:bold;">
+                <input type="date" id="tDate" aria-label="거래일" style="flex:1;">
+                <select id="tType" hidden aria-hidden="true">
                     <option value="income">수입 (+)</option>
                     <option value="expense">지출 (-)</option>
                 </select>
@@ -783,7 +800,7 @@ th:first-child, td:first-child {
                 <select id="tCat" style="flex:1;"></select>
                 <input type="number" id="tAmt" placeholder="금액" style="flex:1; font-weight:bold;">
             </div>
-            <div id="newReceiptBox" class="new-expense-receipt">
+            <div id="newReceiptBox" class="new-expense-receipt" hidden>
                 <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
                 <input type="file" id="newReceiptCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onchange="selectExpenseReceipt(this)">
                 <input type="file" id="newReceiptGallery" accept="image/jpeg,image/png,image/webp" hidden onchange="selectExpenseReceipt(this)">
@@ -791,7 +808,7 @@ th:first-child, td:first-child {
                     <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 영수증 촬영</button>
                     <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 영수증 사진 선택</button>
                 </div>
-                <div id="newReceiptStatus" role="status" aria-live="polite">사진을 찍거나 선택하면 지출로 바뀌고, 읽은 내용이 입력칸에 채워져요.</div>
+                <div id="newReceiptStatus" role="status" aria-live="polite">지출 영수증을 찍거나 선택하면 읽은 내용이 입력칸에 채워져요.</div>
                 <div class="new-receipt-actions">
                     <button type="button" class="btn-sub" id="newReceiptManual" hidden onclick="skipExpenseReceiptReading()">직접 입력하기</button>
                     <button type="button" class="btn-sub" id="newReceiptRemove" hidden onclick="clearExpenseReceipt(true)">사진 제거</button>
@@ -818,7 +835,8 @@ th:first-child, td:first-child {
                 <div style="font-size:0.75rem; color:#636e72; margin-bottom:5px;">📅 납부 월 빠른 선택</div>
                 <div style="display:flex; flex-wrap:wrap; gap:5px;" id="quickMonthBtns"></div>
             </div>
-            <button class="btn-main" id="btnAdd" onclick="addTrans()">입력 완료</button>
+            <button type="button" class="btn-main" id="btnAdd" onclick="addTrans()">입력 완료</button>
+            </section>
         </div>
 
         <div class="filter-container">
@@ -1149,7 +1167,7 @@ th:first-child, td:first-child {
         <button type="button" class="nav-item" onclick="location.href='./match/'"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4Z"/><path d="M8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 14v4M8 21h8M10 18h4"/></svg></span>월례대회</button>
     </nav>
     
-    <div class="fab admin-only" onclick="goTab('ledger', document.querySelector('.nav-item')); document.getElementById('tAmt').focus()">+</div>
+    <button type="button" class="fab admin-only" aria-label="장부에 수입 또는 지출 추가" onclick="showLedgerEntryChoices()">+</button>
     <button id="btnBulkSMS" class="bulk-sms-btn" onclick="sendBulkSMS()">📩 선택 문자발송</button>
 
     <div class="modal-wrap" id="eventModal">
@@ -2340,11 +2358,9 @@ window.saveAndExit = () => {
             return alert('입금일, 입금액, 내용을 확인해 주세요.');
         }
 
+        if (!openLedgerEntry('income', {replace:true})) return;
         window.goTab('ledger', document.querySelector('.nav-item'));
-        if (!keepExpenseWhileReceiptAttached('income', true)) return;
         document.getElementById('tDate').value = date;
-        document.getElementById('tType').value = 'income';
-        window.setCategories();
         applyChosenLedgerCategory(document.getElementById('tCat'), category);
         document.getElementById('tAmt').value = amount;
         document.getElementById('tDesc').value = description;
@@ -2369,6 +2385,7 @@ window.saveAndExit = () => {
     let lastSavedReceiptTransaction = null;
     let lastRenderedLedgerType = '';
     let plainLedgerSaveFeedback = false;
+    let plainLedgerSaving = false;
     const formEl = id => document.getElementById(id);
     const receiptFieldEdits = {};
     let ledgerExactCategory = null;
@@ -2382,18 +2399,62 @@ window.saveAndExit = () => {
     });
 
     function renderExpenseReceiptDraft(message) {
-
+        const expense = formEl('tType').value === 'expense';
+        const busy = receiptSaving || plainLedgerSaving;
+        formEl('newReceiptBox').hidden = !expense;
+        formEl('ledgerIncomeEntry').disabled = busy;
+        formEl('ledgerExpenseEntry').disabled = busy;
         formEl('newReceiptManual').hidden = receiptDraft?.phase !== 'reading';
         formEl('newReceiptRemove').hidden = !receiptDraft;
         formEl('newReceiptView').hidden = lastSavedReceiptTransaction === null || !!receiptDraft;
         formEl('tType').disabled = receiptSaving || !!receiptDraft;
         const save = formEl('btnAdd');
-        save.disabled = receiptSaving || ['preparing', 'reading'].includes(receiptDraft?.phase);
-        save.textContent = receiptSaving ? '지출·영수증 저장 중…' : receiptDraft
+        save.disabled = busy || ['preparing', 'reading'].includes(receiptDraft?.phase);
+        save.textContent = receiptSaving ? '지출·영수증 저장 중…' : plainLedgerSaving ? '저장 중…' : receiptDraft
             ? '지출과 영수증 함께 저장' : plainLedgerSaveFeedback ? '저장 완료!'
-                : formEl('tType').value === 'expense' ? '사진 없이 지출 저장' : '입력 완료';
+                : expense ? '지출 저장' : '수입 저장';
         if (message !== undefined) formEl('newReceiptStatus').textContent = message;
     }
+
+
+    window.showLedgerEntryChoices = () => {
+        if (!window.isAdmin) return;
+        window.goTab('ledger', document.querySelector('.nav-item'));
+        formEl('ledgerEntryCard').scrollIntoView({behavior:'smooth',block:'start'});
+        formEl(formEl('ledgerEntryForm').hidden || formEl('tType').value === 'income'
+            ? 'ledgerIncomeEntry' : 'ledgerExpenseEntry').focus({preventScroll:true});
+    };
+
+    function openLedgerEntry(type, {focus = false, replace = false} = {}) {
+        if (!window.isAdmin || !['income','expense'].includes(type) || receiptSaving || plainLedgerSaving) return false;
+        const form = formEl('ledgerEntryForm');
+        const typeEl = formEl('tType');
+        const switching = !form.hidden && typeEl.value !== type;
+        if (receiptDraft && (switching || replace)) {
+            alert('현재 지출에 영수증이 첨부돼 있어요. 먼저 저장하거나 사진을 제거해 주세요.');
+            return false;
+        }
+        if (switching || (!form.hidden && replace)) {
+            const hasDraft = formEl('tAmt').value || formEl('tDesc').value.trim() || Object.keys(receiptFieldEdits).length;
+            if (hasDraft && !window.confirm('작성 중인 내용은 저장되지 않았어요. 새 입력으로 바꿀까요?')) return false;
+            formEl('tAmt').value = '';
+            formEl('tDesc').value = '';
+            formEl('tDate').value = formatKoreaISODate();
+            for (const field of receiptDraftFields) delete receiptFieldEdits[field];
+            ledgerExactCategory = null;
+        }
+        form.hidden = false;
+        form.dataset.entryType = type;
+        typeEl.value = type;
+        const income = type === 'income';
+        formEl('ledgerEntryHeading').textContent = income ? '수입 입력' : '지출 입력';
+        formEl('ledgerIncomeEntry').setAttribute('aria-expanded', String(income));
+        formEl('ledgerExpenseEntry').setAttribute('aria-expanded', String(!income));
+        window.setCategories();
+        if (focus) formEl('ledgerEntryHeading').focus({preventScroll:true});
+        return true;
+    }
+    window.openLedgerEntry = openLedgerEntry;
 
     window.viewJustSavedExpenseReceipt = () => {
         if (lastSavedReceiptTransaction !== null) window.viewLinkedReceipt(lastSavedReceiptTransaction);
@@ -2413,7 +2474,7 @@ window.saveAndExit = () => {
         formEl('newReceiptCamera').value = '';
         formEl('newReceiptGallery').value = '';
         renderExpenseReceiptDraft(userRemoved ? '사진을 제거했어요. 입력한 내용은 그대로 남아 있어요.' :
-            '사진을 찍거나 선택하면 지출로 바뀌고, 읽은 내용이 입력칸에 채워져요.');
+            '지출 영수증을 찍거나 선택하면 읽은 내용이 입력칸에 채워져요.');
     };
 
     window.skipExpenseReceiptReading = () => {
@@ -2424,7 +2485,10 @@ window.saveAndExit = () => {
     };
 
     window.selectExpenseReceipt = async input => {
-        if (!window.isAdmin || receiptSaving) return;
+        if (!window.isAdmin || receiptSaving || plainLedgerSaving || formEl('ledgerEntryForm').hidden || formEl('tType').value !== 'expense') {
+            input.value = '';
+            return;
+        }
         const file = input.files?.[0];
         if (!file) return;
         input.value = '';
@@ -2434,16 +2498,6 @@ window.saveAndExit = () => {
                 renderExpenseReceiptDraft('24MB 이하의 JPG·PNG·WEBP 사진을 선택해 주세요. 이미 첨부한 사진은 그대로예요.');
             }
             return;
-        }
-        if (formEl('tType').value !== 'expense') {
-            const hasIncomeDraft = formEl('tAmt').value || formEl('tDesc').value.trim();
-            if (hasIncomeDraft && !window.confirm('작성 중인 수입 금액과 내용을 지우고 영수증으로 지출을 입력할까요?')) return;
-            formEl('tAmt').value = '';
-            formEl('tDesc').value = '';
-            formEl('tDate').value = formatKoreaISODate();
-            for (const field of receiptDraftFields) delete receiptFieldEdits[field];
-            formEl('tType').value = 'expense';
-            window.setCategories();
         }
         lastSavedReceiptTransaction = null;
         const priorAuto = receiptDraft?.auto || {};
@@ -3051,7 +3105,7 @@ window.confirmAmountAnomaly = confirmAmountAnomaly;
 
 window.addTrans = async () => {
         if(!window.isAdmin) return alert('관리자만 입력 가능합니다.');
-        if (receiptSaving) return;
+        if (receiptSaving || plainLedgerSaving || formEl('ledgerEntryForm').hidden) return;
         if (receiptDraft) return submitExpenseReceipt(receiptDraft);
         window.applyExactLedgerCategory();
         const date = document.getElementById('tDate').value;
@@ -3060,51 +3114,61 @@ window.addTrans = async () => {
         const amt = parseInt(document.getElementById('tAmt').value);
         const desc = document.getElementById('tDesc').value.trim();
         if(!date || !amt) return alert('금액 입력하세요.');
-        if(!(await window.ensureAccountingMonthEditable(date, '장부 입력'))) return;
-
-        if (!confirmPossibleDuplicate({ date, type, cat, amt, desc })) return;
-        if (!confirmAmountAnomaly({ date, type, cat, amt, desc })) return;
-
-        const matchedMember = (type === 'income' && ['가입비','월회비','찬조금'].includes(cat))
-            ? findMemberFromDesc(desc)
-            : null;
-
-        const newId = Date.now();
-        const newTrans = {
-            id:newId,
-            date,
-            type,
-            cat,
-            amt,
-            desc,
-            memberId: matchedMember ? String(matchedMember.id ?? '') : '',
-            memberNameSnapshot: matchedMember ? String(matchedMember.name || '') : ''
-        };
-        window.trans.unshift(newTrans);
-        try {
-            await persistTransItem(newTrans);
-        } catch (e) {
-            console.error(e);
-            alert('장부가 화면에는 추가되었지만 서버 확인에 실패했습니다. 인터넷 연결 후 다시 저장해 주세요.');
-            return;
-        }
-        // ✅ 문자 작성창 자동 열기 (설정 ON + 월회비/찬조금 수입일 때)
-        maybeComposeSmsForTrans({ type, cat, amt, desc }).catch(console.warn);
-        lastSavedReceiptTransaction = null;
-        plainLedgerSaveFeedback = true;
-        const btn = formEl('btnAdd'); btn.classList.add('saved');
+        plainLedgerSaving = true;
+        const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick'].map(formEl);
+        controls.forEach(el => { el.disabled = true; });
         renderExpenseReceiptDraft();
-        setTimeout(() => {
-            plainLedgerSaveFeedback = false;
-            btn.classList.remove('saved');
+        try {
+            if(!(await window.ensureAccountingMonthEditable(date, '장부 입력'))) return;
+
+            if (!confirmPossibleDuplicate({ date, type, cat, amt, desc })) return;
+            if (!confirmAmountAnomaly({ date, type, cat, amt, desc })) return;
+
+            const matchedMember = (type === 'income' && ['가입비','월회비','찬조금'].includes(cat))
+                ? findMemberFromDesc(desc)
+                : null;
+
+            const newId = Date.now();
+            const newTrans = {
+                id:newId,
+                date,
+                type,
+                cat,
+                amt,
+                desc,
+                memberId: matchedMember ? String(matchedMember.id ?? '') : '',
+                memberNameSnapshot: matchedMember ? String(matchedMember.name || '') : ''
+            };
+            window.trans.unshift(newTrans);
+            try {
+                await persistTransItem(newTrans);
+            } catch (e) {
+                console.error(e);
+                alert('장부가 화면에는 추가되었지만 서버 확인에 실패했습니다. 인터넷 연결 후 다시 저장해 주세요.');
+                return;
+            }
+            // ✅ 문자 작성창 자동 열기 (설정 ON + 월회비/찬조금 수입일 때)
+            maybeComposeSmsForTrans({ type, cat, amt, desc }).catch(console.warn);
+            lastSavedReceiptTransaction = null;
+            plainLedgerSaveFeedback = true;
+            const btn = formEl('btnAdd'); btn.classList.add('saved');
             renderExpenseReceiptDraft();
-        }, 1000);
-        document.getElementById('tAmt').value=''; document.getElementById('tDesc').value='';
-        for (const field of receiptDraftFields) delete receiptFieldEdits[field];
-        ledgerExactCategory = null;
-        hideSmartCategoryRecommendations();
-        resetSelectedDuesMonths();
-        if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
+            setTimeout(() => {
+                plainLedgerSaveFeedback = false;
+                btn.classList.remove('saved');
+                renderExpenseReceiptDraft();
+            }, 1000);
+            document.getElementById('tAmt').value=''; document.getElementById('tDesc').value='';
+            for (const field of receiptDraftFields) delete receiptFieldEdits[field];
+            ledgerExactCategory = null;
+            hideSmartCategoryRecommendations();
+            resetSelectedDuesMonths();
+            if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
+        } finally {
+            plainLedgerSaving = false;
+            controls.forEach(el => { el.disabled = false; });
+            renderExpenseReceiptDraft();
+        }
     }
 
     function createFilterChips() {
@@ -3584,7 +3648,7 @@ function checkRoleMatch(memberRole, groupKey) {
         }
 
         const items = getLedgerCategoryCandidates(q)
-            .filter(item => item.type !== typeEl?.value || item.cat !== catEl?.value).slice(0, 3);
+            .filter(item => item.type === typeEl?.value && item.cat !== catEl?.value).slice(0, 3);
         if (!items.length) return hideSmartCategoryRecommendations();
         chips.innerHTML = items.map((x, i) => {
             const typeLabel = x.type === 'income' ? '수입' : '지출';
@@ -3595,15 +3659,12 @@ function checkRoleMatch(memberRole, groupKey) {
     }
 
     window.selectSmartCategoryRecommendation = (btn) => {
+        if (plainLedgerSaving || receiptSaving) return;
         const type = btn.dataset.type || '';
         const cat = btn.dataset.cat || '';
         const typeEl = document.getElementById('tType');
         const catEl = document.getElementById('tCat');
-        if (!typeEl || !catEl || !CATS[type] || !CATS[type].includes(cat) || !keepExpenseWhileReceiptAttached(type, true)) return;
-        if (typeEl.value !== type) {
-            typeEl.value = type;
-            setCategories();
-        }
+        if (!typeEl || !catEl || typeEl.value !== type || !CATS[type]?.includes(cat)) return;
         if (!applyChosenLedgerCategory(catEl, cat)) return;
         catEl.dataset.autoSuggested = '1';
         catEl.style.boxShadow = '0 0 0 3px rgba(9,132,227,.13)';
@@ -3623,12 +3684,13 @@ function checkRoleMatch(memberRole, groupKey) {
         return Number.isFinite(diff) ? Math.max(0, diff) : 9999;
     }
 
-    function buildDynamicQuickRecommendations() {
+    function buildDynamicQuickRecommendations(type) {
         const rows = Array.isArray(window.trans) ? window.trans : [];
         const groups = new Map();
         const excludeCats = new Set(['월회비','가입비','찬조금']);
 
         rows.forEach(t => {
+            if (t?.type !== type) return;
             if (!t || !['income','expense'].includes(t.type)) return;
             const desc = String(t.desc || '').trim();
             const cat = String(t.cat || '').trim();
@@ -3681,7 +3743,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const box = document.getElementById('dynamicQuickBox');
         const chips = document.getElementById('dynamicQuickChips');
         if (!box || !chips) return;
-        const list = buildDynamicQuickRecommendations();
+        const list = buildDynamicQuickRecommendations(formEl('tType').value);
         if (!list.length) {
             box.style.display = 'none';
             chips.innerHTML = '';
@@ -3710,12 +3772,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const catEl = document.getElementById('tCat');
         const descEl = document.getElementById('tDesc');
         const amtEl = document.getElementById('tAmt');
-        if (!typeEl || !catEl || !descEl || !amtEl || !keepExpenseWhileReceiptAttached(type, true)) return;
-
-        if (typeEl.value !== type) {
-            typeEl.value = type;
-            setCategories();
-        }
+        if (!typeEl || !catEl || !descEl || !amtEl || typeEl.value !== type || plainLedgerSaving || receiptSaving) return;
         applyChosenLedgerCategory(catEl, cat);
         descEl.value = desc;
         if (amt > 0) amtEl.value = amt;
@@ -3847,6 +3904,7 @@ function checkRoleMatch(memberRole, groupKey) {
     };
 
     window.selectLedgerHistoryItem = (el) => {
+        if (plainLedgerSaving || receiptSaving) return;
         const desc = el.dataset.desc || '';
         const amt = Number(el.dataset.amt || 0);
         const cat = el.dataset.cat || '';
@@ -3859,6 +3917,7 @@ function checkRoleMatch(memberRole, groupKey) {
     };
 
     window.selectAcItem = (el) => {
+        if (plainLedgerSaving || receiptSaving) return;
         const name = el.dataset.name;
         const fee = parseInt(el.dataset.fee);
         document.getElementById('tDesc').value = name + ' ';
@@ -6014,9 +6073,8 @@ window.uploadReceipt = async () => {
         const descEl = document.getElementById('tDesc');
         if(!dateEl || !typeEl || !catEl || !amtEl || !descEl) return;
 
+        if (!openLedgerEntry(t.type, {replace:true})) return;
         dateEl.value = formatKoreaISODate();
-        typeEl.value = t.type;
-        setCategories();
         applyChosenLedgerCategory(catEl, t.cat);
         amtEl.value = t.amt;
         descEl.value = t.desc || '';
