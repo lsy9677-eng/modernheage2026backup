@@ -297,7 +297,15 @@ th:first-child, td:first-child {
             .ledger-receipt-btn { width:100%; padding:9px 10px; }
         }
 
-        /* Unpaid & Calendar & Receipts */
+
+.new-expense-receipt { background:#f4faf7; border:1px solid #b7dfcf; border-radius:12px; padding:10px 12px; margin:2px 0 10px; }
+.new-expense-receipt [hidden], .new-expense-receipt[hidden] { display:none !important; }
+.new-receipt-title { color:#075f4d; font-weight:800; font-size:.9rem; }
+#newReceiptStatus { color:#304e46; font-size:.8rem; line-height:1.5; }
+.new-receipt-actions { display:flex; justify-content:flex-end; gap:6px; }
+.new-receipt-actions button:not([hidden]) { margin-top:6px; }
+
+/* Unpaid & Calendar & Receipts */
         .unpaid-card { background: white; border-radius: 16px; padding: 16px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #f1f2f6; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
         .u-top { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
         .u-name { font-weight: 700; font-size: 1rem; color:#2d3436; }
@@ -765,6 +773,20 @@ th:first-child, td:first-child {
             <div style="display:flex; gap:8px;">
                 <select id="tCat" style="flex:1;"></select>
                 <input type="number" id="tAmt" placeholder="금액" style="flex:1; font-weight:bold;">
+            </div>
+            <div id="newReceiptBox" class="new-expense-receipt" hidden>
+                <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
+                <input type="file" id="newReceiptCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onchange="selectExpenseReceipt(this)">
+                <input type="file" id="newReceiptGallery" accept="image/jpeg,image/png,image/webp" hidden onchange="selectExpenseReceipt(this)">
+                <div class="receipt-source-buttons">
+                    <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 촬영</button>
+                    <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 사진 선택</button>
+                </div>
+                <div id="newReceiptStatus" role="status" aria-live="polite">사진을 선택하면 읽은 내용을 입력칸에 채워요. 저장 전에 확인해 주세요.</div>
+                <div class="new-receipt-actions">
+                    <button type="button" class="btn-sub" id="newReceiptManual" hidden onclick="skipExpenseReceiptReading()">직접 입력하기</button>
+                    <button type="button" class="btn-sub" id="newReceiptRemove" hidden onclick="clearExpenseReceipt(true)">사진 제거</button>
+                </div>
             </div>
             <div class="autocomplete-wrap">
                 <input type="text" id="tDesc" placeholder="내용 (예: 홍길동 1~6월 회비)" autocomplete="off" onfocus="showRecentLedgerHistory()" oninput="onDescInput()" onkeydown="onDescKeydown(event)">
@@ -1415,6 +1437,7 @@ th:first-child, td:first-child {
 </div>
 
 <script type="module">
+    import { parseReceiptText } from './receipt-draft.mjs?v=1';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
     import { installAccountAccess } from './account-access.js?v=20261203_audit';
     import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
@@ -2328,12 +2351,179 @@ window.saveAndExit = () => {
 
     setTimeout(openPendingBankAlert, 500);
 
+    const receiptDraftFields = ['tDate', 'tCat', 'tAmt', 'tDesc'];
+    let receiptDraft = null;
+    let receiptSaving = false;
+    const formEl = id => document.getElementById(id);
+    const receiptFieldEdits = {};
+    receiptDraftFields.forEach(id => {
+        const markEdit = () => { receiptFieldEdits[id] = (receiptFieldEdits[id] || 0) + 1; };
+        formEl(id).addEventListener('input', markEdit);
+        formEl(id).addEventListener('change', markEdit);
+    });
+
+    function renderExpenseReceiptDraft(message) {
+        const isExpense = formEl('tType').value === 'expense';
+        formEl('newReceiptBox').hidden = !isExpense;
+        formEl('newReceiptManual').hidden = receiptDraft?.phase !== 'reading';
+        formEl('newReceiptRemove').hidden = !receiptDraft;
+        formEl('btnAdd').disabled = receiptSaving || ['preparing', 'reading'].includes(receiptDraft?.phase);
+        if (message !== undefined) formEl('newReceiptStatus').textContent = message;
+    }
+
+    window.clearExpenseReceipt = (userRemoved = false) => {
+        if (receiptSaving) return;
+        receiptDraft?.controller.abort();
+        receiptDraft = null;
+        formEl('newReceiptCamera').value = '';
+        formEl('newReceiptGallery').value = '';
+        renderExpenseReceiptDraft(userRemoved ? '사진을 제거했어요. 입력한 내용은 그대로 남아 있어요.' :
+            '사진을 선택하면 읽은 내용을 입력칸에 채워요. 저장 전에 확인해 주세요.');
+    };
+
+    window.skipExpenseReceiptReading = () => {
+        if (receiptDraft?.phase !== 'reading' || receiptSaving) return;
+        receiptDraft.phase = 'ready';
+        receiptDraft.controller.abort();
+        renderExpenseReceiptDraft('사진은 첨부됐어요. 지출 내용을 직접 입력해 주세요.');
+    };
+
+    window.selectExpenseReceipt = async input => {
+        if (!window.isAdmin || receiptSaving || formEl('tType').value !== 'expense') return;
+        const file = input.files?.[0];
+        if (!file) return;
+        input.value = '';
+        if (file.size > 24 * 1024 * 1024 ||
+            !( /^image\/(?:jpeg|png|webp)$/i.test(file.type) || (!file.type && /\.(?:jpe?g|png|webp)$/i.test(file.name)))) {
+            if (!receiptDraft || !['preparing', 'reading'].includes(receiptDraft.phase)) {
+                renderExpenseReceiptDraft('24MB 이하의 JPG·PNG·WEBP 사진을 선택해 주세요. 이미 첨부한 사진은 그대로예요.');
+            }
+            return;
+        }
+        const priorAuto = receiptDraft?.auto || {};
+        receiptDraft?.controller.abort();
+        const job = { controller: new AbortController(), phase: 'preparing', image: '', auto: priorAuto };
+        receiptDraft = job;
+        const values = Object.fromEntries(receiptDraftFields.map(id => [id, formEl(id).value]));
+        const edits = { ...receiptFieldEdits };
+        const current = () => receiptDraft === job && !job.controller.signal.aborted &&
+            window.isAdmin && formEl('tType').value === 'expense';
+        renderExpenseReceiptDraft('사진을 불러오는 중…');
+        try {
+            job.image = await compressReceiptFile(file, 1600, 480 * 1024);
+        } catch (_) {
+            if (receiptDraft === job) {
+                window.clearExpenseReceipt();
+                renderExpenseReceiptDraft('이 사진을 열지 못했어요. 다른 사진을 선택하거나 직접 입력해 주세요.');
+            }
+            return;
+        }
+        if (!current()) return;
+        job.phase = 'reading';
+        renderExpenseReceiptDraft('사진 첨부 완료. 영수증 글자를 읽는 중이에요…');
+        const filled = [];
+        try {
+            const { readReceiptImage } = await import('./receipt-image-ocr.mjs?v=1');
+            const result = parseReceiptText(await readReceiptImage(job.image, { signal: job.controller.signal }), CATS.expense);
+            if (!current()) return;
+            const put = (id, value, label, allowDefault = false) => {
+                if (formEl(id).value !== values[id] || receiptFieldEdits[id] !== edits[id]) return;
+                const old = priorAuto[id];
+                const canReplace = old?.value === values[id] && old.mark === edits[id];
+                if (!canReplace && (!value || (values[id] && !allowDefault))) return;
+                const baseline = canReplace ? old.baseline : values[id];
+                formEl(id).value = value || baseline;
+                if (value) {
+                    job.auto[id] = { value:formEl(id).value, baseline, mark:edits[id] };
+                    filled.push(label);
+                } else {
+                    delete job.auto[id];
+                }
+            };
+            put('tAmt', result.amount, '금액');
+            put('tDesc', result.desc, '내용');
+            put('tDate', result.date, '날짜', values.tDate === formatKoreaISODate() && !edits.tDate);
+            put('tCat', result.category, '항목', values.tCat === CATS.expense[0] && !edits.tCat);
+        } catch (_) {
+            if (!current()) return;
+        }
+        job.phase = 'ready';
+        renderExpenseReceiptDraft(filled.length
+            ? filled.join('·') + ' 초안을 채웠어요. 사진은 첨부됐고, 저장 전 날짜·항목·최종 결제액을 확인해 주세요.'
+            : '사진은 첨부됐어요. 자동으로 채울 값이 없으면 날짜·항목·금액·내용을 직접 입력해 주세요.');
+    };
+
+    async function persistNewExpenseWithReceipt(transaction, receipt) {
+        const tid = String(transaction.id), rid = String(receipt.id);
+        // One multi-path write: no period where a receipt exists without its transaction.
+        await update(ref(db), {
+            [CLUB_ROOT + '/transItems/' + tid]: transaction,
+            [SAFETY_ROOT + '/liveMirror/transItems/' + tid]: transaction,
+            [CLUB_ROOT + '/receiptItems/' + rid]: receipt,
+            [SAFETY_ROOT + '/liveMirror/receiptItems/' + rid]: receipt,
+            [SAFETY_ROOT + '/meta/lastWrite']: { at: getKoreaTimestampISO(), type:'trans', id:tid, action:'create' }
+        });
+        window.appendAccountingChangeHistory({ action:'장부 입력', target:'trans', targetId:tid, before:null, after:compactTransForHistory(transaction) });
+        window.appendAccountingChangeHistory({ action:'영수증 등록', target:'receipt', targetId:rid, before:null, after:compactReceiptForHistory(receipt) });
+        scheduleAutoRestorePoint('영수증과 장부 입력 후');
+    }
+
+    async function submitExpenseReceipt(job) {
+        if (receiptSaving || job.phase !== 'ready' || !job.image) return;
+        const date = formEl('tDate').value;
+        const type = formEl('tType').value;
+        const cat = formEl('tCat').value;
+        const amt = Number(formEl('tAmt').value);
+        const desc = formEl('tDesc').value.trim();
+        if (type !== 'expense' || !date || !CATS.expense.includes(cat) || !Number.isSafeInteger(amt) || amt <= 0 || !desc) {
+            return alert('지출 날짜, 항목, 금액, 내용을 확인해 주세요.');
+        }
+        receiptSaving = true;
+        renderExpenseReceiptDraft('지출과 영수증을 저장하는 중…');
+        const controls = ['tType', ...receiptDraftFields, 'newReceiptTake', 'newReceiptPick', 'newReceiptRemove'].map(formEl);
+        controls.forEach(el => { el.disabled = true; });
+        let saved = false;
+        try {
+            if (!(await window.ensureAccountingMonthEditable(date, '장부 입력')) ||
+                !confirmPossibleDuplicate({ date, type, cat, amt, desc }) ||
+                !confirmAmountAnomaly({ date, type, cat, amt, desc })) return;
+            // Programmatic quick-entry shortcuts can still change a disabled field.
+            if (formEl('tDate').value !== date || formEl('tType').value !== type || formEl('tCat').value !== cat ||
+                Number(formEl('tAmt').value) !== amt || formEl('tDesc').value.trim() !== desc || !window.isAdmin) {
+                return alert('입력값이 바뀌었어요. 다시 확인한 뒤 저장해 주세요.');
+            }
+            const linkedAt = getKoreaTimestampISO();
+            const id = Date.now();
+            const transaction = { id, date, type, cat, amt, desc, memberId:'', memberNameSnapshot:'', receiptId:id, receiptLinkedAt:linkedAt };
+            const receipt = { id, date, desc, img:job.image, transactionId:id, transactionAmount:amt, transactionCategory:cat, linkedAt };
+            await persistNewExpenseWithReceipt(transaction, receipt);
+            saved = true;
+            if (!window.trans.some(t => String(t.id) === String(id))) window.trans.unshift(transaction);
+            if (!window.receipts.some(r => String(r.id) === String(id))) window.receipts.unshift(receipt);
+            cacheCurrentData();
+            if (formEl('tAmt').value === String(amt)) formEl('tAmt').value = '';
+            if (formEl('tDesc').value.trim() === desc) formEl('tDesc').value = '';
+            for (const field of receiptDraftFields) delete receiptFieldEdits[field];
+            renderLedger();
+            renderReceipts();
+            if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
+        } catch (error) {
+            console.error(error);
+            if (!saved) alert('저장하지 못했어요. 사진과 입력 내용은 남아 있으니 연결 상태를 확인하고 다시 시도해 주세요.');
+        } finally {
+            receiptSaving = false;
+            controls.forEach(el => { el.disabled = false; });
+            if (saved) window.clearExpenseReceipt();
+            renderExpenseReceiptDraft(saved ? '✅ 지출과 영수증을 함께 저장했어요.' : '사진은 첨부돼 있어요. 확인한 뒤 저장해 주세요.');
+        }
+    }
     // --- 장부 ---
     window.setCategories = () => {
         const type = document.getElementById('tType').value;
         const el = document.getElementById('tCat');
         el.innerHTML = '';
         CATS[type].forEach(c => { const op = document.createElement('option'); op.value=c; op.innerText=c; el.appendChild(op); });
+        if (type !== 'expense') window.clearExpenseReceipt(); else renderExpenseReceiptDraft();
         // ✅ 카테고리 변경 시 빠른 월 영역 초기화
         resetSelectedDuesMonths();
         document.getElementById('acList').classList.remove('show');
@@ -2802,6 +2992,8 @@ window.confirmAmountAnomaly = confirmAmountAnomaly;
 
 window.addTrans = async () => {
         if(!window.isAdmin) return alert('관리자만 입력 가능합니다.');
+        if (receiptSaving) return;
+        if (receiptDraft) return submitExpenseReceipt(receiptDraft);
         const date = document.getElementById('tDate').value;
         const type = document.getElementById('tType').value;
         const cat = document.getElementById('tCat').value;
