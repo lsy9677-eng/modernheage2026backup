@@ -786,6 +786,7 @@ th:first-child, td:first-child {
                 <div class="new-receipt-actions">
                     <button type="button" class="btn-sub" id="newReceiptManual" hidden onclick="skipExpenseReceiptReading()">직접 입력하기</button>
                     <button type="button" class="btn-sub" id="newReceiptRemove" hidden onclick="clearExpenseReceipt(true)">사진 제거</button>
+                    <button type="button" class="btn-sub" id="newReceiptView" hidden onclick="viewJustSavedExpenseReceipt()">저장한 영수증 보기</button>
                 </div>
             </div>
             <div class="autocomplete-wrap">
@@ -2329,6 +2330,7 @@ window.saveAndExit = () => {
         }
 
         window.goTab('ledger', document.querySelector('.nav-item'));
+        if (!keepExpenseWhileReceiptAttached('income', true)) return;
         document.getElementById('tDate').value = date;
         document.getElementById('tType').value = 'income';
         window.setCategories();
@@ -2353,6 +2355,9 @@ window.saveAndExit = () => {
     const receiptDraftFields = ['tDate', 'tCat', 'tAmt', 'tDesc'];
     let receiptDraft = null;
     let receiptSaving = false;
+    let lastSavedReceiptTransaction = null;
+    let lastRenderedLedgerType = '';
+    let plainLedgerSaveFeedback = false;
     const formEl = id => document.getElementById(id);
     const receiptFieldEdits = {};
     receiptDraftFields.forEach(id => {
@@ -2365,8 +2370,25 @@ window.saveAndExit = () => {
 
         formEl('newReceiptManual').hidden = receiptDraft?.phase !== 'reading';
         formEl('newReceiptRemove').hidden = !receiptDraft;
-        formEl('btnAdd').disabled = receiptSaving || ['preparing', 'reading'].includes(receiptDraft?.phase);
+        formEl('newReceiptView').hidden = lastSavedReceiptTransaction === null || !!receiptDraft;
+        formEl('tType').disabled = receiptSaving || !!receiptDraft;
+        const save = formEl('btnAdd');
+        save.disabled = receiptSaving || ['preparing', 'reading'].includes(receiptDraft?.phase);
+        save.textContent = receiptSaving ? '지출·영수증 저장 중…' : receiptDraft
+            ? '지출과 영수증 함께 저장' : plainLedgerSaveFeedback ? '저장 완료!'
+                : formEl('tType').value === 'expense' ? '사진 없이 지출 저장' : '입력 완료';
         if (message !== undefined) formEl('newReceiptStatus').textContent = message;
+    }
+
+    window.viewJustSavedExpenseReceipt = () => {
+        if (lastSavedReceiptTransaction !== null) window.viewLinkedReceipt(lastSavedReceiptTransaction);
+    };
+
+    function keepExpenseWhileReceiptAttached(nextType, message = false) {
+        if (!receiptDraft || nextType === 'expense') return true;
+        formEl('tType').value = 'expense';
+        if (message && !receiptSaving) renderExpenseReceiptDraft('영수증이 첨부돼 있어요. 수입으로 바꾸려면 사진을 먼저 제거해 주세요.');
+        return false;
     }
 
     window.clearExpenseReceipt = (userRemoved = false) => {
@@ -2408,6 +2430,7 @@ window.saveAndExit = () => {
             formEl('tType').value = 'expense';
             window.setCategories();
         }
+        lastSavedReceiptTransaction = null;
         const priorAuto = receiptDraft?.auto || {};
         receiptDraft?.controller.abort();
         const job = { controller: new AbortController(), phase: 'preparing', image: '', auto: priorAuto };
@@ -2507,6 +2530,7 @@ window.saveAndExit = () => {
             const receipt = { id, date, desc, img:job.image, transactionId:id, transactionAmount:amt, transactionCategory:cat, linkedAt };
             await persistNewExpenseWithReceipt(transaction, receipt);
             saved = true;
+            lastSavedReceiptTransaction = id;
             if (!window.trans.some(t => String(t.id) === String(id))) window.trans.unshift(transaction);
             if (!window.receipts.some(r => String(r.id) === String(id))) window.receipts.unshift(receipt);
             cacheCurrentData();
@@ -2515,6 +2539,7 @@ window.saveAndExit = () => {
             for (const field of receiptDraftFields) delete receiptFieldEdits[field];
             renderLedger();
             renderReceipts();
+            if (formEl('monthEndCheckModal')?.style.display === 'flex') window.runMonthEndCheck?.();
             if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
         } catch (error) {
             console.error(error);
@@ -2528,11 +2553,17 @@ window.saveAndExit = () => {
     }
     // --- 장부 ---
     window.setCategories = () => {
-        const type = document.getElementById('tType').value;
-        const el = document.getElementById('tCat');
-        el.innerHTML = '';
-        CATS[type].forEach(c => { const op = document.createElement('option'); op.value=c; op.innerText=c; el.appendChild(op); });
-        if (type !== 'expense') window.clearExpenseReceipt(); else renderExpenseReceiptDraft();
+        const requestedType = formEl('tType').value;
+        if (!keepExpenseWhileReceiptAttached(requestedType, true)) return;
+        const type = formEl('tType').value;
+        const el = formEl('tCat');
+        if (type !== lastRenderedLedgerType || !CATS[type].includes(el.value)) {
+            el.innerHTML = '';
+            CATS[type].forEach(c => { const op = document.createElement('option'); op.value=c; op.innerText=c; el.appendChild(op); });
+        }
+        lastRenderedLedgerType = type;
+        if (type !== 'expense') lastSavedReceiptTransaction = null;
+        renderExpenseReceiptDraft();
         // ✅ 카테고리 변경 시 빠른 월 영역 초기화
         resetSelectedDuesMonths();
         document.getElementById('acList').classList.remove('show');
@@ -3039,8 +3070,15 @@ window.addTrans = async () => {
         }
         // ✅ 문자 작성창 자동 열기 (설정 ON + 월회비/찬조금 수입일 때)
         maybeComposeSmsForTrans({ type, cat, amt, desc }).catch(console.warn);
-        const btn = document.getElementById('btnAdd'); btn.innerText = "저장 완료!"; btn.classList.add('saved');
-        setTimeout(() => { btn.innerText = "입력 완료"; btn.classList.remove('saved'); }, 1000);
+        lastSavedReceiptTransaction = null;
+        plainLedgerSaveFeedback = true;
+        const btn = formEl('btnAdd'); btn.classList.add('saved');
+        renderExpenseReceiptDraft();
+        setTimeout(() => {
+            plainLedgerSaveFeedback = false;
+            btn.classList.remove('saved');
+            renderExpenseReceiptDraft();
+        }, 1000);
         document.getElementById('tAmt').value=''; document.getElementById('tDesc').value='';
         resetSelectedDuesMonths();
         if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
@@ -3501,7 +3539,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const cat = btn.dataset.cat || '';
         const typeEl = document.getElementById('tType');
         const catEl = document.getElementById('tCat');
-        if (!typeEl || !catEl || !CATS[type] || !CATS[type].includes(cat)) return;
+        if (!typeEl || !catEl || !CATS[type] || !CATS[type].includes(cat) || !keepExpenseWhileReceiptAttached(type, true)) return;
         if (typeEl.value !== type) {
             typeEl.value = type;
             setCategories();
@@ -3533,6 +3571,7 @@ function checkRoleMatch(memberRole, groupKey) {
         }
         hideSmartCategoryRecommendations();
 
+        if (!keepExpenseWhileReceiptAttached(guess.type)) return null;
         if (typeEl.value !== guess.type) {
             typeEl.value = guess.type;
             setCategories();
@@ -3643,7 +3682,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const catEl = document.getElementById('tCat');
         const descEl = document.getElementById('tDesc');
         const amtEl = document.getElementById('tAmt');
-        if (!typeEl || !catEl || !descEl || !amtEl) return;
+        if (!typeEl || !catEl || !descEl || !amtEl || !keepExpenseWhileReceiptAttached(type, true)) return;
 
         if (typeEl.value !== type) {
             typeEl.value = type;
@@ -5188,9 +5227,13 @@ window.openLinkedReceiptModal = async (transId) => {
     if(!window.isAdmin) return alert('관리자만 영수증을 등록할 수 있습니다.');
     const t = window.trans.find(x => String(x.id) === String(transId));
     if(!t || t.type !== 'expense') return alert('지출 내역을 찾을 수 없습니다.');
-    if(!(await window.ensureAccountingMonthEditable(t.date, '영수증 등록'))) return;
     const existing = getReceiptForTransaction(transId);
     if(existing) return viewLinkedReceipt(transId);
+    if(t.receiptId) {
+        await refreshLedgerReceiptLink(t);
+        if(getReceiptForTransaction(transId)) return viewLinkedReceipt(transId);
+    }
+    if(!(await window.ensureAccountingMonthEditable(t.date, '영수증 등록'))) return;
     document.getElementById('linkedReceiptTransId').value = t.id;
     window.pendingLinkedReceiptFile = null;
     window.pendingLinkedReceiptImage = null;
@@ -5253,6 +5296,19 @@ window.saveLinkedReceipt = async () => {
         overlay.style.display = 'none';
     }
 };
+
+async function refreshLedgerReceiptLink(t) {
+    const rid = String(t.receiptId || '');
+    if (!/^\d+$/.test(rid)) return;
+    const deleted = await safeGet(CLUB_ROOT + '/deletedReceipts/' + rid);
+    if (deleted) return;
+    const r = await safeGet(CLUB_ROOT + '/receiptItems/' + rid) ||
+        await safeGet(SAFETY_ROOT + '/liveMirror/receiptItems/' + rid);
+    if (!r?.img || String(r.id) !== rid || (r.transactionId && String(r.transactionId) !== String(t.id))) return;
+    if (!window.receipts.some(old => String(old.id) === rid)) window.receipts.unshift(r);
+    renderLedger();
+    renderReceipts();
+}
 
 window.viewLinkedReceipt = (transId) => {
     const r = getReceiptForTransaction(transId);

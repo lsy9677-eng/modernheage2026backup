@@ -9,14 +9,16 @@ const source = fs.readFileSync('index.html','utf8');
 const actual = source.match(/<select id="tType"[\s\S]+?<\/select>/)[0];
 const ui = source.match(/<div id="newReceiptBox"[\s\S]*?(?=\s*<div class="autocomplete-wrap">)/)[0];
 const flow = source.slice(source.indexOf("    const receiptDraftFields ="), source.indexOf("    // --- 장부 ---"));
+const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
+const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('async function readReceiptFileAsDataURL'));
 const read = source.slice(source.indexOf("async function readReceiptFileAsDataURL"), source.indexOf("window.pendingLinkedReceiptFile = null;"));
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
-const html = '<meta charset=utf-8>'+actual+'<input id=tDate type=date><select id=tCat><option>식대</option><option>간식</option><option>비품</option></select><input id=tAmt type=number><input id=tDesc><button id=btnAdd onclick=addTrans()>Save</button>'+ui+
+const html = '<meta charset=utf-8>'+actual+'<input id=tDate type=date><select id=tCat><option>식대</option><option>간식</option><option>비품</option></select><input id=tAmt type=number><input id=tDesc><div id=acList></div><div id=quickMonthArea></div><button id=btnAdd onclick=addTrans()>Save</button>'+ui+
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
 'window.isAdmin=true; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
-'const CATS={expense:["식대","간식","비품"]}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
-'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+flow+read+mainSave+
-'window.setCategories=()=>{if(formEl("tType").value!=="expense")window.clearExpenseReceipt();else renderExpenseReceiptDraft()}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';
+'const CATS={income:["월회비"],expense:["식대","간식","비품"]}; window.members=[]; const resetSelectedDuesMonths=()=>{}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
+'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+flow+categories+receiptLookup+read+mainSave+
+'window.viewLinkedReceipt=id=>{window.lastViewedReceipt=getReceiptForTransaction(id)?.id||null;}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';
 const mime={'.mjs':'application/javascript','.js':'application/javascript','.wasm':'application/wasm','.gz':'application/gzip'};
 const server=http.createServer((req,res)=>{
     const p=new URL(req.url,'http://127.0.0.1').pathname;
@@ -67,6 +69,13 @@ try {
     assert.match(await page.locator('#tDesc').inputValue(),/비빔면/);
     assert.equal(await page.locator('#tCat').inputValue(),'간식');
     assert.equal(await page.locator('#tDate').inputValue(),'2026-12-07');
+    assert.equal(await page.locator('#tType').isDisabled(),true);
+    assert.equal(await page.locator('#btnAdd').innerText(),'지출과 영수증 함께 저장');
+    await page.evaluate(()=>{window.setCategories();});
+    assert.equal(await page.locator('#tCat').inputValue(),'간식');
+    await page.evaluate(()=>{document.querySelector('#tType').value='income';window.setCategories();});
+    assert.equal(await page.locator('#tType').inputValue(),'expense');
+    assert.equal(await page.locator('#newReceiptRemove').isVisible(),true);
     assert.equal(await page.evaluate(()=>window.writes.length),0);
     await page.locator('#tAmt').fill('20000');
     await page.evaluate(()=>{window.locked=true});
@@ -78,6 +87,9 @@ try {
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),true);
     await page.locator('#btnAdd').click();
     assert.match(await page.locator('#newReceiptStatus').innerText(),/함께 저장/);
+    assert.equal(await page.locator('#tType').isEnabled(),true);
+    await page.locator('#newReceiptView').click();
+    assert.ok(await page.evaluate(()=>window.lastViewedReceipt));
     const writes=await page.evaluate(()=>window.writes);
     assert.equal(writes.length,1);
     const payload=writes[0];
@@ -96,6 +108,8 @@ try {
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
     await attach();
     await page.waitForFunction(()=>!document.querySelector('#newReceiptManual').hidden);
+    await page.locator('#newReceiptRemove').click();
+    assert.equal(await page.locator('#btnAdd').innerText(),'사진 없이 지출 저장');
     await page.locator('#tType').selectOption('income');
     assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
