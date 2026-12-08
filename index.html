@@ -790,11 +790,11 @@ th:first-child, td:first-child {
                 </div>
             </div>
             <div class="autocomplete-wrap">
-                <input type="text" id="tDesc" placeholder="내용 (예: 홍길동 1~6월 회비)" autocomplete="off" onfocus="showRecentLedgerHistory()" oninput="onDescInput()" onkeydown="onDescKeydown(event)">
+                <input type="text" id="tDesc" placeholder="내용 (예: 홍길동 1~6월 회비)" autocomplete="off" onfocus="showRecentLedgerHistory()" oninput="onDescInput()" onblur="applyExactLedgerCategory()" onkeydown="onDescKeydown(event)">
                 <div class="autocomplete-list" id="acList"></div>
             </div>
             <div class="smart-cat-recommend" id="smartCatRecommend">
-                <div class="smart-cat-title">💡 과거 장부 기준 추천 항목</div>
+                <div class="smart-cat-title">💡 과거 장부 추천 항목 · 누르면 적용</div>
                 <div class="smart-cat-chips" id="smartCatChips"></div>
             </div>
             <div class="dynamic-quick-box" id="dynamicQuickBox">
@@ -2334,7 +2334,7 @@ window.saveAndExit = () => {
         document.getElementById('tDate').value = date;
         document.getElementById('tType').value = 'income';
         window.setCategories();
-        document.getElementById('tCat').value = category;
+        applyChosenLedgerCategory(document.getElementById('tCat'), category);
         document.getElementById('tAmt').value = amount;
         document.getElementById('tDesc').value = description;
         // 입금 알림으로 채운 회원도 자동완성에서 직접 선택한 것처럼 처리해
@@ -2360,8 +2360,12 @@ window.saveAndExit = () => {
     let plainLedgerSaveFeedback = false;
     const formEl = id => document.getElementById(id);
     const receiptFieldEdits = {};
+    let ledgerExactCategory = null;
     receiptDraftFields.forEach(id => {
-        const markEdit = () => { receiptFieldEdits[id] = (receiptFieldEdits[id] || 0) + 1; };
+        const markEdit = () => {
+            receiptFieldEdits[id] = (receiptFieldEdits[id] || 0) + 1;
+            if (id === 'tCat') ledgerExactCategory = null;
+        };
         formEl(id).addEventListener('input', markEdit);
         formEl(id).addEventListener('change', markEdit);
     });
@@ -2558,6 +2562,10 @@ window.saveAndExit = () => {
         const type = formEl('tType').value;
         const el = formEl('tCat');
         if (type !== lastRenderedLedgerType || !CATS[type].includes(el.value)) {
+            if (type !== lastRenderedLedgerType) {
+                delete receiptFieldEdits.tCat;
+                ledgerExactCategory = null;
+            }
             el.innerHTML = '';
             CATS[type].forEach(c => { const op = document.createElement('option'); op.value=c; op.innerText=c; el.appendChild(op); });
         }
@@ -3034,6 +3042,7 @@ window.addTrans = async () => {
         if(!window.isAdmin) return alert('관리자만 입력 가능합니다.');
         if (receiptSaving) return;
         if (receiptDraft) return submitExpenseReceipt(receiptDraft);
+        window.applyExactLedgerCategory();
         const date = document.getElementById('tDate').value;
         const type = document.getElementById('tType').value;
         const cat = document.getElementById('tCat').value;
@@ -3080,6 +3089,9 @@ window.addTrans = async () => {
             renderExpenseReceiptDraft();
         }, 1000);
         document.getElementById('tAmt').value=''; document.getElementById('tDesc').value='';
+        for (const field of receiptDraftFields) delete receiptFieldEdits[field];
+        ledgerExactCategory = null;
+        hideSmartCategoryRecommendations();
         resetSelectedDuesMonths();
         if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations();
     }
@@ -3486,16 +3498,42 @@ function checkRoleMatch(memberRole, groupKey) {
         );
     }
 
-    function inferLedgerTypeCategory(keyword) {
-        const ranked = getLedgerCategoryCandidates(keyword);
-        if (!ranked.length) return null;
-        const top = ranked[0];
-        const second = ranked[1];
-        // 한 종류로만 사용됐거나, 과거 사용 패턴이 충분히 우세할 때만 자동 선택한다.
-        const clear = !second || top.weighted >= second.weighted * 2 || top.count >= second.count + 2;
-        if (!clear) return null;
-        return top;
+    function applyChosenLedgerCategory(select, category) {
+        if (!category || !Array.from(select.options).some(op => op.value === category)) return false;
+        select.value = category;
+        receiptFieldEdits.tCat = (receiptFieldEdits.tCat || 0) + 1;
+        ledgerExactCategory = null;
+        return true;
     }
+
+    const exactLedgerText = value => String(value || '').trim().normalize('NFC');
+
+    function restoreCategoryAfterExactMatch(value) {
+        if (!ledgerExactCategory || ledgerExactCategory.text === exactLedgerText(value)) return;
+        const current = ledgerExactCategory;
+        ledgerExactCategory = null;
+        const select = formEl('tCat');
+        if (formEl('tType').value === current.type && select.value === current.applied &&
+            !receiptDraft && !receiptSaving && !receiptFieldEdits.tCat) select.value = current.previous;
+    }
+
+    window.applyExactLedgerCategory = () => {
+        if (receiptDraft || receiptSaving || receiptFieldEdits.tCat) return;
+        const value = exactLedgerText(formEl('tDesc').value);
+        restoreCategoryAfterExactMatch(value);
+        if (!value || ledgerExactCategory) return;
+        const type = formEl('tType').value;
+        const select = formEl('tCat');
+        const exact = new Set();
+        for (const t of Array.isArray(window.trans) ? window.trans : []) {
+            if (t?.type === type && CATS[type]?.includes(t.cat) && exactLedgerText(t.desc) === value) exact.add(t.cat);
+        }
+        if (exact.size !== 1) return;
+        const [applied] = exact;
+        if (select.value === applied || !Array.from(select.options).some(op => op.value === applied)) return;
+        ledgerExactCategory = {text:value,type,applied,previous:select.value};
+        select.value = applied;
+    };
 
     function hideSmartCategoryRecommendations() {
         const box = document.getElementById('smartCatRecommend');
@@ -3519,13 +3557,9 @@ function checkRoleMatch(memberRole, groupKey) {
             if (memberHit) return hideSmartCategoryRecommendations();
         }
 
-        const ranked = getLedgerCategoryCandidates(q);
-        if (ranked.length < 2) return hideSmartCategoryRecommendations();
-        const top = ranked[0], second = ranked[1];
-        const clear = top.weighted >= second.weighted * 2 || top.count >= second.count + 2;
-        if (clear) return hideSmartCategoryRecommendations();
-
-        const items = ranked.slice(0,3);
+        const items = getLedgerCategoryCandidates(q)
+            .filter(item => item.type !== typeEl?.value || item.cat !== catEl?.value).slice(0, 3);
+        if (!items.length) return hideSmartCategoryRecommendations();
         chips.innerHTML = items.map((x, i) => {
             const typeLabel = x.type === 'income' ? '수입' : '지출';
             const cls = x.type === 'income' ? 'income' : 'expense';
@@ -3544,46 +3578,14 @@ function checkRoleMatch(memberRole, groupKey) {
             typeEl.value = type;
             setCategories();
         }
-        if (Array.from(catEl.options).some(op => op.value === cat)) catEl.value = cat;
+        if (!applyChosenLedgerCategory(catEl, cat)) return;
         catEl.dataset.autoSuggested = '1';
         catEl.style.boxShadow = '0 0 0 3px rgba(9,132,227,.13)';
         setTimeout(() => { if (catEl.dataset.autoSuggested === '1') catEl.style.boxShadow = ''; }, 700);
-        hideSmartCategoryRecommendations();
         // 추천을 고른 뒤 해당 수입/지출 기준으로 과거 장부 자동완성 목록도 다시 갱신
         window.onDescInput();
-    };
-
-    function applySmartLedgerCategory(keyword) {
-        const typeEl = document.getElementById('tType');
-        const catEl = document.getElementById('tCat');
-        if (!typeEl || !catEl) return null;
-
-        // 회비/가입비 입력 중에는 회원 자동완성 흐름을 우선한다.
-        if (typeEl.value === 'income' && ['월회비','가입비'].includes(catEl.value)) {
-            const q = String(keyword || '').trim();
-            if (q && window.members.some(m => !EXCLUDED_STATUSES.includes(m.status) && m.name && m.name.includes(q))) return null;
-        }
-
-        const guess = inferLedgerTypeCategory(keyword);
-        if (!guess) {
-            renderSmartCategoryRecommendations(keyword);
-            return null;
-        }
         hideSmartCategoryRecommendations();
-
-        if (!keepExpenseWhileReceiptAttached(guess.type)) return null;
-        if (typeEl.value !== guess.type) {
-            typeEl.value = guess.type;
-            setCategories();
-        }
-        if (Array.from(catEl.options).some(op => op.value === guess.cat)) {
-            catEl.value = guess.cat;
-            catEl.dataset.autoSuggested = '1';
-            catEl.style.boxShadow = '0 0 0 3px rgba(0,184,148,.13)';
-            setTimeout(() => { if (catEl.dataset.autoSuggested === '1') catEl.style.boxShadow = ''; }, 700);
-        }
-        return guess;
-    }
+    };
 
     // 2026-09-23 9단계: 고정 즐겨찾기 대신 사용 패턴 기반 자동 추천 빠른입력
     function quickDateAgeDays(dateStr) {
@@ -3688,7 +3690,7 @@ function checkRoleMatch(memberRole, groupKey) {
             typeEl.value = type;
             setCategories();
         }
-        if (Array.from(catEl.options).some(op => op.value === cat)) catEl.value = cat;
+        applyChosenLedgerCategory(catEl, cat);
         descEl.value = desc;
         if (amt > 0) amtEl.value = amt;
         else amtEl.value = '';
@@ -3770,7 +3772,8 @@ function checkRoleMatch(memberRole, groupKey) {
 
     window.onDescInput = () => {
         const val = document.getElementById('tDesc').value;
-        applySmartLedgerCategory(val);
+        restoreCategoryAfterExactMatch(val);
+        renderSmartCategoryRecommendations(val);
         const cat = document.getElementById('tCat').value;
         const type = document.getElementById('tType').value;
         const list = document.getElementById('acList');
@@ -3824,7 +3827,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const catSelect = document.getElementById('tCat');
         document.getElementById('tDesc').value = desc;
         if (amt > 0) document.getElementById('tAmt').value = amt;
-        if (cat && Array.from(catSelect.options).some(op => op.value === cat)) catSelect.value = cat;
+        applyChosenLedgerCategory(catSelect, cat);
         document.getElementById('acList').classList.remove('show');
         document.getElementById('tDesc').focus();
     };
@@ -5988,7 +5991,7 @@ window.uploadReceipt = async () => {
         dateEl.value = formatKoreaISODate();
         typeEl.value = t.type;
         setCategories();
-        catEl.value = t.cat;
+        applyChosenLedgerCategory(catEl, t.cat);
         amtEl.value = t.amt;
         descEl.value = t.desc || '';
 
