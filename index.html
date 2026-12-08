@@ -713,10 +713,22 @@ th:first-child, td:first-child {
 
 </style>
     <meta name="theme-color" content="#172e52">
-    <link rel="stylesheet" href="./finance.css?v=20261030_04">
+    <link rel="stylesheet" href="./finance.css?v=20261209_text_01">
+    <script defer src="./display-text-size.js?v=20261209_01"></script>
 </head>
 <body>
 
+<dialog id="textSizeDialog" class="account-dialog text-size-dialog" aria-labelledby="textSizeTitle">
+    <div class="dialog-heading"><h2 id="textSizeTitle">글자 크기</h2><form method="dialog"><button type="submit" class="dialog-close" aria-label="닫기">×</button></form></div>
+    <div class="text-size-options" role="group" aria-label="글자 크기 선택">
+        <button type="button" data-size="normal" aria-pressed="true">기본</button>
+        <button type="button" data-size="large" aria-pressed="false">크게</button>
+        <button type="button" data-size="largest" aria-pressed="false">아주 크게</button>
+    </div>
+    <div class="text-size-preview"><span>거래 후 잔액 예시</span><strong>1,234,567원</strong></div>
+    <p id="textSizeStatus" role="status"></p>
+    <form method="dialog"><button type="submit" class="btn-main">완료</button></form>
+</dialog>
 <div id="loadingOverlay">
     <div class="spinner"></div>
     <div style="margin-top:15px; font-weight:bold; color:#555; font-size:0.9rem;" id="loadingMsg">데이터 동기화 중...</div>
@@ -733,6 +745,7 @@ th:first-child, td:first-child {
             
             <div class="backup-btns">
     <button id="btnAccount" class="btn-sub account-trigger" onclick="openAccountDialog()" aria-label="로그인 또는 권한 신청">로그인</button>
+    <button type="button" id="btnTextSize" class="btn-sub" aria-haspopup="dialog" aria-controls="textSizeDialog" hidden>글자 크기</button>
     <button id="btnSettings" class="btn-sub settings-trigger" onclick="openAppSettings()" aria-label="앱 설정"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 2-1 3 2 3-2 2-3-1-2 2-3-2-3-3-1-1-3Z"/><circle cx="12" cy="11" r="3"/></svg>설정</button>
     <input type="file" id="loadFile" accept=".json" style="display:none" onchange="importData(this)">
 </div>
@@ -1468,7 +1481,7 @@ th:first-child, td:first-child {
 <script type="module">
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261203_audit';
+    import { installAccountAccess } from './account-access.js?v=20261209_text_01';
     import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';

@@ -337,6 +337,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         }
     }
     function watchUser(user) {
+        document.dispatchEvent(new CustomEvent('modern:display-account', { detail: user?.uid ?? null }));
         const currentGeneration = ++generation;
         subscriptions.forEach(stop => stop()); subscriptions = [];
         grant = null; request = null; requestReady = false;
