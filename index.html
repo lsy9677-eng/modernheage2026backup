@@ -280,6 +280,10 @@ th:first-child, td:first-child {
         .ledger-entry-main { display:flex; align-items:center; width:100%; gap:10px; }
         .ledger-entry-info { flex:1; min-width:0; }
         .ledger-entry-side { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+        .ledger-entry-money { display:grid; text-align:right; justify-items:end; gap:3px; min-width:0; }
+        .ledger-entry-balance { margin:0; color:var(--muted, #526179); font-size:.75rem; font-weight:600; line-height:1.4; font-variant-numeric:tabular-nums; }
+        .ledger-entry-balance strong { font-weight:800; white-space:nowrap; }
+        .ledger-balance-hint { margin:9px 8px 0; color:var(--muted, #526179); font-size:.76rem; line-height:1.45; }
         .ledger-receipt-row { width:100%; display:flex; justify-content:flex-end; padding:8px 0 2px; }
         .ledger-receipt-btn { border:none; border-radius:10px; padding:8px 12px; font-size:0.75rem; font-weight:800; cursor:pointer; white-space:nowrap; margin:0; }
         .ledger-receipt-btn.add { background:#fff3cd; color:#8a6500; border:1px solid #ffe08a; }
@@ -838,6 +842,7 @@ th:first-child, td:first-child {
         </div>
 
         <div class="ledger-summary-box" id="ledgerSummary"></div>
+        <p id="ledgerBalanceHint" class="ledger-balance-hint" hidden></p>
         <div class="card" style="padding: 0 15px;"><div id="ledgerList"></div></div>
     </div>
 
@@ -1438,6 +1443,7 @@ th:first-child, td:first-child {
 </div>
 
 <script type="module">
+    import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
     import { installAccountAccess } from './account-access.js?v=20261203_audit';
     import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
@@ -3191,6 +3197,9 @@ window.renderLedger = () => {
     if (!list) return;
     list.innerHTML = '';
 
+    // Use the complete ledger, not the filtered or paginated view.
+    const balances = buildLedgerBalances(window.trans);
+
     // 1. 필터링
     const searchEl = document.getElementById('ledgerSearch');
     const searchRaw = searchEl ? searchEl.value.trim().toLowerCase() : '';
@@ -3221,13 +3230,7 @@ window.renderLedger = () => {
     }
 
     // 2. [추가] 날짜순 정렬 (최신 날짜가 위로 오게 정렬)
-    filtered.sort((a, b) => {
-        // 날짜를 비교하고, 날짜가 같다면 ID(생성시간) 순으로 정렬합니다.
-        if (b.date !== a.date) {
-            return b.date.localeCompare(a.date); 
-        }
-        return b.id - a.id; 
-    });
+    filtered.sort(compareLedgerNewestFirst);
 
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
 
@@ -3239,6 +3242,12 @@ window.renderLedger = () => {
         <div class="summary-row"><span style="color:var(--expense)">지출</span><span>${formatStandard(sumExp)}</span></div>
         <div class="summary-row total"><span>합계</span><span>${formatStandard(sumInc-sumExp)}</span></div>
     `;
+
+    const balanceHint = document.getElementById('ledgerBalanceHint');
+    balanceHint.hidden = window.trans.length === 0;
+    balanceHint.textContent = balances === null
+        ? '일부 거래의 날짜나 금액을 확인할 수 없어 거래 후 잔액을 표시하지 않습니다.'
+        : '거래 후 잔액은 전체 장부 기준입니다. 같은 날짜는 등록 순서로 계산합니다.';
 
     // 4. 페이지네이션 및 목록 출력 (이전 답변에서 요청하신 수정/삭제 버튼 포함)
     const totalItems = filtered.length;
@@ -3253,6 +3262,7 @@ window.renderLedger = () => {
         paginatedItems.forEach(t => {
             const div = document.createElement('div');
             const linkedReceipt = getReceiptForTransaction(t.id);
+            const balance = balances?.get(t);
             const receiptButton = t.type === 'expense'
                 ? `<button class="ledger-receipt-btn ${linkedReceipt ? 'view' : 'add'}" onclick="event.stopPropagation(); ${linkedReceipt ? `viewLinkedReceipt(${t.id})` : `openLinkedReceiptModal(${t.id})`}">${linkedReceipt ? '🧾 영수증 보기' : '➕ 영수증 등록'}</button>`
                 : '';
@@ -3265,8 +3275,11 @@ window.renderLedger = () => {
                         <div class="ti-desc">${t.desc} <span class="ti-cat">${t.cat}</span></div>
                     </div>
                     <div class="ledger-entry-side">
-                        <div class="ti-amt" onclick="openEditTrans(${t.id})" style="color:${t.type==='income'?'var(--income)':'var(--expense)'}">
-                            ${t.type==='income'?'+':'-'}${formatStandard(t.amt)}
+                        <div class="ledger-entry-money">
+                            <div class="ti-amt" onclick="openEditTrans(${t.id})" style="color:${t.type==='income'?'var(--income)':'var(--expense)'}">
+                                ${t.type==='income'?'+':'-'}${formatStandard(t.amt)}
+                            </div>
+                            ${balance !== undefined ? `<p class="ledger-entry-balance">거래 후 잔액 <strong>${balance < 0 ? '−' : ''}${formatStandard(Math.abs(balance))}</strong></p>` : ''}
                         </div>
                         <div class="item-actions">
                             <i class="fas fa-copy" title="이 내역 다시 입력" style="color:#00a884; cursor:pointer; margin-left:5px;" onclick="event.stopPropagation(); reuseTrans(${t.id})"></i>

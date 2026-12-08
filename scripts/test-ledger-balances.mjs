@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildLedgerBalances,compareLedgerNewestFirst} from '../ledger-balances.mjs';
+const row=(id,date,type,amt,cat)=>({id,date,type,amt,cat});
+
+test('each new balance is after the transaction; same-day order follows the creation ID',()=>{
+    const a=row(1,'2025-12-31','income',35000,'전년도 이월금');
+    const b=row(8,'2026-01-01','income',12000);
+    const c=row(10,'2026-01-01','expense',7290);
+    const d=row(7,'2026-01-02','expense',1000);
+    const rows=[c,a,d,b];
+    const balances=buildLedgerBalances(rows);
+    assert.deepEqual([...rows].sort(compareLedgerNewestFirst).map(x=>balances.get(x)),[38710,39710,47000,35000]);
+    assert.deepEqual(rows,[c,a,d,b]);
+});
+test('month/search/receipt and page filtering do not affect displayed balance',()=>{
+    const a=row(1,'2026-01-01','income','25000'), b=row(2,'2026-02-01','expense',5000);
+    const c=row(3,'2026-02-02','expense',31000),d=row(4,'2026-02-03','income',11000);
+    const rows=[a,b,c,d], balances=buildLedgerBalances(rows);
+    const view=rows.filter(x=>x.date.startsWith('2026-02')&&x.type==='expense').sort(compareLedgerNewestFirst);
+    assert.equal(balances.get(view[0]),-11000);
+    assert.equal(balances.get(view[1]),20000);
+    assert.equal(balances.get(d),0);
+    const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+    assert.match(html,/buildLedgerBalances\(window\.trans\)/);
+    assert.match(html,/balances\?\.get\(t\)/);
+});
+test('a backdated edit or deletion recalculates later balances without writing transactions',()=>{
+    const old=row(2,'2026-01-02','income',40000),current=row(1,'2026-01-03','expense',5000);
+    assert.equal(buildLedgerBalances([current,old]).get(current),35000);
+    assert.equal(buildLedgerBalances([current,{...old,amt:80000}]).get(current),75000);
+    assert.equal(buildLedgerBalances([current]).get(current),-5000);
+});
+test('invalid or missing records do not fabricate a balance',()=>{
+    assert.equal(buildLedgerBalances([row(1,'2026-01-02','expense','')]),null);
+    assert.equal(buildLedgerBalances([row(1,'','expense',10)]),null);
+    assert.equal(buildLedgerBalances([row(1,'2026-01-02','transfer',10)]),null);
+    assert.equal(buildLedgerBalances([]).size,0);
+});
