@@ -34,9 +34,14 @@ try {
     const external=[];
     await page.route('**/*',route=>{if(!route.request().url().startsWith(url)){external.push(route.request().url()); return route.abort();} return route.continue();});
     await page.goto(url);
-    assert.equal(await page.locator('#newReceiptBox').isVisible(),false);
-    await page.locator('#tType').selectOption('expense');
+    assert.equal(await page.locator('#tType').inputValue(),'income');
     assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
+    assert.equal(await page.locator('#newReceiptPick').isVisible(),true);
+    assert.equal(await page.locator('#newReceiptTake').isVisible(),true);
+    await page.locator('#newReceiptGallery').setInputFiles([]);
+    assert.equal(await page.locator('#tType').inputValue(),'income');
+    await page.locator('#newReceiptGallery').setInputFiles({name:'not-a-receipt.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
+    assert.equal(await page.locator('#tType').inputValue(),'income');
     const png=await page.evaluate(()=>{
         const c=document.createElement("canvas"); c.width=1050;c.height=560;
         const x=c.getContext("2d");x.fillStyle="white";x.fillRect(0,0,c.width,c.height);x.fillStyle="black";x.font='48px "Malgun Gothic", sans-serif';
@@ -44,7 +49,17 @@ try {
         return c.toDataURL().split(",")[1];
     });
     const attach=()=>page.locator('#newReceiptGallery').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    await page.locator('#tAmt').fill('72000');
+    await page.locator('#tDesc').fill('회비');
+    page.once('dialog', dialog => dialog.dismiss());
     await attach();
+    assert.equal(await page.locator('#tType').inputValue(),'income');
+    assert.equal(await page.locator('#tAmt').inputValue(),'72000');
+    assert.equal(await page.locator('#tDesc').inputValue(),'회비');
+    await page.locator('#tAmt').fill('');
+    await page.locator('#tDesc').fill('');
+    await attach();
+    assert.equal(await page.locator('#tType').inputValue(),'expense');
     await page.waitForFunction(()=>!document.querySelector('#btnAdd').disabled, null, {timeout:85000});
     const loaded=await page.locator('#newReceiptStatus').innerText();
     assert.match(loaded,/초안/);
@@ -79,7 +94,13 @@ try {
     assert.equal(await page.locator('#btnAdd').isEnabled(),true);
     await page.locator('#newReceiptRemove').click();
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
-    console.log('Browser receipt OCR, edit-before-save, lock, retry, atomic payload, skip/remove and no external requests passed.');
+    await attach();
+    await page.waitForFunction(()=>!document.querySelector('#newReceiptManual').hidden);
+    await page.locator('#tType').selectOption('income');
+    assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
+    assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.writes.length),1);
+    console.log('Photo-first expense switching, cancellation, income draft protection, OCR, edited atomic save, and no external requests passed.');
 } finally {
     if(browser) await browser.close();
     server.close();

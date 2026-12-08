@@ -299,7 +299,7 @@ th:first-child, td:first-child {
 
 
 .new-expense-receipt { background:#f4faf7; border:1px solid #b7dfcf; border-radius:12px; padding:10px 12px; margin:2px 0 10px; }
-.new-expense-receipt [hidden], .new-expense-receipt[hidden] { display:none !important; }
+.new-expense-receipt [hidden] { display:none !important; }
 .new-receipt-title { color:#075f4d; font-weight:800; font-size:.9rem; }
 #newReceiptStatus { color:#304e46; font-size:.8rem; line-height:1.5; }
 .new-receipt-actions { display:flex; justify-content:flex-end; gap:6px; }
@@ -774,15 +774,15 @@ th:first-child, td:first-child {
                 <select id="tCat" style="flex:1;"></select>
                 <input type="number" id="tAmt" placeholder="금액" style="flex:1; font-weight:bold;">
             </div>
-            <div id="newReceiptBox" class="new-expense-receipt" hidden>
+            <div id="newReceiptBox" class="new-expense-receipt">
                 <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
                 <input type="file" id="newReceiptCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onchange="selectExpenseReceipt(this)">
                 <input type="file" id="newReceiptGallery" accept="image/jpeg,image/png,image/webp" hidden onchange="selectExpenseReceipt(this)">
                 <div class="receipt-source-buttons">
-                    <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 촬영</button>
-                    <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 사진 선택</button>
+                    <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 영수증 촬영</button>
+                    <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 영수증 사진 선택</button>
                 </div>
-                <div id="newReceiptStatus" role="status" aria-live="polite">사진을 선택하면 읽은 내용을 입력칸에 채워요. 저장 전에 확인해 주세요.</div>
+                <div id="newReceiptStatus" role="status" aria-live="polite">사진을 찍거나 선택하면 지출로 바뀌고, 읽은 내용이 입력칸에 채워져요.</div>
                 <div class="new-receipt-actions">
                     <button type="button" class="btn-sub" id="newReceiptManual" hidden onclick="skipExpenseReceiptReading()">직접 입력하기</button>
                     <button type="button" class="btn-sub" id="newReceiptRemove" hidden onclick="clearExpenseReceipt(true)">사진 제거</button>
@@ -2363,8 +2363,7 @@ window.saveAndExit = () => {
     });
 
     function renderExpenseReceiptDraft(message) {
-        const isExpense = formEl('tType').value === 'expense';
-        formEl('newReceiptBox').hidden = !isExpense;
+
         formEl('newReceiptManual').hidden = receiptDraft?.phase !== 'reading';
         formEl('newReceiptRemove').hidden = !receiptDraft;
         formEl('btnAdd').disabled = receiptSaving || ['preparing', 'reading'].includes(receiptDraft?.phase);
@@ -2378,7 +2377,7 @@ window.saveAndExit = () => {
         formEl('newReceiptCamera').value = '';
         formEl('newReceiptGallery').value = '';
         renderExpenseReceiptDraft(userRemoved ? '사진을 제거했어요. 입력한 내용은 그대로 남아 있어요.' :
-            '사진을 선택하면 읽은 내용을 입력칸에 채워요. 저장 전에 확인해 주세요.');
+            '사진을 찍거나 선택하면 지출로 바뀌고, 읽은 내용이 입력칸에 채워져요.');
     };
 
     window.skipExpenseReceiptReading = () => {
@@ -2389,7 +2388,7 @@ window.saveAndExit = () => {
     };
 
     window.selectExpenseReceipt = async input => {
-        if (!window.isAdmin || receiptSaving || formEl('tType').value !== 'expense') return;
+        if (!window.isAdmin || receiptSaving) return;
         const file = input.files?.[0];
         if (!file) return;
         input.value = '';
@@ -2399,6 +2398,16 @@ window.saveAndExit = () => {
                 renderExpenseReceiptDraft('24MB 이하의 JPG·PNG·WEBP 사진을 선택해 주세요. 이미 첨부한 사진은 그대로예요.');
             }
             return;
+        }
+        if (formEl('tType').value !== 'expense') {
+            const hasIncomeDraft = formEl('tAmt').value || formEl('tDesc').value.trim();
+            if (hasIncomeDraft && !window.confirm('작성 중인 수입 금액과 내용을 지우고 영수증으로 지출을 입력할까요?')) return;
+            formEl('tAmt').value = '';
+            formEl('tDesc').value = '';
+            formEl('tDate').value = formatKoreaISODate();
+            for (const field of receiptDraftFields) delete receiptFieldEdits[field];
+            formEl('tType').value = 'expense';
+            window.setCategories();
         }
         const priorAuto = receiptDraft?.auto || {};
         receiptDraft?.controller.abort();
