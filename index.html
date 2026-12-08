@@ -1437,7 +1437,6 @@ th:first-child, td:first-child {
 </div>
 
 <script type="module">
-    import { parseReceiptText } from './receipt-draft.mjs?v=1';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
     import { installAccountAccess } from './account-access.js?v=20261203_audit';
     import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
@@ -2432,8 +2431,8 @@ window.saveAndExit = () => {
         renderExpenseReceiptDraft('사진 첨부 완료. 영수증 글자를 읽는 중이에요…');
         const filled = [];
         try {
-            const { readReceiptImage } = await import('./receipt-image-ocr.mjs?v=1');
-            const result = parseReceiptText(await readReceiptImage(job.image, { signal: job.controller.signal }), CATS.expense);
+            const { readReceiptImage } = await import('./receipt-image-ocr.mjs?v=2');
+            const result = await readReceiptImage(job.image, { signal: job.controller.signal, categories: CATS.expense });
             if (!current()) return;
             const put = (id, value, label, allowDefault = false) => {
                 if (formEl(id).value !== values[id] || receiptFieldEdits[id] !== edits[id]) return;
@@ -2457,9 +2456,10 @@ window.saveAndExit = () => {
             if (!current()) return;
         }
         job.phase = 'ready';
-        renderExpenseReceiptDraft(filled.length
-            ? filled.join('·') + ' 초안을 채웠어요. 사진은 첨부됐고, 저장 전 날짜·항목·최종 결제액을 확인해 주세요.'
-            : '사진은 첨부됐어요. 자동으로 채울 값이 없으면 날짜·항목·금액·내용을 직접 입력해 주세요.');
+        const status = filled.length ? filled.join('·') + ' 초안을 채웠어요. ' : '사진은 첨부됐어요. ';
+        renderExpenseReceiptDraft(status + (formEl('tAmt').value
+            ? '저장 전 날짜·항목·최종 결제액을 확인해 주세요.'
+            : '합계금액을 읽지 못했어요. 영수증의 최종 결제액을 직접 입력해 주세요.'));
     };
 
     async function persistNewExpenseWithReceipt(transaction, receipt) {
