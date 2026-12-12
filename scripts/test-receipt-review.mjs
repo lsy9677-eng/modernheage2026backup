@@ -6,7 +6,7 @@ const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const code = html.slice(html.indexOf('function reviewReceiptPhotos('), html.indexOf('async function compressReceiptFile('));
 function fixture() {
     const els = {};
-    for (const key of ['', 'Close','Image','Stage','Page','Prev','Next','Toggle','Apply','Zoom','Help']) {
+    for (const key of ['', 'Close','Image','Stage','Page','Prev','Next','Toggle','Apply','Zoom','Help','Retry']) {
         els['receiptReview' + key] = {style:{}, setAttribute(){}, removeAttribute(){}, clientWidth:350, naturalWidth:1200};
     }
     const dialog = els.receiptReview;
@@ -72,4 +72,23 @@ test('old receipts still open and selected pages use one compatible receipt reco
     for(const id of ['newReceiptGallery','linkedReceiptGallery','batchReceiptGallery','editReceiptFile','rFile']){
         assert.match(html,new RegExp('id="'+id+'" multiple'));
     }
+});
+
+
+test('file bytes, not a misleading MIME, choose the image decoder', async () => {
+    const pre = html.slice(html.indexOf('function receiptImportError('), html.indexOf('// Preview keeps'));
+    const jpeg = Uint8Array.from([255,216,255,224,0,0]).buffer;
+    const png = Uint8Array.from([137,80,78,71,13,10,26,10]).buffer;
+    const heic = Uint8Array.from(Buffer.from('0000ftypheic0000mif1')).buffer;
+    let fallback=0;
+    class Reader {
+        readAsArrayBuffer() { this.result=png; fallback++; this.onload(); }
+    }
+    const c={Blob,FileReader:Reader,setTimeout,clearTimeout};
+    vm.runInNewContext(pre,c);
+    assert.equal((await c.receiptReadStableBlob({type:'application/octet-stream',arrayBuffer:async()=>jpeg})).type,'image/jpeg');
+    assert.equal((await c.receiptReadStableBlob({type:'image/jpeg',arrayBuffer:async()=>heic})).type,'image/heic');
+    assert.equal((await c.receiptReadStableBlob({arrayBuffer:async()=>{throw Error('URI read failure');}})).type,'image/png');
+    assert.equal(fallback,1);
+    await assert.rejects(c.receiptReadStableBlob({arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer}),e=>e.receiptCode==='F1');
 });

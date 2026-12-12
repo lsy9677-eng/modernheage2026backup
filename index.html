@@ -815,11 +815,13 @@ th:first-child, td:first-child {
             </div>
             <div id="newReceiptBox" class="new-expense-receipt" hidden>
                 <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
-                <input type="file" id="newReceiptCamera" accept="image/jpeg,image/png,image/webp" capture="environment" hidden onchange="selectExpenseReceipt(this)">
-                <input type="file" id="newReceiptGallery" multiple accept="image/jpeg,image/png,image/webp" hidden onchange="selectExpenseReceipt(this)">
+                <input type="file" id="newReceiptCamera" accept="image/*" capture="environment" hidden onchange="selectExpenseReceipt(this)">
+                <input type="file" id="newReceiptGallery" multiple accept="image/*" hidden onchange="selectExpenseReceipt(this)">
+                <input type="file" id="newReceiptLocal" multiple hidden onchange="selectExpenseReceipt(this)">
                 <div class="receipt-source-buttons">
                     <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 영수증 촬영</button>
                     <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 영수증 사진 선택</button>
+                    <button type="button" class="receipt-source-btn" id="newReceiptLocalPick" onclick="document.getElementById('newReceiptLocal').click()">파일에서 불러오기</button>
                 </div>
                 <div id="newReceiptStatus" role="status" aria-live="polite">지출 영수증을 찍거나 사진을 불러온 뒤, 크게 보고 첨부할 수 있어요.</div>
                 <div class="new-receipt-actions">
@@ -1120,6 +1122,8 @@ th:first-child, td:first-child {
                 <input type="date" id="rDateInput" style="width:65%;">
             </div>
             <input type="file" id="rFile" multiple accept="image/*" onchange="reviewReceiptInput(this,'standaloneReceiptPhotos')" style="margin-bottom:10px;">
+            <input type="file" id="standaloneReceiptLocal" multiple hidden onchange="reviewReceiptInput(this,'standaloneReceiptPhotos')">
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('standaloneReceiptLocal').click()">파일에서 불러오기</button>
             <div id="standaloneReceiptPhotosStatus" class="receipt-file-status" role="status">선택된 사진이 없습니다.</div>
             <input type="text" id="rDesc" placeholder="설명 입력">
             <button class="btn-main" onclick="uploadReceipt()">사진 저장</button>
@@ -1355,6 +1359,7 @@ th:first-child, td:first-child {
             <div id="receiptReviewStage" style="overflow:auto;display:grid;place-items:center;min-height:0"><p id="receiptReviewHelp" hidden role="status" style="padding:0 18px;text-align:center"></p><img id="receiptReviewImage" alt="선택 전 영수증 미리보기" style="display:block;max-height:100%;max-width:100%;width:auto;height:auto;object-fit:contain"></div>
             <footer style="padding:8px 12px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;background:#172a37">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><button type="button" id="receiptReviewPrev" class="btn-sub">이전</button><span id="receiptReviewPage" aria-live="polite"></span><button type="button" id="receiptReviewNext" class="btn-sub">다음</button><button type="button" id="receiptReviewZoom" class="btn-sub" aria-pressed="false">확대</button></div>
+                <button type="button" id="receiptReviewRetry" class="btn-sub" hidden>파일에서 다시 선택</button>
                 <button type="button" id="receiptReviewToggle" class="btn-sub" aria-pressed="false">이 사진 선택</button>
                 <button type="button" id="receiptReviewApply" class="btn-main" disabled>선택한 사진 첨부 (0장)</button>
             </footer>
@@ -1396,9 +1401,11 @@ th:first-child, td:first-child {
         <div id="batchReceiptTransInfo" class="batch-receipt-info"></div>
         <input type="file" id="batchReceiptCamera" accept="image/*" capture="environment" style="display:none" onchange="handleBatchReceiptFile(this)">
         <input type="file" id="batchReceiptGallery" multiple accept="image/*" style="display:none" onchange="handleBatchReceiptFile(this)">
+        <input type="file" id="batchReceiptLocal" multiple hidden onchange="handleBatchReceiptFile(this)">
         <div class="receipt-source-buttons">
             <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptCamera').click()">📷 바로 촬영</button>
             <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptGallery').click()">🖼️ 기존 사진 선택</button>
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptLocal').click()">파일에서 불러오기</button>
         </div>
         <div id="batchReceiptFileStatus" class="receipt-file-status">선택된 사진이 없습니다.</div>
         <input type="text" id="batchReceiptDesc" placeholder="영수증 설명">
@@ -1418,9 +1425,11 @@ th:first-child, td:first-child {
             <label style="font-size:0.8rem; color:#666;">영수증 사진</label>
             <input type="file" id="linkedReceiptCamera" accept="image/*" capture="environment" style="display:none" onchange="handleLinkedReceiptFile(this)">
             <input type="file" id="linkedReceiptGallery" multiple accept="image/*" style="display:none" onchange="handleLinkedReceiptFile(this)">
+            <input type="file" id="linkedReceiptLocal" multiple hidden onchange="handleLinkedReceiptFile(this)">
             <div class="receipt-source-buttons">
                 <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptCamera').click()">📷 바로 촬영</button>
                 <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptGallery').click()">🖼️ 기존 사진 선택</button>
+                <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptLocal').click()">파일에서 불러오기</button>
             </div>
             <div id="linkedReceiptFileStatus" class="receipt-file-status">선택된 사진이 없습니다.</div>
             <label style="font-size:0.8rem; color:#666;">설명</label>
@@ -1445,6 +1454,8 @@ th:first-child, td:first-child {
             
             <label style="font-size:0.8rem; color:#666;">이미지 변경 (선택사항)</label>
             <input type="file" id="editReceiptFile" multiple accept="image/*" onchange="reviewReceiptInput(this,'editReceiptPhotos')">
+            <input type="file" id="editReceiptLocal" multiple hidden onchange="reviewReceiptInput(this,'editReceiptPhotos')">
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('editReceiptLocal').click()">파일에서 불러오기</button>
             <div id="editReceiptPhotosStatus" class="receipt-file-status" role="status">선택된 사진이 없습니다.</div>
             <p style="font-size:0.7rem; color:#999; margin-bottom:10px;">* 이미지를 선택하지 않으면 기존 사진이 유지됩니다.</p>
             
@@ -2612,7 +2623,7 @@ window.saveAndExit = () => {
         }
         receiptSaving = true;
         renderExpenseReceiptDraft('지출과 영수증을 저장하는 중…');
-        const controls = ['tType', ...receiptDraftFields, 'newReceiptTake', 'newReceiptPick', 'newReceiptRemove'].map(formEl);
+        const controls = ['tType', ...receiptDraftFields, 'newReceiptTake', 'newReceiptPick', 'newReceiptLocalPick', 'newReceiptRemove'].map(formEl).filter(Boolean);
         controls.forEach(el => { el.disabled = true; });
         let saved = false;
         try {
@@ -3146,7 +3157,7 @@ window.addTrans = async () => {
         const desc = document.getElementById('tDesc').value.trim();
         if(!date || !amt) return alert('금액 입력하세요.');
         plainLedgerSaving = true;
-        const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick'].map(formEl);
+        const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick','newReceiptLocalPick'].map(formEl).filter(Boolean);
         controls.forEach(el => { el.disabled = true; });
         renderExpenseReceiptDraft();
         try {
@@ -5211,59 +5222,65 @@ function getReceiptForTransaction(transId) {
 // 월말점검 등 일반 script에서도 사용할 수 있도록 전역 공개
 window.getReceiptForTransaction = getReceiptForTransaction;
 
-async function readReceiptFileAsDataURL(file) {
-    if (!file) throw new Error('선택한 사진을 찾을 수 없습니다.');
-
-    // Android에서 카메라/갤러리 파일 핸들이 일시적으로 끊기는 경우를 대비해 2회 재시도
-    let lastError = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-            return await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                const timer = setTimeout(() => {
-                    try { reader.abort(); } catch (_) {}
-                    reject(new Error('사진 읽기 시간이 초과되었습니다.'));
-                }, 20000);
-                reader.onload = e => {
-                    clearTimeout(timer);
-                    if (!e.target || !e.target.result) reject(new Error('사진 데이터가 비어 있습니다.'));
-                    else resolve(e.target.result);
-                };
-                reader.onerror = () => {
-                    clearTimeout(timer);
-                    reject(reader.error || new Error('사진을 읽지 못했습니다.'));
-                };
-                reader.onabort = () => {
-                    clearTimeout(timer);
-                    reject(new Error('사진 읽기가 중단되었습니다.'));
-                };
-                reader.readAsDataURL(file);
-            });
-        } catch (err) {
-            lastError = err;
-            await new Promise(r => setTimeout(r, 250));
-        }
+function receiptImportError(code) {
+    const error = new Error(code);
+    error.receiptCode = code;
+    return error;
+}
+function receiptImageMime(bytes) {
+    const v = new Uint8Array(bytes);
+    const str = (i,n) => String.fromCharCode(...v.subarray(i,i+n));
+    if (v[0] === 255 && v[1] === 216 && v[2] === 255) return 'image/jpeg';
+    if (v[0] === 137 && str(1,7) === 'PNG\r\n\x1a\n') return 'image/png';
+    if (str(0,4) === 'RIFF' && str(8,4) === 'WEBP') return 'image/webp';
+    if (str(4,4) === 'ftyp') {
+        if (/avif|avis/.test(str(8,56))) return 'image/avif';
+        if (/heic|heix|hevc|hevx|mif1|msf1/.test(str(8,56))) return 'image/heic';
     }
-
-    // FileReader 실패 시 Blob URL 방식으로 한 번 더 시도
+    return '';
+}
+function receiptReadTimeout(promise, code) {
+    let timer;
+    const expiry = new Promise((_,reject) => { timer = setTimeout(() => reject(receiptImportError(code)), 10000); });
+    return Promise.race([promise,expiry]).finally(() => clearTimeout(timer));
+}
+function receiptFileRead(blob, asBuffer) {
+    return new Promise((resolve,reject) => {
+        const reader = new FileReader();
+        reader.onload = () => reader.result ? resolve(reader.result) : reject(receiptImportError('R1'));
+        reader.onerror = reader.onabort = () => reject(receiptImportError('R1'));
+        if (asBuffer) reader.readAsArrayBuffer(blob); else reader.readAsDataURL(blob);
+    });
+}
+async function receiptReadStableBlob(file) {
+    let bytes;
+    if (typeof file?.arrayBuffer === 'function') {
+        try { bytes = await receiptReadTimeout(file.arrayBuffer(),'R1'); } catch (_) {}
+    }
+    if (!bytes?.byteLength) {
+        try { bytes = await receiptReadTimeout(receiptFileRead(file,true),'R1'); }
+        catch (_) { throw receiptImportError('R1'); }
+    }
+    if (!bytes?.byteLength) throw receiptImportError('R1');
+    const type = receiptImageMime(bytes);
+    if (!type) throw receiptImportError('F1');
+    return new Blob([bytes], {type});
+}
+async function decodeReceiptImage(file) {
+    const blob = await receiptReadStableBlob(file);
     try {
-        const url = URL.createObjectURL(file);
-        const result = await new Promise((resolve, reject) => {
+        const source = await receiptReadTimeout(receiptFileRead(blob,false),'D1');
+        return await receiptReadTimeout(new Promise((resolve,reject) => {
             const img = new Image();
-            const timer = setTimeout(() => reject(new Error('사진 열기 시간이 초과되었습니다.')), 20000);
-            img.onload = () => { clearTimeout(timer); resolve({ img, url }); };
-            img.onerror = () => { clearTimeout(timer); reject(new Error('사진 형식을 열 수 없습니다.')); };
-            img.src = url;
-        });
-        const canvas = document.createElement('canvas');
-        canvas.width = result.img.naturalWidth || result.img.width;
-        canvas.height = result.img.naturalHeight || result.img.height;
-        canvas.getContext('2d').drawImage(result.img, 0, 0);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        URL.revokeObjectURL(result.url);
-        return dataUrl;
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(receiptImportError('D1'));
+            img.src = source;
+        }), 'D1');
     } catch (_) {
-        throw new Error((lastError && lastError.message) || '사진을 읽지 못했습니다. 사진을 다시 선택해주세요.');
+        if (typeof createImageBitmap === 'function') {
+            try { return await receiptReadTimeout(createImageBitmap(blob),'D1'); } catch (_) {}
+        }
+        throw receiptImportError(blob.type === 'image/heic' ? 'H1' : 'D1');
     }
 }
 
@@ -5274,7 +5291,7 @@ function reviewReceiptPhotos(input) {
     const resetInput = () => { if (input && input.files === selection) input.value = ''; };
     if (!files.length || !window.isAdmin) { resetInput(); return Promise.resolve([]); }
     if (files.length > 8 || files.some(f => !f.size || f.size > 24 * 1024 * 1024 ||
-        !(/^image\/(?:jpeg|png|webp)$/i.test(f.type) || (!f.type && /\.(?:jpe?g|png|webp)$/i.test(f.name))))) {
+        !(/^image\//i.test(f.type) || /\.(?:jpe?g|png|webp|heic|heif|avif)$/i.test(f.name)))) {
         resetInput();
         alert('24MB 이하의 JPG·PNG·WEBP 사진을 한 번에 최대 8장 선택해 주세요.');
         return Promise.resolve([]);
@@ -5286,14 +5303,27 @@ function reviewReceiptPhotos(input) {
         let page = 0, result = [], zoom = false, readable = false, closed = false;
         // Keep the native picker handles until we've made independent copies, in order.
         // A Samsung gallery content URI can stop working after its file input is reset.
-        const pages = files.map(() => ({ phase:'pending', image:'' }));
+        const pages = files.map(() => ({ phase:'pending', image:'', error:'' }));
+        const retryFiles = ({ newReceiptGallery:'newReceiptLocal', newReceiptCamera:'newReceiptLocal', newReceiptLocal:'newReceiptLocal',
+            linkedReceiptGallery:'linkedReceiptLocal', linkedReceiptCamera:'linkedReceiptLocal', linkedReceiptLocal:'linkedReceiptLocal',
+            batchReceiptGallery:'batchReceiptLocal', batchReceiptCamera:'batchReceiptLocal', batchReceiptLocal:'batchReceiptLocal',
+            rFile:'standaloneReceiptLocal', standaloneReceiptLocal:'standaloneReceiptLocal',
+            editReceiptFile:'editReceiptLocal', editReceiptLocal:'editReceiptLocal' })[input?.id];
         const chosen = new Set();
         const paintButtons = () => {
             byId('Page').textContent = (page + 1) + ' / ' + files.length +
                 (readable ? '' : pages[page].phase === 'error' ? ' · 다시 선택 필요' : ' · 사진 불러오는 중');
             const help = byId('Help');
             help.hidden = pages[page].phase !== 'error';
-            help.textContent = help.hidden ? '' : '이 사진을 불러오지 못했어요. 다른 사진으로 이동하거나, 취소 후 갤러리에서 다시 선택해 주세요.';
+            const hints = {R1:'갤러리에서 사진을 읽을 수 없어요. 내 파일의 다운로드 폴더에 저장한 사진을 불러와 주세요.',
+                F1:'지원되는 이미지 파일인지 확인해 주세요. JPG·PNG로 저장하면 다시 열 수 있어요.',
+                H1:'이 기기에서는 고효율 사진(HEIC)을 열 수 없어요. 갤러리에서 JPG로 변환하거나 사진을 캡처해 주세요.',
+                D1:'사진 형식을 해석하지 못했어요. JPG·PNG로 다시 저장해 주세요.',
+                C1:'저장용 사진을 만들지 못했어요. 영수증 부분만 잘라서 다시 선택해 주세요.',
+                P1:'사진을 읽었지만 화면에 표시할 수 없어요. 다운로드 폴더의 사진을 다시 불러와 주세요.'};
+            const code = pages[page].error;
+            help.textContent = help.hidden ? '' : (hints[code] || hints.D1) + ' (' + (code || 'D1') + ')';
+            byId('Retry').hidden = help.hidden || !retryFiles;
             byId('Prev').disabled = page === 0;
             byId('Next').disabled = page === files.length - 1;
             byId('Toggle').disabled = !readable;
@@ -5326,7 +5356,7 @@ function reviewReceiptPhotos(input) {
                 };
                 img.onerror = () => {
                     if (closed || pages[page] !== item) return;
-                    item.phase = 'error'; readable = false; chosen.delete(page); paintButtons();
+                    item.phase = 'error'; item.error = 'P1'; readable = false; chosen.delete(page); paintButtons();
                 };
                 img.src = item.image;
             }
@@ -5338,6 +5368,11 @@ function reviewReceiptPhotos(input) {
         byId('Toggle').onclick = () => { if (readable) { chosen.has(page) ? chosen.delete(page) : chosen.add(page); paintButtons(); } };
         byId('Apply').onclick = () => { if (chosen.size) { result = pages.filter((item,i) => chosen.has(i) && item.phase === 'ready').map(item => item.image); dialog.close(); } };
         byId('Close').onclick = () => dialog.close();
+        byId('Retry').onclick = () => {
+            if (!retryFiles) return;
+            dialog.close();
+            document.getElementById(retryFiles)?.click();
+        };
         dialog.addEventListener('close', () => {
             closed = true;
             img.onload = img.onerror = null;
@@ -5354,7 +5389,7 @@ function reviewReceiptPhotos(input) {
                     try {
                         item.image = await compressReceiptFile(files[i], 1600, 480 * 1024);
                         item.phase = 'ready';
-                    } catch (_) { item.phase = 'error'; }
+                    } catch (error) { item.phase = 'error'; item.error = error.receiptCode || 'C1'; }
                     files[i] = null;
                     if (!closed && i === page) show(page);
                 }
@@ -5414,18 +5449,11 @@ async function compressReceiptFile(file, maxWidth = 1280, targetBytes = 480 * 10
     const isImage = String(file.type || '').startsWith('image/') || /\.(jpg|jpeg|png|webp|heic|heif)$/i.test(name) || !file.type;
     if (!isImage) throw new Error('이미지 파일만 등록할 수 있습니다.');
 
-    const dataUrl = await readReceiptFileAsDataURL(file);
-    const img = await new Promise((resolve, reject) => {
-        const el = new Image();
-        const timer = setTimeout(() => reject(new Error('사진 변환 시간이 초과되었습니다.')), 20000);
-        el.onload = () => { clearTimeout(timer); resolve(el); };
-        el.onerror = () => { clearTimeout(timer); reject(new Error('사진 형식을 처리하지 못했습니다. 다른 사진을 선택해주세요.')); };
-        el.src = dataUrl;
-    });
-
+    const img = await decodeReceiptImage(file);
+    try {
     let width = img.naturalWidth || img.width;
     let height = img.naturalHeight || img.height;
-    if (!width || !height) throw new Error('사진 크기를 확인할 수 없습니다.');
+    if (!width || !height) throw receiptImportError('C1');
     if (width > maxWidth) {
         height = Math.round(height * maxWidth / width);
         width = maxWidth;
@@ -5446,7 +5474,7 @@ async function compressReceiptFile(file, maxWidth = 1280, targetBytes = 480 * 10
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         result = canvas.toDataURL('image/jpeg', quality);
         const approxBytes = Math.ceil((result.length - result.indexOf(',') - 1) * 0.75);
-        if (approxBytes <= targetBytes) return result;
+        if (approxBytes <= targetBytes && result.startsWith('data:image/jpeg;base64,')) return result;
         if (quality > 0.42) quality -= 0.08;
         else {
             width *= 0.82;
@@ -5455,8 +5483,9 @@ async function compressReceiptFile(file, maxWidth = 1280, targetBytes = 480 * 10
         }
     }
     const finalBytes = Math.ceil((result.length - result.indexOf(',') - 1) * 0.75);
-    if (finalBytes > 700 * 1024) throw new Error('사진을 충분히 줄이지 못했습니다. 영수증 부분만 가까이 촬영해주세요.');
+    if (finalBytes > 700 * 1024 || !result.startsWith('data:image/jpeg;base64,')) throw receiptImportError('C1');
     return result;
+    } catch (_) { throw receiptImportError('C1'); } finally { img.close?.(); }
 }
 
 window.pendingLinkedReceiptImage = null;

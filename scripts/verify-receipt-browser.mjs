@@ -11,7 +11,7 @@ const flow = source.slice(source.indexOf("    const receiptDraftFields ="), sour
 const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
 const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('async function readReceiptFileAsDataURL'));
 const review = source.slice(source.indexOf('<dialog id="receiptReview"'), source.indexOf('<div class="modal-wrap" id="imgModal">'));
-const read = source.slice(source.indexOf("async function readReceiptFileAsDataURL"), source.indexOf("window.pendingLinkedReceiptImage = null;"));
+const read = source.slice(source.indexOf("function receiptImportError"), source.indexOf("window.pendingLinkedReceiptImage = null;"));
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
 const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryChoices()>+</button>'+composer+review+
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
