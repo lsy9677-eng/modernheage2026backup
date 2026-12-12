@@ -1352,7 +1352,7 @@ th:first-child, td:first-child {
     <dialog id="receiptReview" aria-labelledby="receiptReviewTitle" style="position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;max-width:none;height:100%;max-height:none;background:#101d26;color:white;overflow:hidden">
         <div style="height:100%;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto">
             <header style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px"><b id="receiptReviewTitle">영수증 사진 확인</b><button type="button" id="receiptReviewClose" class="btn-sub" autofocus>취소</button></header>
-            <div id="receiptReviewStage" style="overflow:auto;display:grid;place-items:center;min-height:0"><img id="receiptReviewImage" alt="선택 전 영수증 미리보기" style="display:block;max-height:100%;max-width:100%;width:auto;height:auto;object-fit:contain"></div>
+            <div id="receiptReviewStage" style="overflow:auto;display:grid;place-items:center;min-height:0"><p id="receiptReviewHelp" hidden role="status" style="padding:0 18px;text-align:center"></p><img id="receiptReviewImage" alt="선택 전 영수증 미리보기" style="display:block;max-height:100%;max-width:100%;width:auto;height:auto;object-fit:contain"></div>
             <footer style="padding:8px 12px max(12px,env(safe-area-inset-bottom));display:grid;gap:8px;background:#172a37">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px"><button type="button" id="receiptReviewPrev" class="btn-sub">이전</button><span id="receiptReviewPage" aria-live="polite"></span><button type="button" id="receiptReviewNext" class="btn-sub">다음</button><button type="button" id="receiptReviewZoom" class="btn-sub" aria-pressed="false">확대</button></div>
                 <button type="button" id="receiptReviewToggle" class="btn-sub" aria-pressed="false">이 사진 선택</button>
@@ -5269,11 +5269,13 @@ async function readReceiptFileAsDataURL(file) {
 
 // Preview keeps the selected Files on the device; only confirmed pages enter OCR/save.
 function reviewReceiptPhotos(input) {
-    const files = Array.from(input?.files || []);
-    if (input) input.value = '';
-    if (!files.length || !window.isAdmin) return Promise.resolve([]);
+    const selection = input?.files;
+    const files = Array.from(selection || []);
+    const resetInput = () => { if (input && input.files === selection) input.value = ''; };
+    if (!files.length || !window.isAdmin) { resetInput(); return Promise.resolve([]); }
     if (files.length > 8 || files.some(f => !f.size || f.size > 24 * 1024 * 1024 ||
         !(/^image\/(?:jpeg|png|webp)$/i.test(f.type) || (!f.type && /\.(?:jpe?g|png|webp)$/i.test(f.name))))) {
+        resetInput();
         alert('24MB 이하의 JPG·PNG·WEBP 사진을 한 번에 최대 8장 선택해 주세요.');
         return Promise.resolve([]);
     }
@@ -5281,10 +5283,17 @@ function reviewReceiptPhotos(input) {
     const dialog = byId(''), img = byId('Image'), stage = byId('Stage');
     if (dialog.open) return Promise.resolve([]);
     return new Promise(resolve => {
-        let page = 0, result = [], zoom = false, readable = false, url = '';
+        let page = 0, result = [], zoom = false, readable = false, closed = false;
+        // Keep the native picker handles until we've made independent copies, in order.
+        // A Samsung gallery content URI can stop working after its file input is reset.
+        const pages = files.map(() => ({ phase:'pending', image:'' }));
         const chosen = new Set();
         const paintButtons = () => {
-            byId('Page').textContent = (page + 1) + ' / ' + files.length + (readable ? '' : ' · 사진 확인 중');
+            byId('Page').textContent = (page + 1) + ' / ' + files.length +
+                (readable ? '' : pages[page].phase === 'error' ? ' · 다시 선택 필요' : ' · 사진 불러오는 중');
+            const help = byId('Help');
+            help.hidden = pages[page].phase !== 'error';
+            help.textContent = help.hidden ? '' : '이 사진을 불러오지 못했어요. 다른 사진으로 이동하거나, 취소 후 갤러리에서 다시 선택해 주세요.';
             byId('Prev').disabled = page === 0;
             byId('Next').disabled = page === files.length - 1;
             byId('Toggle').disabled = !readable;
@@ -5305,35 +5314,60 @@ function reviewReceiptPhotos(input) {
         };
         const show = next => {
             page = next; zoom = false; readable = false;
-            if (url) URL.revokeObjectURL(url);
-            url = URL.createObjectURL(files[page]);
-            img.onload = () => { readable = true; paintButtons(); };
-            img.onerror = () => {
-                readable = false; chosen.delete(page); paintButtons();
-                byId('Page').textContent = (page + 1) + ' / ' + files.length + ' · 열 수 없는 사진';
-            };
-            img.src = url;
+            const item = pages[page];
+            img.onload = img.onerror = null;
+            img.hidden = true;
+            img.style.display = 'none';
+            img.removeAttribute('src');
+            if (item.phase === 'ready') {
+                img.onload = () => {
+                    if (closed || pages[page] !== item) return;
+                    readable = true; img.hidden = false; img.style.display = 'block'; paintButtons();
+                };
+                img.onerror = () => {
+                    if (closed || pages[page] !== item) return;
+                    item.phase = 'error'; readable = false; chosen.delete(page); paintButtons();
+                };
+                img.src = item.image;
+            }
             paintZoom(); paintButtons();
         };
         byId('Prev').onclick = () => { if (page > 0) show(page - 1); };
         byId('Next').onclick = () => { if (page + 1 < files.length) show(page + 1); };
         byId('Zoom').onclick = () => { if (readable) { zoom = !zoom; paintZoom(); } };
         byId('Toggle').onclick = () => { if (readable) { chosen.has(page) ? chosen.delete(page) : chosen.add(page); paintButtons(); } };
-        byId('Apply').onclick = () => { if (chosen.size) { result = files.filter((_,i) => chosen.has(i)); dialog.close(); } };
+        byId('Apply').onclick = () => { if (chosen.size) { result = pages.filter((item,i) => chosen.has(i) && item.phase === 'ready').map(item => item.image); dialog.close(); } };
         byId('Close').onclick = () => dialog.close();
         dialog.addEventListener('close', () => {
+            closed = true;
             img.onload = img.onerror = null;
             img.removeAttribute('src');
-            if (url) URL.revokeObjectURL(url);
+            resetInput();
             resolve(window.isAdmin ? result : []);
         }, { once:true });
         dialog.showModal();
         show(0);
+        void (async () => {
+            try {
+                for (let i = 0; i < files.length && !closed && window.isAdmin; i++) {
+                    const item = pages[i];
+                    try {
+                        item.image = await compressReceiptFile(files[i], 1600, 480 * 1024);
+                        item.phase = 'ready';
+                    } catch (_) { item.phase = 'error'; }
+                    files[i] = null;
+                    if (!closed && i === page) show(page);
+                }
+            } finally { resetInput(); }
+        })();
     });
 }
 async function compressConfirmedReceiptPhotos(files, width = 1280) {
     const images = [];
-    for (const file of files) images.push(await compressReceiptFile(file, width, 480 * 1024));
+    for (const file of files) {
+        images.push(typeof file === 'string' && file.startsWith('data:image/jpeg;base64,')
+            ? file : await compressReceiptFile(file, width, 480 * 1024));
+    }
     return images;
 }
 function receiptPhotoData(images) {
