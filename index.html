@@ -816,12 +816,10 @@ th:first-child, td:first-child {
             <div id="newReceiptBox" class="new-expense-receipt" hidden>
                 <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
                 <input type="file" id="newReceiptCamera" accept="image/*" capture="environment" hidden onchange="selectExpenseReceipt(this)">
-                <input type="file" id="newReceiptGallery" multiple accept="image/*" hidden onchange="selectExpenseReceipt(this)">
                 <input type="file" id="newReceiptLocal" multiple hidden onchange="selectExpenseReceipt(this)">
                 <div class="receipt-source-buttons">
                     <button type="button" class="receipt-source-btn" id="newReceiptTake" onclick="document.getElementById('newReceiptCamera').click()">📷 영수증 촬영</button>
-                    <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptGallery').click()">🖼️ 영수증 사진 선택</button>
-                    <button type="button" class="receipt-source-btn" id="newReceiptLocalPick" onclick="document.getElementById('newReceiptLocal').click()">파일에서 불러오기</button>
+                    <button type="button" class="receipt-source-btn" id="newReceiptPick" onclick="document.getElementById('newReceiptLocal').click()">🖼️ 영수증 사진 선택</button>
                 </div>
                 <div id="newReceiptStatus" role="status" aria-live="polite">지출 영수증을 찍거나 사진을 불러온 뒤, 크게 보고 첨부할 수 있어요.</div>
                 <div class="new-receipt-actions">
@@ -1121,9 +1119,8 @@ th:first-child, td:first-child {
                 <label style="font-size:0.8rem; color:#666;">(집행일자)</label>
                 <input type="date" id="rDateInput" style="width:65%;">
             </div>
-            <input type="file" id="rFile" multiple accept="image/*" onchange="reviewReceiptInput(this,'standaloneReceiptPhotos')" style="margin-bottom:10px;">
             <input type="file" id="standaloneReceiptLocal" multiple hidden onchange="reviewReceiptInput(this,'standaloneReceiptPhotos')">
-            <button type="button" class="receipt-source-btn" onclick="document.getElementById('standaloneReceiptLocal').click()">파일에서 불러오기</button>
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('standaloneReceiptLocal').click()">🖼️ 영수증 사진 선택</button>
             <div id="standaloneReceiptPhotosStatus" class="receipt-file-status" role="status">선택된 사진이 없습니다.</div>
             <input type="text" id="rDesc" placeholder="설명 입력">
             <button class="btn-main" onclick="uploadReceipt()">사진 저장</button>
@@ -1400,12 +1397,10 @@ th:first-child, td:first-child {
         <div id="batchReceiptProgress" class="batch-receipt-progress">미등록 지출을 불러오는 중...</div>
         <div id="batchReceiptTransInfo" class="batch-receipt-info"></div>
         <input type="file" id="batchReceiptCamera" accept="image/*" capture="environment" style="display:none" onchange="handleBatchReceiptFile(this)">
-        <input type="file" id="batchReceiptGallery" multiple accept="image/*" style="display:none" onchange="handleBatchReceiptFile(this)">
         <input type="file" id="batchReceiptLocal" multiple hidden onchange="handleBatchReceiptFile(this)">
         <div class="receipt-source-buttons">
             <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptCamera').click()">📷 바로 촬영</button>
-            <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptGallery').click()">🖼️ 기존 사진 선택</button>
-            <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptLocal').click()">파일에서 불러오기</button>
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('batchReceiptLocal').click()">🖼️ 영수증 사진 선택</button>
         </div>
         <div id="batchReceiptFileStatus" class="receipt-file-status">선택된 사진이 없습니다.</div>
         <input type="text" id="batchReceiptDesc" placeholder="영수증 설명">
@@ -1424,12 +1419,10 @@ th:first-child, td:first-child {
             <div id="linkedReceiptTransInfo" style="background:#f8f9fa; border:1px solid #eee; border-radius:12px; padding:12px; margin-bottom:12px; font-size:0.85rem; line-height:1.6;"></div>
             <label style="font-size:0.8rem; color:#666;">영수증 사진</label>
             <input type="file" id="linkedReceiptCamera" accept="image/*" capture="environment" style="display:none" onchange="handleLinkedReceiptFile(this)">
-            <input type="file" id="linkedReceiptGallery" multiple accept="image/*" style="display:none" onchange="handleLinkedReceiptFile(this)">
             <input type="file" id="linkedReceiptLocal" multiple hidden onchange="handleLinkedReceiptFile(this)">
             <div class="receipt-source-buttons">
                 <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptCamera').click()">📷 바로 촬영</button>
-                <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptGallery').click()">🖼️ 기존 사진 선택</button>
-                <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptLocal').click()">파일에서 불러오기</button>
+                <button type="button" class="receipt-source-btn" onclick="document.getElementById('linkedReceiptLocal').click()">🖼️ 영수증 사진 선택</button>
             </div>
             <div id="linkedReceiptFileStatus" class="receipt-file-status">선택된 사진이 없습니다.</div>
             <label style="font-size:0.8rem; color:#666;">설명</label>
@@ -1453,9 +1446,8 @@ th:first-child, td:first-child {
             <input type="text" id="editReceiptDesc" placeholder="내용 입력">
             
             <label style="font-size:0.8rem; color:#666;">이미지 변경 (선택사항)</label>
-            <input type="file" id="editReceiptFile" multiple accept="image/*" onchange="reviewReceiptInput(this,'editReceiptPhotos')">
             <input type="file" id="editReceiptLocal" multiple hidden onchange="reviewReceiptInput(this,'editReceiptPhotos')">
-            <button type="button" class="receipt-source-btn" onclick="document.getElementById('editReceiptLocal').click()">파일에서 불러오기</button>
+            <button type="button" class="receipt-source-btn" onclick="document.getElementById('editReceiptLocal').click()">🖼️ 영수증 사진 선택</button>
             <div id="editReceiptPhotosStatus" class="receipt-file-status" role="status">선택된 사진이 없습니다.</div>
             <p style="font-size:0.7rem; color:#999; margin-bottom:10px;">* 이미지를 선택하지 않으면 기존 사진이 유지됩니다.</p>
             
@@ -2518,7 +2510,7 @@ window.saveAndExit = () => {
         receiptDraft?.controller.abort();
         receiptDraft = null;
         formEl('newReceiptCamera').value = '';
-        formEl('newReceiptGallery').value = '';
+        formEl('newReceiptLocal').value = '';
         renderExpenseReceiptDraft(userRemoved ? '사진을 제거했어요. 입력한 내용은 그대로 남아 있어요.' :
             '지출 영수증을 찍거나 사진을 불러온 뒤, 크게 보고 첨부할 수 있어요.');
     };
@@ -2623,7 +2615,7 @@ window.saveAndExit = () => {
         }
         receiptSaving = true;
         renderExpenseReceiptDraft('지출과 영수증을 저장하는 중…');
-        const controls = ['tType', ...receiptDraftFields, 'newReceiptTake', 'newReceiptPick', 'newReceiptLocalPick', 'newReceiptRemove'].map(formEl).filter(Boolean);
+        const controls = ['tType', ...receiptDraftFields, 'newReceiptTake', 'newReceiptPick', 'newReceiptRemove'].map(formEl).filter(Boolean);
         controls.forEach(el => { el.disabled = true; });
         let saved = false;
         try {
@@ -3157,7 +3149,7 @@ window.addTrans = async () => {
         const desc = document.getElementById('tDesc').value.trim();
         if(!date || !amt) return alert('금액 입력하세요.');
         plainLedgerSaving = true;
-        const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick','newReceiptLocalPick'].map(formEl).filter(Boolean);
+        const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick'].map(formEl).filter(Boolean);
         controls.forEach(el => { el.disabled = true; });
         renderExpenseReceiptDraft();
         try {
@@ -5304,11 +5296,11 @@ function reviewReceiptPhotos(input) {
         // Keep the native picker handles until we've made independent copies, in order.
         // A Samsung gallery content URI can stop working after its file input is reset.
         const pages = files.map(() => ({ phase:'pending', image:'', error:'' }));
-        const retryFiles = ({ newReceiptGallery:'newReceiptLocal', newReceiptCamera:'newReceiptLocal', newReceiptLocal:'newReceiptLocal',
-            linkedReceiptGallery:'linkedReceiptLocal', linkedReceiptCamera:'linkedReceiptLocal', linkedReceiptLocal:'linkedReceiptLocal',
-            batchReceiptGallery:'batchReceiptLocal', batchReceiptCamera:'batchReceiptLocal', batchReceiptLocal:'batchReceiptLocal',
-            rFile:'standaloneReceiptLocal', standaloneReceiptLocal:'standaloneReceiptLocal',
-            editReceiptFile:'editReceiptLocal', editReceiptLocal:'editReceiptLocal' })[input?.id];
+        const retryFiles = ({ newReceiptCamera:'newReceiptLocal', newReceiptLocal:'newReceiptLocal',
+            linkedReceiptCamera:'linkedReceiptLocal', linkedReceiptLocal:'linkedReceiptLocal',
+            batchReceiptCamera:'batchReceiptLocal', batchReceiptLocal:'batchReceiptLocal',
+            standaloneReceiptLocal:'standaloneReceiptLocal',
+            editReceiptLocal:'editReceiptLocal' })[input?.id];
         const chosen = new Set();
         const paintButtons = () => {
             byId('Page').textContent = (page + 1) + ' / ' + files.length +
@@ -5531,7 +5523,7 @@ window.openLinkedReceiptModal = async (transId) => {
     window.pendingLinkedReceiptImage = null;
     document.getElementById('linkedReceiptFileStatus').receiptJob = null;
     document.getElementById('linkedReceiptCamera').value = '';
-    document.getElementById('linkedReceiptGallery').value = '';
+    document.getElementById('linkedReceiptLocal').value = '';
     document.getElementById('linkedReceiptFileStatus').textContent = '선택된 사진이 없습니다.';
     document.getElementById('linkedReceiptDesc').value = t.desc || '';
     document.getElementById('linkedReceiptTransInfo').innerHTML = `
@@ -5657,10 +5649,10 @@ function batchReceiptEditableRows() {
 function clearBatchReceiptSelection() {
     window.pendingBatchReceiptImage = null;
     const cam = document.getElementById('batchReceiptCamera');
-    const gal = document.getElementById('batchReceiptGallery');
+    const local = document.getElementById('batchReceiptLocal');
     const status = document.getElementById('batchReceiptFileStatus');
     if(cam) cam.value = '';
-    if(gal) gal.value = '';
+    if(local) local.value = '';
     if(status) { status.receiptJob = null; status.textContent = '선택된 사진이 없습니다.'; }
 }
 
@@ -5874,7 +5866,7 @@ window.uploadReceipt = async () => {
         document.getElementById('editReceiptId').value = r.id;
         document.getElementById('editReceiptDate').value = r.date;
         document.getElementById('editReceiptDesc').value = r.desc;
-        document.getElementById('editReceiptFile').value = '';
+        document.getElementById('editReceiptLocal').value = '';
         delete confirmedFormReceiptPhotos.editReceiptPhotos;
         document.getElementById('editReceiptPhotosStatus').textContent = '선택된 사진이 없습니다.';
     }

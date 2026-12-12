@@ -49,7 +49,7 @@ try {
         ["품목: 테니스 간식용 비빔면","결제일자: 2026-12-07","상품 합계 금액 128,000원","상품 할인 108,200원","총 결제 금액 19,800원"].forEach((t,i)=>x.fillText(t,45,85+i*92));
         return c.toDataURL().split(",")[1];
     });
-    const pickFiles=(count=1)=>page.locator('#newReceiptGallery').setInputFiles(
+    const pickFiles=(count=1)=>page.locator('#newReceiptLocal').setInputFiles(
         Array.from({length:count},(_,i)=>({name:'synthetic-'+i+'.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})));
     const attach=async (count=1)=>{
         await pickFiles(count);

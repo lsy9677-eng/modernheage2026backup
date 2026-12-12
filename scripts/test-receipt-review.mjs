@@ -69,9 +69,6 @@ test('old receipts still open and selected pages use one compatible receipt reco
     assert.equal('extraPhotos' in ctx.receiptPhotoData([old.img]),false);
     const images=['data:image/jpeg;base64,a','data:image/jpeg;base64,b','data:image/jpeg;base64,c'];
     assert.deepEqual(Array.from(ctx.receiptPhotos(ctx.receiptPhotoData(images))),images);
-    for(const id of ['newReceiptGallery','linkedReceiptGallery','batchReceiptGallery','editReceiptFile','rFile']){
-        assert.match(html,new RegExp('id="'+id+'" multiple'));
-    }
 });
 
 
@@ -91,4 +88,18 @@ test('file bytes, not a misleading MIME, choose the image decoder', async () => 
     assert.equal((await c.receiptReadStableBlob({arrayBuffer:async()=>{throw Error('URI read failure');}})).type,'image/png');
     assert.equal(fallback,1);
     await assert.rejects(c.receiptReadStableBlob({arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer}),e=>e.receiptCode==='F1');
+});
+
+test('each receipt flow uses one visible photo button opening the generic multi-file picker', () => {
+    for(const id of ['newReceiptLocal','linkedReceiptLocal','batchReceiptLocal','editReceiptLocal','standaloneReceiptLocal']){
+        const input=html.match(new RegExp('<input[^>]*id="'+id+'"[^>]*>'))?.[0];
+        assert.ok(input, id);
+        assert.match(input,/multiple hidden/);
+        assert.doesNotMatch(input,/accept=|capture=/);
+        const pick=html.split('\n').filter(line=>line.includes("getElementById('"+id+"').click()"));
+        assert.equal(pick.length,1,id);
+        assert.match(pick[0],/영수증 사진 선택<\/button>/);
+    }
+    assert.doesNotMatch(html,/newReceiptGallery|linkedReceiptGallery|batchReceiptGallery|newReceiptLocalPick|editReceiptFile|id="rFile"/);
+    assert.match(html,/id="newReceiptCamera"[^>]*capture="environment"/);
 });
