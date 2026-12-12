@@ -10,9 +10,10 @@ const composer=source.slice(source.indexOf('<div class="card admin-only" id="led
 const flow = source.slice(source.indexOf("    const receiptDraftFields ="), source.indexOf("    // --- 장부 ---"));
 const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
 const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('async function readReceiptFileAsDataURL'));
-const read = source.slice(source.indexOf("async function readReceiptFileAsDataURL"), source.indexOf("window.pendingLinkedReceiptFile = null;"));
+const review = source.slice(source.indexOf('<dialog id="receiptReview"'), source.indexOf('<div class="modal-wrap" id="imgModal">'));
+const read = source.slice(source.indexOf("async function readReceiptFileAsDataURL"), source.indexOf("window.pendingLinkedReceiptImage = null;"));
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
-const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryChoices()>+</button>'+composer+
+const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryChoices()>+</button>'+composer+review+
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
 'window.isAdmin=true; window.goTab=()=>{}; window.showRecentLedgerHistory=()=>{}; window.onDescInput=()=>{}; window.applyExactLedgerCategory=()=>{}; window.onDescKeydown=()=>{}; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
 'const CATS={income:["월회비"],expense:["식대","간식","비품"]}; window.members=[]; const resetSelectedDuesMonths=()=>{}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
@@ -48,7 +49,17 @@ try {
         ["품목: 테니스 간식용 비빔면","결제일자: 2026-12-07","상품 합계 금액 128,000원","상품 할인 108,200원","총 결제 금액 19,800원"].forEach((t,i)=>x.fillText(t,45,85+i*92));
         return c.toDataURL().split(",")[1];
     });
-    const attach=()=>page.locator('#newReceiptGallery').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+    const pickFiles=(count=1)=>page.locator('#newReceiptGallery').setInputFiles(
+        Array.from({length:count},(_,i)=>({name:'synthetic-'+i+'.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})));
+    const attach=async (count=1)=>{
+        await pickFiles(count);
+        assert.equal(await page.locator('#receiptReviewApply').isEnabled(),false);
+        for(let i=0;i<count;i++) {
+            await page.locator('#receiptReviewToggle').click();
+            if(i+1<count) await page.locator('#receiptReviewNext').click();
+        }
+        await page.locator('#receiptReviewApply').click();
+    };
     await page.locator('#tAmt').fill('72000');
     await page.locator('#tDesc').fill('회비');
     page.once('dialog', dialog => dialog.dismiss());
@@ -61,7 +72,10 @@ try {
     page.once('dialog', dialog => dialog.accept());
     await page.locator('#ledgerExpenseEntry').click();
     assert.equal(await page.locator('#newReceiptBox').isVisible(),true);
-    await attach();
+    await pickFiles();
+    await page.locator('#receiptReviewClose').click();
+    assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
+    await attach(2);
     assert.equal(await page.locator('#tType').inputValue(),'expense');
     await page.waitForFunction(()=>!document.querySelector('#btnAdd').disabled, null, {timeout:85000});
     const loaded=await page.locator('#newReceiptStatus').innerText();
@@ -94,6 +108,8 @@ try {
     const writes=await page.evaluate(()=>window.writes);
     assert.equal(writes.length,1);
     const payload=writes[0];
+    const photoRecord=Object.entries(payload).find(([key])=>key.startsWith('clubData/receiptItems/'))?.[1];
+    assert.equal(photoRecord.extraPhotos.length,1);
     const tid=Object.keys(payload).find(k=>k.startsWith('clubData/transItems/'));
     const rid=Object.keys(payload).find(k=>k.startsWith('clubData/receiptItems/'));
     assert.equal(payload[tid].amt,20000);
