@@ -1,3 +1,4 @@
+import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_naver';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
@@ -436,6 +437,12 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         }
     }
     function watchUser(user) {
+        if(user) {
+            let returnTo='';
+            try{returnTo=popCommitteeReturn(window.sessionStorage);}catch{}
+            if(returnTo){location.replace(returnTo);return;}
+        }
+
         document.dispatchEvent(new CustomEvent('modern:display-account', { detail: user?.uid ?? null }));
         const currentGeneration = ++generation;
         subscriptions.forEach(stop => stop()); subscriptions = [];

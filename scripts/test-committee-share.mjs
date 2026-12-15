@@ -25,9 +25,10 @@ test('Device share uses text and has explicit unavailable and cancel handling',a
  assert.equal(await tryDeviceShare({share:()=>{throw {name:'AbortError'};}},msg),'cancelled');
  assert.equal(await tryDeviceShare({share:()=>{throw Error('unavailable');}},msg),'unavailable');
 });
-test('Share buttons are beside Copy only for open unanswered invites',()=>{
+test('Single common link plus individual SMS reminder; no anonymous recipient form',()=>{
  const src=readFileSync(new URL('../committee-sign.mjs',import.meta.url),'utf8');
- assert.match(src,/else if\(!m\.closedAt&&Date\.now\(\)<m\.expiresAt\)\{[\s\S]{0,800}개별 링크 복사[\s\S]{0,200}문자 보내기[\s\S]{0,200}카카오톡 보내기/);
+ assert.match(src,/공용 링크 복사/);assert.match(src,/카카오톡으로 공용 링크 보내기/);assert.match(src,/문자 안내/);
+ assert.match(src,/onAuthStateChanged\(auth,user=>\{void loadSigner\(user\);\}\)/);
 });
 test('Only one active roster match and the same private member can supply a mobile number',async()=>{
  const {matchOfficerSlot,verifiedOfficerNumber}=await import('../committee-share.mjs');

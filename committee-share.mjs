@@ -1,11 +1,11 @@
 // Keep invite links in the device's draft; never call a messaging service or send automatically.
-export function inviteMessage(person, deadline, url) {
+export function inviteMessage(person, deadline, url, common=false) {
  return [
   '[모던 테니스회] 운영위원회 전자서명 요청',
   `${person.name}님, 아래 개인 링크에서 안건을 확인하고 응답해 주세요.`,
   `마감: ${deadline} (한국시간)`,
   url,
-  '본인 전용 링크입니다. 다른 사람에게 전달하지 말아 주세요.'
+  common?'모던 회계에 로그인한 지정 임원만 본인 응답을 제출할 수 있어요.':'본인 전용 링크입니다. 다른 사람에게 전달하지 말아 주세요.'
  ].join('\n');
 }
 const activeStatuses=new Set(['남성','여성','부부(남)','부부(여)']);

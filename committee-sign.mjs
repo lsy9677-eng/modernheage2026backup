@@ -2,12 +2,16 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
 import {canManage,resolveRole} from './access-policy.js?v=20261215_social';
-import {inviteMessage,smsDraftUrl,tryDeviceShare,matchOfficerSlot,verifiedOfficerNumber} from './committee-share.mjs?v=20261215_sms_recipient';
+import {inviteMessage,smsDraftUrl,tryDeviceShare,matchOfficerSlot,verifiedOfficerNumber} from './committee-share.mjs?v=20261215_common_sign';
+import {committeeRoute,rememberCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
 const r=path=>ref(db,path), read=async path=>(await get(r(path))).val();
 const hex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),x=>x.toString(16).padStart(2,'0')).join('');
-const invite=new URLSearchParams(location.hash.slice(1)).get('invite');
+const queryHash=new URLSearchParams(location.hash.slice(1));
+const invite=queryHash.get('invite'), audienceMotion=queryHash.get('motion');
+const routeKind=audienceMotion!==null?'motion':'invite', routeId=audienceMotion??invite;
+const motionUrl=id=>new URL(committeeRoute('motion',id),location.origin).href;
 const y=new URLSearchParams(location.search).get('year');
 const kst=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'});
 const shortDate=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
@@ -15,7 +19,7 @@ const choices={yes:'찬성',no:'반대',abstain:'기권',signed:'서명 확인'}
 function elt(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e;}
 function button(text,fn,cls='secondary'){const b=elt('button',text,cls);b.type='button';b.onclick=fn;return b;}
 async function copy(text){try{await navigator.clipboard.writeText(text);status('개별 링크를 복사했습니다. 해당 임원에게만 보내주세요.');}catch{status('자동 복사가 되지 않았습니다. 표시된 주소를 선택해 복사해 주세요.');}}
-function inviteUrl(token){const u=new URL(location.pathname,location.origin);u.hash=new URLSearchParams({invite:token});return u.href;}
+
 let shareAttempt=0, currentRoster={};
 function showShareDraft(kind, text, name){
  const dialog=$('shareDraft'), sms=kind==='sms';
@@ -61,7 +65,7 @@ $('shareCopy').onclick=async()=>{
 };
 async function shareInvite(kind, m, person, url){
  if(!activeManager||m.closedAt||Date.now()>=m.expiresAt)return status('이미 마감된 안건입니다.');
- const text=inviteMessage(person,kst.format(m.expiresAt),url);
+ const text=inviteMessage(person,kst.format(m.expiresAt),url,true);
  if(kind==='sms')return prepareSms(person,text);
  if(kind==='kakao') {
   status('공유 목록에서 카카오톡과 해당 임원의 1:1 대화를 선택하세요.');
@@ -87,6 +91,24 @@ function report(m,votes,finalized=false){
 }
 let viewer=null, activeManager=false, editing=null, motionBusy=false;
 const motionPath=id=>'committeeMotions/'+id;
+const audiencePath=id=>'committeeAudience/'+id;
+function audienceUpdate(id, people, existing={}){
+ const patch={}, missing=[];
+ for(const [token,p] of Object.entries(people)){
+  const match=matchOfficerSlot(p,currentRoster);
+  if(!match||(Object.hasOwn(existing,match.id)&&existing[match.id]!==token)||Object.hasOwn(patch,audiencePath(id)+'/'+match?.id)){
+   missing.push(p.name);continue;
+  }
+  if(!Object.hasOwn(existing,match.id))patch[audiencePath(id)+'/'+match.id]=token;
+ }
+ return {patch,missing};
+}
+async function shareCommon(m,id){
+ const url=motionUrl(id);
+ const text=`[모던 테니스회] 운영위원회 전자서명 요청\n모던 회계에 로그인한 뒤 본인 응답을 제출해 주세요.\n마감: ${kst.format(m.expiresAt)} (한국시간)\n${url}`;
+ const result=await tryDeviceShare(navigator,text);
+ if(result==='unavailable'&&activeManager){shareAttempt++;showShareDraft('kakao',text,'지정 임원');$('shareTip').textContent='메시지를 복사해 임원 단체 채팅방에 붙여넣으세요. 지정된 임원만 본인 응답을 제출할 수 있어요.';}
+}
 function archivePatch(id,m){
  const path=motionPath(id);
  return {...(m.closedAt?{}:{[path+'/closedAt']:serverTimestamp()}),[path+'/archivedAt']:serverTimestamp()};
@@ -135,19 +157,38 @@ async function showMotions(){
    const area=elt('div');details.append(area);
    const load=async()=>{
     try {
-     const responses=await read('committeeResponses/'+id)||{};if(!activeManager)return;
+     const [rawResponses,rawAudience]=await Promise.all([read('committeeResponses/'+id),read(audiencePath(id))]);
+     const responses=rawResponses||{}, mapped=rawAudience||{};if(!activeManager)return;
      area.replaceChildren(button('회원 공유용 결과표',()=>report(m,responses,!!m.closedAt||Date.now()>=m.expiresAt)));
+     if(!m.closedAt&&Date.now()<m.expiresAt){
+      const registered=new Set(Object.values(mapped));
+      const open=Object.keys(m.people).filter(token=>!responses[token]);
+      if(open.length&&open.every(token=>registered.has(token))){
+       const url=motionUrl(id), field=document.createElement('input');field.readOnly=true;field.value=url;field.setAttribute('aria-label','공용 서명 링크');
+       area.append(elt('p','이 안건의 공용 링크 · 지정 임원만 서명 가능'),field,button('공용 링크 복사',async()=>{try{await navigator.clipboard.writeText(url);status('공용 링크를 복사했습니다. 임원 단톡방에 공유할 수 있어요.');}catch{field.focus();field.select();status('주소가 선택됐습니다. 복사해 주세요.');}}),button('카카오톡으로 공용 링크 보내기',()=>shareCommon(m,id),'kakao-button'));
+      }else if(open.length){
+       area.append(button('이전 안건의 공용 링크 준비',async e=>{
+        const b=e.currentTarget;b.disabled=true;
+        try{
+         const {patch,missing}=audienceUpdate(id,Object.fromEntries(Object.entries(m.people).filter(([t])=>open.includes(t))),mapped);
+         if(missing.length)return status('명부에서 다시 확인할 임원: '+missing.join(', ')+' · 안건 수정에서 현재 임원을 지정해 주세요.');
+         if(Object.keys(patch).length)await update(ref(db),patch);
+         await load();status('공용 링크를 준비했습니다. 기존 응답은 그대로입니다.');
+        }catch{status('공용 링크를 준비하지 못했습니다. 목록을 새로고침해 주세요.');}
+        finally{b.disabled=false;}
+       }));
+      }
+     }
      if(!m.archivedAt)area.append(button('수정',()=>{if(!motionBusy)editor(m,id);}),button('삭제 (보관)',event=>archiveMotion(id,m,event.currentTarget)));
      if(!m.closedAt&&Date.now()<m.expiresAt)area.append(button('응답 마감',async()=>{if(!confirm('지금 마감하면 임원들이 더 이상 제출할 수 없습니다. 마감할까요?'))return;try{await set(r('committeeMotions/'+id+'/closedAt'),serverTimestamp());$('printout').hidden=true;await showMotions();status('안건을 마감했습니다.');}catch{status('마감하지 못했습니다. 다시 확인해 주세요.');}}));
      for(const [key, person] of Object.entries(m.people)){
       const vote=responses[key], line=elt('div',null,'row');
       line.append(elt('strong',`${person.role} ${person.name}`));
       if(vote){line.append(elt('span',`${choices[vote.choice]} · ${kst.format(vote.at)}`));if(vote.memo)line.append(elt('p',vote.memo,'pre'));}
-      else if(!m.closedAt&&Date.now()<m.expiresAt){
-       const url=inviteUrl(key), field=document.createElement('input'), actions=elt('div',null,'tools');
-       field.readOnly=true;field.value=url;field.setAttribute('aria-label',`${person.name} 서명 링크`);
-       actions.append(button('개별 링크 복사',()=>copy(url)),button('문자 보내기',()=>shareInvite('sms',m,person,url)),button('카카오톡 보내기',()=>shareInvite('kakao',m,person,url),'kakao-button'));
-       line.classList.add('invite-row');line.append(field,actions);
+      else if(!m.closedAt&&Date.now()<m.expiresAt&&Object.values(mapped).includes(key)){
+       const url=motionUrl(id), actions=elt('div',null,'tools');
+       actions.append(button('문자 안내',()=>shareInvite('sms',m,person,url)));
+       line.append(elt('span','미응답'),actions);
       }
       else line.append(elt('span','미응답'));
       area.append(line);
@@ -159,29 +200,74 @@ async function showMotions(){
   }
  }catch{if(activeManager){container.replaceChildren();status('안건을 불러오지 못했습니다. 관리자·총무 권한과 연결을 확인하세요.');}}
 }
-async function showInvite(token){
- if(!/^[a-f0-9]{48}$/.test(token))return status('올바른 서명 링크가 아닙니다.');
- let l;
- try{ l=await read('committeeLinks/'+token); }catch{return status('서명 링크가 유효하지 않거나, 응답을 마쳤거나, 마감됐습니다.');}
- if(!l || Date.now()>=l.expiresAt)return status('유효하지 않거나 기간이 지난 링크입니다.');
- $('recipient').hidden=false;$('choices').hidden=l.mode==='sign';
- $('choices').disabled=l.mode==='sign';
- $('motionTitle').textContent=l.title;$('motionBody').textContent=l.body;
- $('recipientInfo').textContent=`${l.role} ${l.name}님께 발급된 개별 링크`;
- $('recipientDeadline').textContent=`제출 기한: ${kst.format(l.expiresAt)} · 로그인 없이 제출`;
- $('respond').addEventListener('submit',async e=>{
-  e.preventDefault();const f=new FormData(e.currentTarget), b=e.submitter;
-  if(f.get('name').trim()!==l.name)return status('링크에 표시된 이름과 동일하게 입력하세요.');
-  if(!f.has('confirm'))return;
-  b.disabled=true;status('제출 중…');
-  try{
-   await set(r(`committeeResponses/${l.motionId}/${token}`),{name:l.name,role:l.role,choice:l.mode==='sign'?'signed':f.get('choice'),memo:f.get('memo').trim(),share:f.has('share'),at:serverTimestamp()});
-   $('respond').hidden=true;status('제출 완료. 이 링크는 다시 사용할 수 없습니다.');
-   history.replaceState(null,'',location.pathname);
-  }catch{status('제출하지 못했습니다. 이미 제출했거나 마감됐는지 확인하세요.');b.disabled=false;}
- });
+let signerGeneration=0;
+async function loadSigner(user){
+ const version=++signerGeneration;
+ for(const id of ['recipient','recipientVerify','recipientLogin'])$(id).hidden=true;
+ $('respond').reset();
+ $('respond').onsubmit=null;
+ const valid=committeeRoute(routeKind,routeId);
+ if(!valid)return status('올바른 서명 링크가 아닙니다.');
+ if(!user){
+  $('recipientLogin').hidden=false;status('');
+  $('signInForMotion').onclick=()=>{try{rememberCommitteeReturn(window.sessionStorage,routeKind,routeId);}catch{}};
+  return;
+ }
+ status('서명 대상 확인 중…');
+ try{
+  const proof=await read('accountAccess/memberAutoRoles/'+user.uid);
+  if(version!==signerGeneration)return;
+  if(!/^[A-Za-z0-9_-]{1,60}$/.test(String(proof?.id??''))){
+   $('recipientVerify').hidden=false;return status('이 계정에서 처음 한 번 본인 회원 정보를 확인해 주세요.');
+  }
+  const token=routeKind==='motion'?await read(audiencePath(routeId)+'/'+String(proof.id)):routeId;
+  if(!/^[a-f0-9]{48}$/.test(token||''))return status('이 계정은 이 안건의 서명 대상이 아닙니다.');
+  if(routeKind==='motion'){
+   const submitted=await read('committeeResponses/'+routeId+'/'+token);
+   if(version!==signerGeneration)return;
+   if(submitted)return status('이미 본인 응답을 제출했습니다.');
+  }
+  const l=await read('committeeLinks/'+token);
+  if(version!==signerGeneration)return;
+  if(!l||Date.now()>=l.expiresAt||(routeKind==='motion'&&l.motionId!==routeId))return status('마감됐거나 유효하지 않은 안건입니다.');
+  const form=$('respond');
+  $('recipient').hidden=false;$('choices').hidden=l.mode==='sign';$('choices').disabled=l.mode==='sign';
+  $('motionTitle').textContent=l.title;$('motionBody').textContent=l.body;
+  $('recipientInfo').textContent=`${l.role} ${l.name}님 본인 응답`;
+  $('recipientDeadline').textContent=`제출 기한: ${kst.format(l.expiresAt)} · 로그인 확인됨`;
+  form.hidden=false;form.elements.name.value=l.name;
+  status('');
+  form.onsubmit=async e=>{
+   e.preventDefault();const f=new FormData(e.currentTarget), b=e.submitter;
+   if(auth.currentUser?.uid!==user.uid||!f.has('confirm'))return;
+   b.disabled=true;status('제출 중…');
+   try{
+    await set(r(`committeeResponses/${l.motionId}/${token}`),{name:l.name,role:l.role,choice:l.mode==='sign'?'signed':f.get('choice'),memo:f.get('memo').trim(),share:f.has('share'),at:serverTimestamp()});
+    if(version!==signerGeneration)return;
+    form.hidden=true;status('본인 응답을 제출했습니다.');
+   }catch{if(version===signerGeneration)status('제출하지 못했습니다. 중복 제출, 서명 자격 또는 안건 마감 여부를 확인하세요.');}
+   finally{b.disabled=false;}
+  };
+ }catch{
+  if(version===signerGeneration)status(routeKind==='invite'?'사용할 수 없는 이전 링크입니다. 공용 링크를 받았는지 확인해 주세요.':'마감된 안건이거나 이 계정으로 서명할 수 없습니다.');
+ }
 }
-if(invite!==null){void showInvite(invite);}else{
+if(routeId!==null){
+ const verify=$('verifySigner');
+ verify.onsubmit=async e=>{
+  e.preventDefault();const user=auth.currentUser,b=e.submitter;
+  if(!user)return;const f=new FormData(verify);
+  b.disabled=true;status('회원 정보 확인 중…');
+  try{
+   const response=await fetch('/api/membership/verify',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify({name:f.get('name'),phone:f.get('phone')})});
+   if(auth.currentUser?.uid!==user.uid)return;
+   if(response.ok){verify.reset();await loadSigner(user);}
+   else status(response.status===429?'확인 요청이 많아요. 잠시 후 다시 시도해 주세요.':'명부에 등록된 이름과 휴대폰 번호를 확인해 주세요.');
+  }catch{status('회원 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.');}
+  finally{b.disabled=false;}
+ };
+ onAuthStateChanged(auth,user=>{void loadSigner(user);});
+}else{
  const form=$('create');
  form.elements.deadline.min=shortDate(new Date());form.elements.deadline.max=shortDate(new Date(Date.now()+13*86400000));
  editor();
@@ -220,10 +306,13 @@ if(invite!==null){void showInvite(invite);}else{
     const token=hex(24);people[token]=p;
     patch['committeeLinks/'+token]={...p,motionId:id,title,body,mode,expiresAt};
    }
+   const mapping=audienceUpdate(id,people);
+   if(mapping.missing.length)return status('임원 명부에서 한 명으로 확인되지 않습니다: '+mapping.missing.join(', '));
+   Object.assign(patch,mapping.patch);
    patch['committeeMotions/'+id]={title,body,mode,expiresAt,people,createdAt:serverTimestamp(),createdBy:viewer.uid,...(auditYear?{auditYear}:{})};
    const submit=e.submitter;
    motionBusy=true;submit.disabled=true;status('안건과 개별 링크 저장 중…');
-   try{await update(ref(db),patch);editor();$('printout').hidden=true;await showMotions();status(previous?'수정했습니다. 새 링크를 복사해 다시 보내주세요. 이전 응답은 보관했습니다.':'저장했습니다. 아래 안건을 펼쳐 개별 링크를 복사하세요.');}
+   try{await update(ref(db),patch);editor();$('printout').hidden=true;await showMotions();status(previous?'수정했습니다. 새 공용 링크를 다시 공유해 주세요. 이전 응답은 보관했습니다.':'저장했습니다. 아래 안건에서 공용 링크를 복사하세요.');}
    catch{status('저장하지 못했습니다. 권한 및 연결을 확인하세요.');}
    finally{motionBusy=false;submit.disabled=false;}
  };

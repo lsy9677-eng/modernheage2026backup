@@ -72,7 +72,7 @@ const rules = {
             }
         }
     },
-    ...require('./committee-sign-rules.cjs')(manager),
+    ...require('./committee-sign-rules.cjs')(manager, autoReader, autoGrant),
     auditCommittee: {
         '$year': {
             '$hash': {
