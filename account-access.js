@@ -1,4 +1,4 @@
-import { createSettingsPage } from './settings-view.js?v=20261215_member_phone';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_social_buttons';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -13,6 +13,7 @@ const STAFF_APP_NAME = 'staff-provisioning';
 export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange }) {
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
+    if(el('ledgerSocialButtons')) el('ledgerSocialButtons').innerHTML = socialButtonsMarkup('front');
     const googleEnabled = true; // Enabled in the production Firebase project.
     let kakaoEnabled = false;
     let role = 'visitor', request = null, grant = null;
@@ -93,7 +94,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (busy) return;
         busy = true;
         page.setAttribute('aria-busy', 'true');
-        page.querySelectorAll('form button, #googleSignIn, #kakaoSignIn, #linkGoogle, #linkKakao').forEach(button => button.disabled = true);
+        document.querySelectorAll('#accountAccessRoot form button, [data-modern-provider], #linkGoogle').forEach(button => button.disabled = true);
         try { await action(); } catch (error) { console.error('계정 작업 실패:', error.code || error.message); tell(errorMessage(error), true); }
         finally { busy = false; page.removeAttribute('aria-busy'); render(); }
     }
@@ -157,6 +158,12 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('accountPasswordCard').hidden = !providers.includes('password');
         el('googleSignIn').hidden = !googleEnabled;
         el('kakaoSignIn').hidden = !kakaoEnabled;
+        if(el('frontgoogleSignIn')) el('frontgoogleSignIn').hidden = !!user || !googleEnabled;
+        if(el('frontkakaoSignIn')) el('frontkakaoSignIn').hidden = !!user || !kakaoEnabled;
+        if(el('ledgerAccessLead')) el('ledgerAccessLead').textContent = user
+            ? '처음 로그인하셨다면 명부에 등록된 이름과 휴대폰 번호를 확인해 주세요.'
+            : '카카오나 구글로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.';
+        if(el('ledgerAccessFallback')) el('ledgerAccessFallback').textContent = user ? '내 계정 · 회원 확인' : '이메일 로그인 · 회원가입';
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = roleDescriptions[role] || '';
         el('autoMembershipCard').hidden = !user || role !== 'pending' || !autoReady || grant?.role === 'revoked';
@@ -167,7 +174,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('accessApprovalCard').hidden = !window.isOwner;
         el('auditorReportShortcut').hidden = !window.auditIdentity;
         el('verifyAuditEmailActions').hidden = role !== 'auditor' || !user?.email || user.emailVerified === true;
-        page.querySelectorAll('form button, #googleSignIn, #kakaoSignIn, #linkGoogle, #linkKakao').forEach(button => button.disabled = busy);
+        document.querySelectorAll('#accountAccessRoot form button, [data-modern-provider], #linkGoogle').forEach(button => button.disabled = busy);
     }
     window.renderAccessSettings = render;
     window.toggleAdminLogin = () => window.openAccountDialog();
@@ -215,6 +222,14 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
 
     el('kakaoSignIn').addEventListener('click', () => {
         if (kakaoEnabled && !auth.currentUser) location.assign('/api/social/kakao/login');
+    });
+    el('frontgoogleSignIn')?.addEventListener('click', () => {
+        if (!googleEnabled || auth.currentUser || busy) return;
+        window.openAccountDialog();
+        social('google',false)();
+    });
+    el('frontkakaoSignIn')?.addEventListener('click', () => {
+        if (kakaoEnabled && !auth.currentUser && !busy) location.assign('/api/social/kakao/login');
     });
     fetch('/api/social/status', {cache:'no-store',credentials:'same-origin'})
         .then(r => r.ok ? r.json() : null)

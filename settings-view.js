@@ -1,3 +1,14 @@
+// Provider marks retain the colors and proportions in the Google and Kakao design guides.
+const KAKAO_MARK = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#191919" d="M12 3C6.48 3 2 6.58 2 11c0 2.86 1.88 5.36 4.7 6.78-.21.79-.76 2.85-.87 3.29-.14.55.2.54.42.4.18-.12 2.83-1.92 3.97-2.69.58.09 1.18.14 1.78.14 5.52 0 10-3.59 10-8S17.52 3 12 3Z"/></svg>';
+const GOOGLE_MARK = '<svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5h6.6c3.8-3.5 6.1-8.7 6.1-14.9z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5a12.2 12.2 0 0 1-18.2-6.4H5.9v5.2A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.7 27.7a12 12 0 0 1 0-7.4v-5.2H5.9a20 20 0 0 0 0 17.8z"/><path fill="#EA4335" d="M24 12a10.9 10.9 0 0 1 7.7 3l5.8-5.8A19.2 19.2 0 0 0 24 4a20 20 0 0 0-18.1 11.1l6.8 5.2A11.9 11.9 0 0 1 24 12z"/></svg>';
+export function socialButtonsMarkup(scope='modal') {
+    const id = scope === 'front' ? 'front' : '';
+    return `<div class="modern-social-buttons" aria-label="소셜 로그인">
+      <button type="button" class="modern-provider modern-provider-kakao" id="${id}kakaoSignIn" data-modern-provider="kakao" hidden>${KAKAO_MARK}<span>카카오 로그인</span></button>
+      <button type="button" class="modern-provider modern-provider-google" id="${id}googleSignIn" data-modern-provider="google" hidden>${GOOGLE_MARK}<span>Google로 로그인</span></button>
+    </div>`;
+}
+
 export function createSettingsPage({ preview = false } = {}) {
     const root = document.createElement('div');
     root.id = 'accountAccessRoot';
@@ -11,7 +22,8 @@ export function createSettingsPage({ preview = false } = {}) {
         <div id="accessMessage" class="access-message" role="status" aria-live="polite" hidden></div>
         <div id="loginPanel" role="tabpanel" aria-labelledby="loginModeTab">
             <p class="settings-description">기존 이메일 계정으로 로그인할 수 있습니다. 관리자가 만들어 준 계정은 메일로 받은 링크에서 비밀번호를 먼저 정해주세요.</p>
-            <div class="settings-actions" aria-label="소셜 로그인"><button type="button" class="btn-sub" id="googleSignIn" hidden>Google로 로그인</button><button type="button" class="btn-sub" id="kakaoSignIn" hidden>카카오 로그인</button></div>
+            ${socialButtonsMarkup()}
+            <div class="modern-email-divider"><span>또는 이메일로 계속</span></div>
             <form id="accountLoginForm">
                 <label for="accountLoginEmail">이메일</label><input id="accountLoginEmail" type="email" autocomplete="username" required>
                 <label for="accountLoginPassword">비밀번호</label><input id="accountLoginPassword" type="password" autocomplete="current-password" required minlength="6">
