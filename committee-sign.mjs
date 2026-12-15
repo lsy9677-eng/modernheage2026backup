@@ -2,7 +2,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
 import {canManage,resolveRole} from './access-policy.js?v=20261215_social';
-import {inviteMessage,smsDraftUrl,tryDeviceShare} from './committee-share.mjs?v=20261215_invite_share';
+import {inviteMessage,smsDraftUrl,tryDeviceShare,matchOfficerSlot,verifiedOfficerNumber} from './committee-share.mjs?v=20261215_sms_recipient';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
 const r=path=>ref(db,path), read=async path=>(await get(r(path))).val();
@@ -16,19 +16,41 @@ function elt(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.t
 function button(text,fn,cls='secondary'){const b=elt('button',text,cls);b.type='button';b.onclick=fn;return b;}
 async function copy(text){try{await navigator.clipboard.writeText(text);status('개별 링크를 복사했습니다. 해당 임원에게만 보내주세요.');}catch{status('자동 복사가 되지 않았습니다. 표시된 주소를 선택해 복사해 주세요.');}}
 function inviteUrl(token){const u=new URL(location.pathname,location.origin);u.hash=new URLSearchParams({invite:token});return u.href;}
+let shareAttempt=0, currentRoster={};
 function showShareDraft(kind, text, name){
  const dialog=$('shareDraft'), sms=kind==='sms';
- const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
  $('shareHeading').textContent=`${name}님에게 ${sms?'문자':'카카오톡'} 보내기`;
- $('shareTip').textContent=sms?'문자 앱에서 받는 사람을 골라 직접 전송하세요. 내용이 자동으로 들어가지 않으면 메시지를 복사해 붙여넣으세요.':'메시지를 복사한 뒤 카카오톡에서 해당 임원의 1:1 대화에 붙여넣으세요.';
+ $('shareTip').textContent=sms?'회원 명부에서 받는 번호를 확인하고 있어요.':'메시지를 복사한 뒤 카카오톡에서 해당 임원의 1:1 대화에 붙여넣으세요.';
  $('shareText').value=text;$('shareStatus').textContent='';
- $('shareSms').hidden=!sms;
- if(sms)$('shareSms').href=smsDraftUrl(text,apple);else $('shareSms').removeAttribute('href');
+ $('shareSms').hidden=true;$('shareSms').removeAttribute('href');
  if(!dialog.open)dialog.showModal();
- if(sms&&(apple||/Android/i.test(navigator.userAgent)))$('shareSms').click();
+}
+async function prepareSms(person,text){
+ const attempt=++shareAttempt, user=viewer;
+ showShareDraft('sms',text,person.name);
+ const match=matchOfficerSlot(person,currentRoster);
+ let phone='';
+ if(match){
+  let timer;
+  try{
+   const verified=await Promise.race([
+    read('clubData/members_acc/'+match.slot),
+    new Promise(resolve=>{timer=setTimeout(()=>resolve(null),2500);})
+   ]);
+   phone=verifiedOfficerNumber(person,match,verified);
+  }catch{}finally{clearTimeout(timer);}
+ }
+ if(attempt!==shareAttempt||!activeManager||viewer!==user||!$('shareDraft').open)return;
+ const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ $('shareTip').textContent=phone
+  ?`명부에 등록된 번호(끝 ${phone.slice(-4)})를 받는 사람에 넣었어요. 문자 앱에서 번호와 내용을 확인한 뒤 전송하세요.`
+  :'받는 번호를 하나로 확인하지 못했어요. 문자 앱에서 받는 사람을 직접 선택하세요.';
+ $('shareSms').href=smsDraftUrl(text,apple,phone);$('shareSms').hidden=false;
+ if((apple||/Android/i.test(navigator.userAgent))&&navigator.userActivation?.isActive!==false)$('shareSms').click();
 }
 $('shareClose').onclick=()=>$('shareDraft').close();
 $('shareDraft').addEventListener('close',()=>{
+ shareAttempt++;
  $('shareText').value='';$('shareStatus').textContent='';$('shareSms').removeAttribute('href');
 });
 $('shareCopy').onclick=async()=>{
@@ -40,6 +62,7 @@ $('shareCopy').onclick=async()=>{
 async function shareInvite(kind, m, person, url){
  if(!activeManager||m.closedAt||Date.now()>=m.expiresAt)return status('이미 마감된 안건입니다.');
  const text=inviteMessage(person,kst.format(m.expiresAt),url);
+ if(kind==='sms')return prepareSms(person,text);
  if(kind==='kakao') {
   status('공유 목록에서 카카오톡과 해당 임원의 1:1 대화를 선택하세요.');
   const result=await tryDeviceShare(navigator,text);
@@ -47,7 +70,7 @@ async function shareInvite(kind, m, person, url){
   if(result==='handed-off')return;
   if(!activeManager)return;
  }
- showShareDraft(kind,text,person.name);
+ shareAttempt++;showShareDraft(kind,text,person.name);
 }
 function input(label,name,value,limit){const e=elt('label',label), n=document.createElement('input');n.name=name;n.value=value||'';n.required=true;n.maxLength=limit;e.append(n);return e;}
 function addRow(m={}){if($('recipients').children.length>=20)return status('한 안건에 최대 20명입니다.');const d=elt('div',null,'row');d.append(input('임원 이름','name',m.name,60),input('직책','role',m.role,40),button('빼기',()=>d.remove()));$('recipients').append(d);}
@@ -168,15 +191,17 @@ if(invite!==null){void showInvite(invite);}else{
  let roster=[];
  $('roster').onchange=e=>{if(e.target.value!=='')addRow(roster[Number(e.target.value)]);e.target.value='';};
  onAuthStateChanged(auth,async user=>{
-   viewer=user;activeManager=false;if($('shareDraft').open)$('shareDraft').close();$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
+   viewer=user;activeManager=false;currentRoster={};if($('shareDraft').open)$('shareDraft').close();$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
    let grant=null;
    if(user)try{grant=await read('accountAccess/roles/'+user.uid);}catch{}
    if(user!==viewer)return;
    if(!user||!canManage(resolveRole(user,grant))) {$('needAccess').hidden=false;return;}
    activeManager=true;$('admin').hidden=false;void showMotions();
    try{
-    roster=Object.values(await read('clubData/membersPublic')||{}).filter(x=>rolePattern.test(x?.role||'')&&!/전회장|전년회장|고문/.test(x.role)&&!/탈퇴|제명|휴회|탈퇴회원/.test(x.status||'')&&x.name);
-    if(!activeManager)return;
+    const publicMembers=await read('clubData/membersPublic')||{};
+    if(!activeManager||viewer!==user)return;
+    currentRoster=publicMembers;
+    roster=Object.values(currentRoster).filter(x=>rolePattern.test(x?.role||'')&&!/전회장|전년회장|고문/.test(x.role)&&!/탈퇴|제명|휴회|탈퇴회원/.test(x.status||'')&&x.name);
     const drop=$('roster');drop.replaceChildren(new Option('임원 선택',''));
     roster.forEach((m,i)=>drop.append(new Option(m.role+' '+m.name,String(i))));
    }catch{}

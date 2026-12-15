@@ -29,3 +29,22 @@ test('Share buttons are beside Copy only for open unanswered invites',()=>{
  const src=readFileSync(new URL('../committee-sign.mjs',import.meta.url),'utf8');
  assert.match(src,/else if\(!m\.closedAt&&Date\.now\(\)<m\.expiresAt\)\{[\s\S]{0,800}개별 링크 복사[\s\S]{0,200}문자 보내기[\s\S]{0,200}카카오톡 보내기/);
 });
+test('Only one active roster match and the same private member can supply a mobile number',async()=>{
+ const {matchOfficerSlot,verifiedOfficerNumber}=await import('../committee-share.mjs');
+ const person={name:'테스트',role:'총무'};
+ const member={...person,id:'m_test',status:'남성',phone:'010-1234-5678'};
+ const roster={7:{...person,id:'m_test',status:'남성'}};
+ const match=matchOfficerSlot(person,roster);
+ assert.deepEqual(match,{slot:'7',id:'m_test'});
+ assert.equal(verifiedOfficerNumber(person,match,member),'01012345678');
+ assert.equal(verifiedOfficerNumber(person,match,{...member,phone:'+82 10-1234-5678'}),'01012345678');
+ for(const entry of [{...member,id:'different'},{...member,status:'휴회'},{...member,role:'회장'},{...member,phone:'01012345678?cc=other'},{...member,phone:'0201234567'}]){
+  assert.equal(verifiedOfficerNumber(person,match,entry),'');
+ }
+ assert.equal(matchOfficerSlot(person,{...roster,8:{...member,id:'different'}}),null);
+ assert.equal(matchOfficerSlot(person,{7:{...member,status:'탈회'}}),null);
+ assert.equal(matchOfficerSlot(person,{7:{...member,id:null}}),null);
+ assert.equal(smsDraftUrl(msg,false,member.phone),`sms:01012345678?body=${encodeURIComponent(msg)}`);
+ assert.equal(smsDraftUrl(msg,true,member.phone),`sms:01012345678&body=${encodeURIComponent(msg)}`);
+ assert.ok(smsDraftUrl(msg,false,'01012345678?evil').startsWith('sms:?body='));
+});

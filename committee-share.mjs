@@ -8,8 +8,27 @@ export function inviteMessage(person, deadline, url) {
   '본인 전용 링크입니다. 다른 사람에게 전달하지 말아 주세요.'
  ].join('\n');
 }
-export function smsDraftUrl(text, apple=false) {
- return `sms:${apple?'&':'?'}body=${encodeURIComponent(text)}`;
+const activeStatuses=new Set(['남성','여성','부부(남)','부부(여)']);
+const sameOfficer=(a,b)=>!!a&&!!b&&String(a.name??'').trim()===String(b.name??'').trim()&&String(a.role??'').trim()===String(b.role??'').trim();
+export function matchOfficerSlot(person, members) {
+ const hits=Object.entries(members||{}).filter(([,m])=>sameOfficer(m,person));
+ if(hits.length!==1)return null;
+ const [slot,entry]=hits[0];
+ const id=String(entry.id??'');
+ return activeStatuses.has(entry.status)&&/^\d{1,12}$/.test(slot)&&/^[A-Za-z0-9_-]{1,60}$/.test(id)?{slot,id}:null;
+}
+function mobileNumber(value) {
+ const raw=String(value??'').trim();
+ if(!/^\+?[0-9(). -]+$/.test(raw))return '';
+ const digits=raw.replace(/[(). -]/g,'').replace(/^\+82/,'0');
+ return /^01[016789]\d{7,8}$/.test(digits)?digits:'';
+}
+export function verifiedOfficerNumber(person, match, current) {
+ if(!match||!current||String(current.id??'')!==match.id||!sameOfficer(person,current)||!activeStatuses.has(current.status))return '';
+ return mobileNumber(current.phone);
+}
+export function smsDraftUrl(text, apple=false, phone='') {
+ return `sms:${mobileNumber(phone)}${apple?'&':'?'}body=${encodeURIComponent(text)}`;
 }
 export async function tryDeviceShare(nav, text) {
  const data={text};
