@@ -6,7 +6,7 @@ import {onRequestGet as status} from '../functions/api/social/status.js';
 const base='https://modern-app.pages.dev/api/social/';
 const rsa=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
 const key=Buffer.from(await crypto.subtle.exportKey('pkcs8',rsa.privateKey)).toString('base64');
-const env={MODERN_FIREBASE_SIGNER_EMAIL:'example@modern-account-2026.iam.gserviceaccount.com',MODERN_FIREBASE_SIGNER_KEY:'-----BEGIN PRIVATE KEY-----\n'+key+'\n-----END PRIVATE KEY-----',MODERN_NAVER_CLIENT_ID:'fake-naver-client-test',MODERN_NAVER_CLIENT_SECRET:'unit-test-no-secret-123'};
+const env={MODERN_FIREBASE_SIGNER_EMAIL:'example@modern-account-2026.iam.gserviceaccount.com',MODERN_FIREBASE_SIGNER_KEY:'-----BEGIN PRIVATE KEY-----\n'+key+'\n-----END PRIVATE KEY-----',MODERN_NAVER_CLIENT_ID:'fake-naver-client-test',MODERN_NAVER_CLIENT_SECRET:'unit-test-!=%+&NoSecret'};
 const getStatus=options=>status({request:new Request(base+'status'),env:options}).json();
 test('A configured Naver test can be exercised without making a public login button visible',async()=>{
  assert.deepEqual(await getStatus(env),{naver:false,kakao:false});
@@ -31,7 +31,7 @@ test('Naver signs only an app-specific identifier into the Firebase session',asy
  globalThis.fetch=async (url,opts)=>{
   if(url==='https://nid.naver.com/oauth2.0/token'){
    const p=new URLSearchParams(opts.body);
-   assert.equal(p.get('state'),state);assert.equal(p.get('code'),'fake');
+   assert.equal(p.get('client_secret'),env.MODERN_NAVER_CLIENT_SECRET); assert.equal(p.get('state'),state);assert.equal(p.get('code'),'fake');
    return Response.json({access_token:'test'});
   }
   if(url==='https://openapi.naver.com/v1/nid/me')return Response.json({resultcode:'00',response:{id:'naver-test-id',email:'not-used@example.invalid',mobile:'not-used'}});
