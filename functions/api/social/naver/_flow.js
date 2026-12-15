@@ -18,11 +18,16 @@ export async function naverRedeem(c,code,state) {
  const form=new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,code,state,redirect_uri:callbackURL});
  let token;
  try {
-   const r=await providerFetch('https://nid.naver.com/oauth2.0/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8',Accept:'application/json'},body:form.toString()});
-   if(!r.ok) throw Error();
-   token=(await r.json()).access_token;
-   if(typeof token!=='string'||!token||token.length>4096) throw Error();
- } catch { throw Error('naver-exchange'); }
+   let r;
+   try { r=await providerFetch('https://nid.naver.com/oauth2.0/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:form}); }
+   catch { throw Error('naver-exchange-network'); }
+   let data;
+   try { data=await r.json(); }
+   catch { throw Error(r.status>=300&&r.status<400?'naver-exchange-redirect':'naver-exchange-response'); }
+   if (['invalid_client','invalid_grant','invalid_request','unauthorized_client','unsupported_grant_type','invalid_request_ip','access_denied'].includes(data?.error)) throw Error('naver-exchange-'+data.error);
+   token=data?.access_token;
+   if(!r.ok||typeof token!=='string'||!token||token.length>4096) throw Error('naver-exchange');
+ } catch(e) { throw Error(/^naver-exchange(?:-(?:network|redirect|response|invalid_client|invalid_grant|invalid_request|unauthorized_client|unsupported_grant_type|invalid_request_ip|access_denied))?$/.test(e?.message)?e.message:'naver-exchange'); }
  let id;
  try {
    const r=await providerFetch('https://openapi.naver.com/v1/nid/me',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
