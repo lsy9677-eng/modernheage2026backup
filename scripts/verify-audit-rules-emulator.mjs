@@ -63,6 +63,24 @@ try {
     await assertSucceeds(set(ref(director,'matchData/demo'),{ test:true }));
     await assertFails(set(ref(treasurer,'matchData/demo'),{ test:true }));
     await assertFails(set(ref(director,'clubData/transItems/demo'),{ test:true }));
+    const hash = 'a'.repeat(64);
+    const committee = `auditCommittee/2026/${hash}`;
+    const auditSignedAt = (await get(ref(owner,path))).val().signedAt;
+    const decision = { auditUid:'audit', auditSignedAt, date:'2026-12-18', yes:4,no:0,abstain:1,
+        recordedBy:'finance', recordedAt:serverTimestamp(), sheets:{0:'data:image/jpeg;base64,/9j/QUJDREVGR0hJSktMTU5PUA=='} };
+    for (const [key,change] of Object.entries({ badHash:{auditUid:'director'}, stale:{auditSignedAt:auditSignedAt-1}, noImage:{sheets:{}},
+        fourthImage:{sheets:{...decision.sheets,3:decision.sheets[0]}}, badImage:{sheets:{0:'data:image/svg+xml;base64,PGh0bWw+'}},
+        wrongUid:{recordedBy:'owner'}, noVotes:{yes:0}, fractional:{yes:2.5}, extra:{extra:'test'}
+    })) await assertFails(set(ref(treasurer,committee+'/'+key),{...decision,...change}));
+    await assertSucceeds(set(ref(treasurer,committee+'/first'),decision));
+    await assertSucceeds(set(ref(owner,committee+'/second'),{...decision,recordedBy:'owner'}));
+    await assertFails(set(ref(treasurer,committee+'/first'),decision));
+    await assertFails(set(ref(treasurer,committee+'/first'),null));
+    for (const reader of [owner,treasurer]) await assertSucceeds(get(ref(reader,committee)));
+    for (const actor of [audit,director,pending,guest]) {
+        await assertFails(get(ref(actor,committee)));
+        await assertFails(set(ref(actor,committee+'/denied'),decision));
+    }
     await assertSucceeds(grant('audit','revoked','audit@example.test','감사 A'));
     await assertFails(get(ref(audit,yearPath)));
     await assertFails(set(ref(audit,path),record));

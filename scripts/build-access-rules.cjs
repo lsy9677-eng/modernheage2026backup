@@ -58,6 +58,31 @@ const rules = {
             }
         }
     },
+    auditCommittee: {
+        '$year': {
+            '$hash': {
+                '.read': `$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (${manager})`,
+                '$id': {
+                    '.write': `$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (${manager}) && !data.exists() && newData.exists()`,
+                    '.validate': "newData.hasChildren(['auditUid','auditSignedAt','date','yes','no','abstain','recordedBy','recordedAt','sheets']) && newData.child('yes').val() + newData.child('no').val() + newData.child('abstain').val() <= 999",
+                    auditUid: { '.validate': "newData.isString() && newData.val().length > 0 && newData.val().length <= 128 && root.child('auditReports').child($year).child(newData.val()).child('reportHash').val() == $hash && root.child('auditReports').child($year).child(newData.val()).child('checked').val() == true" },
+                    auditSignedAt: { '.validate': "newData.isNumber() && newData.val() == root.child('auditReports').child($year).child(newData.parent().child('auditUid').val()).child('signedAt').val()" },
+                    date: { '.validate': "newData.isString() && newData.val().matches(/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/)" },
+                    yes: { '.validate': "newData.isNumber() && newData.val() > 0 && newData.val() <= 999 && newData.val() % 1 == 0" },
+                    no: { '.validate': "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 == 0" },
+                    abstain: { '.validate': "newData.isNumber() && newData.val() >= 0 && newData.val() <= 999 && newData.val() % 1 == 0" },
+                    memo: { '.validate': "newData.isString() && newData.val().length <= 500" },
+                    recordedBy: { '.validate': "newData.val() == auth.uid" },
+                    recordedAt: { '.validate': "newData.isNumber() && newData.val() == now" },
+                    sheets: {
+                        '.validate': "newData.hasChild('0')",
+                        '$n': { '.validate': "$n.matches(/^[012]$/) && newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length > 32 && newData.val().length <= 750000" }
+                    },
+                    '$other': { '.validate': false }
+                }
+            }
+        }
+    },
     accountAccess: {
         roles: {
             '.read': owner,

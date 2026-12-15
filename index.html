@@ -1015,7 +1015,34 @@ th:first-child, td:first-child {
                     </div>
                 </div>
             </div>
+            <section id="committeeAuditSummary" class="audit-section" hidden>
+                <div class="audit-h3">4. 운영위원회 승인</div>
+                <p id="committeeSummaryText" role="status"></p>
+            </section>
         </div>
+        <section id="committeeAuditPrivate" class="a4-paper audit-controls" hidden
+                 style="padding:18px; break-inside:avoid; box-sizing:border-box;">
+            <div class="audit-h3">운영위 승인 기록 및 서명부</div>
+            <p>운영위원회에서 실제 의결한 뒤 기록하세요. 서명부 사진은 관리자·총무만 조회하며, 보고서 인쇄·이미지 저장에는 포함되지 않습니다.</p>
+            <div id="committeeSavedSheets"></div>
+            <details id="committeeAuditEditor" hidden>
+                <summary>운영위 승인 기록 작성</summary>
+                <form id="committeeAuditForm">
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0;">
+                        <label>의결일 <input name="date" type="date" required></label>
+                        <label>찬성 <input name="yes" type="number" min="1" max="999" inputmode="numeric" required></label>
+                        <label>반대 <input name="no" type="number" min="0" max="999" inputmode="numeric" required></label>
+                        <label>기권 <input name="abstain" type="number" min="0" max="999" inputmode="numeric" required></label>
+                    </div>
+                    <label>회의 메모 (선택)<textarea name="memo" maxlength="500" rows="3" style="display:block;width:100%;max-width:100%;box-sizing:border-box;"></textarea></label>
+                    <p><label>서명부 사진 첨부 (최대 3장) <input id="committeePhotoInput" type="file" accept="image/jpeg,image/png,image/webp" multiple></label></p>
+                    <div id="committeeDraftSheets"></div>
+                    <p><label><input name="confirmed" type="checkbox" required> 운영위원회가 결산·감사보고를 실제로 승인했음을 확인합니다.</label></p>
+                    <button class="btn-sub" id="committeeSave" type="submit" disabled>승인 기록 저장</button>
+                </form>
+            </details>
+            <p id="committeeAuditStatus" role="status" aria-live="polite"></p>
+        </section>
     </div>
 
     <div id="memberReportPage" class="full-page-viewer">
@@ -1505,13 +1532,14 @@ th:first-child, td:first-child {
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
     import { installAccountAccess } from './account-access.js?v=20261209_text_01';
-    import { canViewSignedAudits } from './access-policy.js?v=20261203_audit';
+    import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
+    import { canManage, canViewSignedAudits } from './access-policy.js?v=20261203_audit';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
     import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref, set, get, onValue, remove, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref, set, get, push, onValue, remove, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
    const firebaseConfig = {
   apiKey: "AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",
@@ -4933,6 +4961,148 @@ function initReportYears() {
         && window.auditIdentity.uid === auth.currentUser.uid && auditSession.uid === auth.currentUser.uid
         && auditSession.identityName === window.auditIdentity.name;
     const auditStatus = text => { auditEl('auditApprovalStatus').textContent = text; };
+    let committeeDraft = [];
+    let committeeBusy = false;
+    let committeeVersion = 0;
+    const committeeStatus = text => { auditEl('committeeAuditStatus').textContent = text; };
+    const committeeEligible = session => !!session && session === auditSession && session.uid === auth.currentUser?.uid && canManage(window.accountRole);
+    function clearCommittee() {
+        committeeVersion++;
+        committeeBusy = false;
+        committeeDraft = [];
+        auditEl('committeeAuditSummary').hidden = true;
+        auditEl('committeeSummaryText').textContent = '';
+        auditEl('committeeAuditPrivate').hidden = true;
+        auditEl('committeeAuditEditor').hidden = true;
+        auditEl('committeeAuditEditor').open = false;
+        auditEl('committeeAuditForm').reset();
+        auditEl('committeePhotoInput').disabled = false;
+        auditEl('committeeSave').disabled = true;
+        auditEl('committeeSavedSheets').replaceChildren();
+        auditEl('committeeDraftSheets').replaceChildren();
+        committeeStatus('');
+    }
+    function renderCommitteePhotos(target, data, editing = false) {
+        const holder = auditEl(target);
+        holder.replaceChildren();
+        for (const [i, url] of data.entries()) {
+            if (!isSheet(url)) continue;
+            const item = document.createElement('details');
+            const title = document.createElement('summary');
+            title.textContent = `서명부 사진 ${i+1} 보기`;
+            const img = document.createElement('img');
+            img.src = url; img.alt = `서명부 사진 ${i+1}`; img.loading = 'lazy';
+            img.style.cssText = 'display:block;max-width:100%;height:auto;margin:8px 0;';
+            item.append(title,img);
+            holder.append(item);
+            if (editing) {
+                const button = document.createElement('button');
+                button.type = 'button'; button.className = 'btn-sub'; button.textContent = `사진 ${i+1} 제거`;
+                button.onclick = () => {
+                    if (committeeBusy) return;
+                    committeeDraft.splice(i,1); renderCommitteePhotos(target,committeeDraft,true);
+                    auditEl('committeeSave').disabled = !committeeDraft.length;
+                };
+                holder.append(button);
+            }
+        }
+    }
+    async function readCommittee(session) {
+        if (!committeeEligible(session)) return;
+        auditEl('committeeAuditSummary').hidden = false;
+        auditEl('committeeAuditPrivate').hidden = false;
+        if (!session.signedAudit) {
+            auditEl('committeeSummaryText').textContent = '감사 서명 완료 후 운영위 승인 기록을 작성할 수 있습니다.';
+            return;
+        }
+        const summary = auditEl('committeeSummaryText');
+        summary.textContent = '운영위 승인 기록 확인 중…';
+        try {
+            const snapshot = await get(ref(db, `auditCommittee/${session.year}/${session.hash}`));
+            if (!committeeEligible(session)) return;
+            const record = selectCommitteeRecord(snapshot.val(), session.signedAudit);
+            summary.textContent = record
+                ? `운영위 승인 기록 · ${record.date} · 찬성 ${record.yes}명 / 반대 ${record.no}명 / 기권 ${record.abstain}명`
+                : '현재 감사 서명에 연결된 운영위 승인 기록이 없습니다.';
+            renderCommitteePhotos('committeeSavedSheets', Object.values(record?.sheets || {}));
+            if (record?.memo) {
+                const memo = document.createElement('p');
+                memo.textContent = `회의 메모: ${record.memo}`;
+                auditEl('committeeSavedSheets').prepend(memo);
+            }
+            auditEl('committeeAuditEditor').hidden = false;
+            auditEl('committeeAuditEditor').querySelector('summary').textContent = record ? '운영위 승인 정정 기록 추가' : '운영위 승인 기록 작성';
+            if (record) for(const key of ['date','yes','no','abstain','memo'])
+                auditEl('committeeAuditForm').elements.namedItem(key).value = record[key] ?? '';
+        } catch {
+            if (committeeEligible(session)) summary.textContent = '운영위 승인 기록을 불러올 수 없습니다. 다시 열어 주세요.';
+        }
+    }
+    auditEl('committeePhotoInput').addEventListener('change', async event => {
+        const files = [...event.target.files]; event.target.value = '';
+        const session = auditSession, version = ++committeeVersion;
+        if (!committeeEligible(session) || auditEl('committeeAuditEditor').hidden || committeeBusy || !files.length) return;
+        if (files.length + committeeDraft.length > MAX_SHEETS) return committeeStatus('서명부 사진은 최대 3장까지 첨부할 수 있습니다.');
+        committeeBusy = true;
+        auditEl('committeeSave').disabled = true;
+        auditEl('committeePhotoInput').disabled = true;
+        committeeStatus('사진 확인 중…');
+        try {
+            const next = [];
+            for (const file of files) next.push(await prepareCommitteePhoto(file));
+            if (!committeeEligible(session) || version !== committeeVersion) return;
+            committeeDraft.push(...next);
+            renderCommitteePhotos('committeeDraftSheets',committeeDraft,true);
+            committeeStatus(`사진 ${committeeDraft.length}장 첨부 준비 · 저장을 눌러야 반영됩니다.`);
+        } catch (error) {
+            if (committeeEligible(session) && version === committeeVersion) committeeStatus(error.message);
+        } finally {
+            if (version === committeeVersion) {
+                committeeBusy = false;
+                auditEl('committeePhotoInput').disabled = false;
+                auditEl('committeeSave').disabled = !committeeDraft.length;
+            }
+        }
+    });
+    auditEl('committeeAuditForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        const session = auditSession, version = committeeVersion, form = event.currentTarget;
+        if (!committeeEligible(session) || !session.signedAudit || committeeBusy || !committeeDraft.length) return;
+        if (!form.elements.namedItem('confirmed').checked) return;
+        if (auditReportInput(session.year, window.trans) !== session.input)
+            return committeeStatus('거래 내역이 변경됐습니다. 보고서를 다시 열어 주세요.');
+        let fields;
+        try {
+            const k = getKoreaParts();
+            fields = approvalFields(Object.fromEntries(new FormData(form)), `${k.year}-${String(k.month).padStart(2,'0')}-${String(k.day).padStart(2,'0')}`);
+        } catch (error) { return committeeStatus(error.message); }
+        committeeBusy = true;
+        auditEl('committeeSave').disabled = true;
+        auditEl('committeePhotoInput').disabled = true;
+        committeeStatus('저장 중…');
+        try {
+            await set(push(ref(db, `auditCommittee/${session.year}/${session.hash}`)), {
+                ...fields, auditUid:session.signedAudit.uid, auditSignedAt:session.signedAudit.signedAt,
+                recordedBy:session.uid, recordedAt:serverTimestamp(), sheets:Object.assign({},committeeDraft)
+            });
+            if (!committeeEligible(session) || version !== committeeVersion) return;
+            committeeDraft = [];
+            form.reset();
+            renderCommitteePhotos('committeeDraftSheets',[]);
+            committeeStatus('저장 완료');
+            await readCommittee(session);
+            if (committeeEligible(session)) auditEl('committeeAuditEditor').open = false;
+        } catch {
+            if (committeeEligible(session)) committeeStatus('저장 실패 · 감사 서명, 연결과 권한을 확인하고 다시 시도해 주세요.');
+        } finally {
+            if (version === committeeVersion) {
+                committeeBusy = false;
+                auditEl('committeePhotoInput').disabled = false;
+                auditEl('committeeSave').disabled = !committeeDraft.length;
+            }
+        }
+    });
+
     const drawStoredAudit = (name, signature, checked, epoch) => {
         const pad = auditEl('sigCanvas'), context = pad.getContext('2d');
         auditEl('auditCheckReceipt').checked = checked === true;
@@ -4951,6 +5121,7 @@ function initReportYears() {
         const year = auditEl('reportYear').value;
         if (!/^\d{4}$/.test(year)) return;
         const epoch = ++auditViewerEpoch;
+        clearCommittee();
         const metaViewport = document.querySelector('meta[name="viewport"]');
         if (metaViewport) metaViewport.setAttribute('content', 'width=1024, user-scalable=yes'); 
         const now = getKoreaParts();
@@ -5048,6 +5219,9 @@ function initReportYears() {
                 auditEl('auditDateLine').textContent = date;
             }
             disableAuditInputs();
+            const signedEntry = Object.entries(approvals || {}).find(([,item]) => item === approved);
+            auditSession.signedAudit = signedEntry ? { uid:signedEntry[0], signedAt:approved.signedAt } : null;
+            void readCommittee(auditSession);
         } catch {
             if (epoch === auditViewerEpoch) auditStatus('서명 상태를 불러오지 못했습니다. 연결 및 감사 권한을 확인해 주세요.');
         }
@@ -5056,6 +5230,7 @@ function initReportYears() {
     window.closeAuditReport = () => {
         auditViewerEpoch++;
         auditSession = null;
+        clearCommittee();
         window.isAuditMode = false;
         signatureDrawn = false;
         if (canvas) ctx.clearRect(0, 0, canvas.width, canvas.height);
