@@ -13,7 +13,7 @@ const STAFF_APP_NAME = 'staff-provisioning';
 export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange }) {
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
-    const googleEnabled = false; // Enable after the live Google provider is configured.
+    const googleEnabled = true; // Enabled in the production Firebase project.
     let kakaoEnabled = false;
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
