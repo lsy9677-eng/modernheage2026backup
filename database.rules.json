@@ -4,110 +4,110 @@
     ".write": false,
     "clubData": {
       "trans": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         ".write": false
       },
       "receipts": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         ".write": false
       },
       "members": {
-        ".read": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
+        ".read": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
         ".write": false
       },
       "transItems": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "$id": {
-          ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+          ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
         }
       },
       "receiptItems": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "$id": {
-          ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+          ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
         }
       },
       "deletedTrans": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "$id": {
-          ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+          ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
         }
       },
       "deletedReceipts": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "$id": {
-          ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+          ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
         }
       },
       "members_acc": {
-        ".read": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
-        ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+        ".read": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
+        ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
       },
       "membersPublic": {
-        ".read": true,
-        ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
+        ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
       },
       "events": {
-        ".read": true,
-        ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
+        ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
       },
       "settings": {
-        ".read": true,
-        ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
+        ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
         ".validate": "!newData.hasChild('adminPwd')"
       },
       "auditState": {
-        ".read": true,
-        ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
+        ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
       }
     },
     "accountingSafety": {
       "liveMirror": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "transItems": {
           "$id": {
-            ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+            ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
           }
         },
         "receiptItems": {
           "$id": {
-            ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+            ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
           }
         }
       },
       "archive": {
-        ".read": true,
+        ".read": "((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "transItems": {
           "$id": {
             "$version": {
-              ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+              ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
             }
           }
         },
         "receiptItems": {
           "$id": {
             "$version": {
-              ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+              ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
             }
           }
         }
       },
       "restorePoints": {
-        ".read": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
+        ".read": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
         "$pointId": {
-          ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+          ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
         }
       },
       "meta": {
         "$key": {
-          ".read": "$key != 'changeHistory' || (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
-          ".write": "(auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && (($key != 'lastRestore' && $key != 'lastImport') || (auth != null && auth.token.email == 'canyone2@naver.com'))"
+          ".read": "($key != 'changeHistory' && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))) || ((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'viewer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))) || (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
+          ".write": "(auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && (($key != 'lastRestore' && $key != 'lastImport') || (auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'))"
         }
       }
     },
     "matchData": {
       ".read": true,
-      ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
+      ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
       "clubData": {
         "members": {
           "$index": {
@@ -133,14 +133,14 @@
       }
     },
     "matchPrivate": {
-      ".read": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))",
-      ".write": "auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))"
+      ".read": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
+      ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))"
     },
     "auditReports": {
       "$year": {
-        ".read": "$year.matches(/^[0-9]{4}$/) && ((auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) || (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email) && auth.token.email_verified == true)))",
+        ".read": "$year.matches(/^[0-9]{4}$/) && ((auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) || (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)) && auth.token.email_verified == true)))",
         "$uid": {
-          ".write": "$year.matches(/^[0-9]{4}$/) && (auth != null && auth.uid == $uid) && (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email) && auth.token.email_verified == true)) && newData.exists()",
+          ".write": "$year.matches(/^[0-9]{4}$/) && (auth != null && auth.uid == $uid) && (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)) && auth.token.email_verified == true)) && newData.exists()",
           ".validate": "newData.hasChildren(['checked','name','sig','signedAt','reportHash'])",
           "checked": {
             ".validate": "newData.val() == true"
@@ -164,9 +164,9 @@
       }
     },
     "committeeMotions": {
-      ".read": "(auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
+      ".read": "(auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
       "$id": {
-        ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists()",
+        ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists()",
         ".validate": "newData.hasChildren([\"title\",\"body\",\"mode\",\"expiresAt\",\"people\",\"createdAt\",\"createdBy\"])",
         "title": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
@@ -190,7 +190,7 @@
           ".validate": "newData.val() == auth.uid"
         },
         "closedAt": {
-          ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists() && data.parent().exists()",
+          ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists() && data.parent().exists()",
           ".validate": "newData.val() == now"
         },
         "people": {
@@ -214,8 +214,8 @@
     },
     "committeeLinks": {
       "$token": {
-        ".read": "$token.matches(/^[0-9a-f]{48}$/) && ((auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) || (data.exists() && root.child('committeeMotions').child(data.child('motionId').val()).exists() && !root.child('committeeMotions').child(data.child('motionId').val()).child('closedAt').exists() && data.child('expiresAt').val() > now && !root.child('committeeResponses').child(data.child('motionId').val()).child($token).exists()))",
-        ".write": "$token.matches(/^[0-9a-f]{48}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists()",
+        ".read": "$token.matches(/^[0-9a-f]{48}$/) && ((auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) || (data.exists() && root.child('committeeMotions').child(data.child('motionId').val()).exists() && !root.child('committeeMotions').child(data.child('motionId').val()).child('closedAt').exists() && data.child('expiresAt').val() > now && !root.child('committeeResponses').child(data.child('motionId').val()).child($token).exists()))",
+        ".write": "$token.matches(/^[0-9a-f]{48}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists()",
         ".validate": "newData.hasChildren([\"motionId\",\"title\",\"body\",\"mode\",\"expiresAt\",\"name\",\"role\"])",
         "motionId": {
           ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"
@@ -245,7 +245,7 @@
     },
     "committeeResponses": {
       "$id": {
-        ".read": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
+        ".read": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
         "$token": {
           ".write": "$id.matches(/^[0-9a-f]{32}$/) && $token.matches(/^[0-9a-f]{48}$/) && !data.exists() && newData.exists() && root.child('committeeLinks').child($token).child('motionId').val() == $id && root.child('committeeMotions').child($id).exists() && !root.child('committeeMotions').child($id).child('closedAt').exists() && root.child('committeeMotions').child($id).child('expiresAt').val() > now && root.child('committeeLinks').child($token).child('expiresAt').val() > now && root.child('committeeMotions').child($id).child('people').child($token).exists() && root.child('committeeLinks').child($token).child('title').val() == root.child('committeeMotions').child($id).child('title').val() && root.child('committeeLinks').child($token).child('body').val() == root.child('committeeMotions').child($id).child('body').val() && root.child('committeeLinks').child($token).child('mode').val() == root.child('committeeMotions').child($id).child('mode').val() && root.child('committeeLinks').child($token).child('expiresAt').val() == root.child('committeeMotions').child($id).child('expiresAt').val()",
           ".validate": "newData.hasChildren([\"name\",\"role\",\"choice\",\"share\",\"at\"])",
@@ -276,9 +276,9 @@
     "auditCommittee": {
       "$year": {
         "$hash": {
-          ".read": "$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
+          ".read": "$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))))",
           "$id": {
-            ".write": "$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists()",
+            ".write": "$year.matches(/^[0-9]{4}$/) && $hash.matches(/^[0-9a-f]{64}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists()",
             ".validate": "newData.hasChildren(['auditUid','auditSignedAt','date','yes','no','abstain','recordedBy','recordedAt','sheets']) && newData.child('yes').val() + newData.child('no').val() + newData.child('abstain').val() <= 999",
             "auditUid": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 128 && root.child('auditReports').child($year).child(newData.val()).child('reportHash').val() == $hash && root.child('auditReports').child($year).child(newData.val()).child('checked').val() == true"
@@ -322,13 +322,13 @@
     },
     "accountAccess": {
       "roles": {
-        ".read": "auth != null && auth.token.email == 'canyone2@naver.com'",
+        ".read": "auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'",
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "auth != null && auth.token.email == 'canyone2@naver.com'",
+          ".write": "auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'",
           ".validate": "newData.hasChildren(['role','email','name','grantedAt','grantedBy'])",
           "role": {
-            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'revoked'"
+            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer' || newData.val() == 'revoked'"
           },
           "email": {
             ".validate": "newData.isString() && newData.val().length <= 254"
@@ -348,10 +348,10 @@
         }
       },
       "requests": {
-        ".read": "auth != null && auth.token.email == 'canyone2@naver.com'",
+        ".read": "auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'",
         "$uid": {
           ".read": "auth != null && auth.uid == $uid",
-          ".write": "(auth != null && auth.token.email == 'canyone2@naver.com') || ((auth != null && auth.uid == $uid) && (!data.exists() || data.child('status').val() == 'pending' || data.child('status').val() == 'rejected' || data.child('status').val() == 'revoked') && newData.child('status').val() == 'pending' && newData.child('email').val() == auth.token.email && !newData.hasChild('reviewedAt') && !newData.hasChild('reviewedBy'))",
+          ".write": "(auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || ((auth != null && auth.uid == $uid) && (!data.exists() || data.child('status').val() == 'pending' || data.child('status').val() == 'rejected' || data.child('status').val() == 'revoked') && newData.child('status').val() == 'pending' && newData.child('email').val() == (auth.token.email == null ? '' : auth.token.email) && !newData.hasChild('reviewedAt') && !newData.hasChild('reviewedBy'))",
           ".validate": "newData.hasChildren(['uid','email','name','status','requestedAt']) && newData.child('uid').val() == $uid",
           "uid": {
             ".validate": "newData.val() == $uid"
@@ -366,16 +366,16 @@
             ".validate": "newData.val() == 'pending' || newData.val() == 'approved' || newData.val() == 'rejected' || newData.val() == 'revoked'"
           },
           "requestedRole": {
-            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor'"
+            ".validate": "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer'"
           },
           "requestedAt": {
             ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"
           },
           "reviewedAt": {
-            ".validate": "(auth != null && auth.token.email == 'canyone2@naver.com') && newData.isNumber() && newData.val() <= now"
+            ".validate": "(auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') && newData.isNumber() && newData.val() <= now"
           },
           "reviewedBy": {
-            ".validate": "(auth != null && auth.token.email == 'canyone2@naver.com') && newData.val() == auth.uid"
+            ".validate": "(auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') && newData.val() == auth.uid"
           },
           "$other": {
             ".validate": false

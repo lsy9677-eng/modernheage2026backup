@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { OWNER_EMAIL } from '../access-policy.js';
+import { OWNER_EMAIL, OWNER_UID } from '../access-policy.js';
 
 const require = process.env.AUDIT_EMULATOR_DEPS
     ? createRequire(process.env.AUDIT_EMULATOR_DEPS + '/package.json')
@@ -15,7 +15,7 @@ const env = await initializeTestEnvironment({
     database: { rules:readFileSync(new URL('../database.rules.json', import.meta.url), 'utf8') }
 });
 const login = (uid,email,verified = true) => env.authenticatedContext(uid, {email,email_verified:verified}).database();
-const owner = login('owner', OWNER_EMAIL);
+const owner = login(OWNER_UID, OWNER_EMAIL);
 const audit = login('audit', 'audit@example.test');
 const another = login('another', 'another@example.test');
 const unverified = login('audit', 'audit@example.test', false);
@@ -25,7 +25,7 @@ const director = login('match', 'match@example.test');
 const pending = login('pending', 'pending@example.test');
 const guest = env.unauthenticatedContext().database();
 const grant = (uid, role, email, name) => set(ref(owner, 'accountAccess/roles/' + uid), {
-    role,email,name,grantedAt:serverTimestamp(),grantedBy:'owner'
+    role,email,name,grantedAt:serverTimestamp(),grantedBy:OWNER_UID
 });
 const yearPath = 'auditReports/2026';
 const path = yearPath + '/audit';
@@ -73,7 +73,7 @@ try {
         wrongUid:{recordedBy:'owner'}, noVotes:{yes:0}, fractional:{yes:2.5}, extra:{extra:'test'}
     })) await assertFails(set(ref(treasurer,committee+'/'+key),{...decision,...change}));
     await assertSucceeds(set(ref(treasurer,committee+'/first'),decision));
-    await assertSucceeds(set(ref(owner,committee+'/second'),{...decision,recordedBy:'owner'}));
+    await assertSucceeds(set(ref(owner,committee+'/second'),{...decision,recordedBy:OWNER_UID}));
     await assertFails(set(ref(treasurer,committee+'/first'),decision));
     await assertFails(set(ref(treasurer,committee+'/first'),null));
     for (const reader of [owner,treasurer]) await assertSucceeds(get(ref(reader,committee)));

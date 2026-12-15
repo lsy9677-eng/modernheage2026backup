@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import {canManage,resolveRole} from './access-policy.js?v=20261203_audit';
+import {canManage,resolveRole} from './access-policy.js?v=20261215_social';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
 const r=path=>ref(db,path), read=async path=>(await get(r(path))).val();

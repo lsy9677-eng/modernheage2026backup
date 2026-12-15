@@ -1,36 +1,37 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const owner = "auth != null && auth.token.email == 'canyone2@naver.com'";
-const hasRole = role => `(auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == '${role}' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)`;
+const owner = "auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'";
+const hasRole = role => `(auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == '${role}' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))`;
 const manager = `auth != null && ((${owner}) || ${hasRole('treasurer')})`;
 const auditor = `(${hasRole('auditor')} && auth.token.email_verified == true)`;
 const matchManager = `auth != null && ((${owner}) || ${hasRole('director')})`;
+const reader = '(' + [owner, ...['treasurer','director','auditor','viewer'].map(hasRole)].map(x => '('+x+')').join(' || ') + ')';
 const self = 'auth != null && auth.uid == $uid';
-const publicItems = () => ({ '.read': true, '$id': { '.write': manager } });
+const publicItems = () => ({ '.read': reader, '$id': { '.write': manager } });
 const internalId = "newData.isString() && newData.val().beginsWith('m')";
 const rules = {
     '.read': false, '.write': false,
     clubData: {
-        trans: { '.read': true, '.write': false },
-        receipts: { '.read': true, '.write': false },
+        trans: { '.read': reader, '.write': false },
+        receipts: { '.read': reader, '.write': false },
         members: { '.read': manager, '.write': false },
         transItems: publicItems(), receiptItems: publicItems(), deletedTrans: publicItems(), deletedReceipts: publicItems(),
         members_acc: { '.read': manager, '.write': manager },
-        membersPublic: { '.read': true, '.write': manager },
-        events: { '.read': true, '.write': manager },
-        settings: { '.read': true, '.write': manager, '.validate': "!newData.hasChild('adminPwd')" },
-        auditState: { '.read': true, '.write': manager }
+        membersPublic: { '.read': reader, '.write': manager },
+        events: { '.read': reader, '.write': manager },
+        settings: { '.read': reader, '.write': manager, '.validate': "!newData.hasChild('adminPwd')" },
+        auditState: { '.read': reader, '.write': manager }
     },
     accountingSafety: {
-        liveMirror: { '.read': true, transItems: { '$id': { '.write': manager } }, receiptItems: { '$id': { '.write': manager } } },
+        liveMirror: { '.read': reader, transItems: { '$id': { '.write': manager } }, receiptItems: { '$id': { '.write': manager } } },
         archive: {
-            '.read': true,
+            '.read': reader,
             transItems: { '$id': { '$version': { '.write': manager } } },
             receiptItems: { '$id': { '$version': { '.write': manager } } }
         },
         restorePoints: { '.read': manager, '$pointId': { '.write': manager } },
         meta: { '$key': {
-            '.read': `$key != 'changeHistory' || (${manager})`,
+            '.read': `($key != 'changeHistory' && ${reader}) || (${manager})`,
             '.write': `(${manager}) && (($key != 'lastRestore' && $key != 'lastImport') || (${owner}))`
         } }
     },
@@ -90,7 +91,7 @@ const rules = {
             '$uid': {
                 '.read': self, '.write': owner,
                 '.validate': "newData.hasChildren(['role','email','name','grantedAt','grantedBy'])",
-                role: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'revoked'" },
+                role: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer' || newData.val() == 'revoked'" },
                 email: { '.validate': 'newData.isString() && newData.val().length <= 254' },
                 name: { '.validate': 'newData.isString() && newData.val().length > 0 && newData.val().length <= 80' },
                 grantedAt: { '.validate': 'newData.isNumber() && newData.val() <= now' },
@@ -102,13 +103,13 @@ const rules = {
             '.read': owner,
             '$uid': {
                 '.read': self,
-                '.write': `(${owner}) || ((${self}) && (!data.exists() || data.child('status').val() == 'pending' || data.child('status').val() == 'rejected' || data.child('status').val() == 'revoked') && newData.child('status').val() == 'pending' && newData.child('email').val() == auth.token.email && !newData.hasChild('reviewedAt') && !newData.hasChild('reviewedBy'))`,
+                '.write': `(${owner}) || ((${self}) && (!data.exists() || data.child('status').val() == 'pending' || data.child('status').val() == 'rejected' || data.child('status').val() == 'revoked') && newData.child('status').val() == 'pending' && newData.child('email').val() == (auth.token.email == null ? '' : auth.token.email) && !newData.hasChild('reviewedAt') && !newData.hasChild('reviewedBy'))`,
                 '.validate': "newData.hasChildren(['uid','email','name','status','requestedAt']) && newData.child('uid').val() == $uid",
                 uid: { '.validate': 'newData.val() == $uid' },
                 email: { '.validate': 'newData.isString() && newData.val().length <= 254' },
                 name: { '.validate': 'newData.isString() && newData.val().length > 0 && newData.val().length <= 80' },
                 status: { '.validate': "newData.val() == 'pending' || newData.val() == 'approved' || newData.val() == 'rejected' || newData.val() == 'revoked'" },
-                requestedRole: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor'" },
+                requestedRole: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer'" },
                 requestedAt: { '.validate': 'newData.isNumber() && newData.val() > 0 && newData.val() <= now' },
                 reviewedAt: { '.validate': `(${owner}) && newData.isNumber() && newData.val() <= now` },
                 reviewedBy: { '.validate': `(${owner}) && newData.val() == auth.uid` },

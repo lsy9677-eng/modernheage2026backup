@@ -1,27 +1,30 @@
-import { createSettingsPage } from './settings-view.js?v=20261215_signlinks';
+import { createSettingsPage } from './settings-view.js?v=20261215_social';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
     onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification,
-    updatePassword, reauthenticateWithCredential, EmailAuthProvider
+    updatePassword, reauthenticateWithCredential, EmailAuthProvider, signInWithPopup, linkWithPopup, GoogleAuthProvider, OAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { ref, get, set, onValue, update, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import { OWNER_EMAIL, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest, getAuditIdentity } from './access-policy.js?v=20261203_audit';
+import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest, getAuditIdentity } from './access-policy.js?v=20261215_social';
 
 const STAFF_APP_NAME = 'staff-provisioning';
 
 export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange }) {
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
+    const googleEnabled = false; // Enable after the live Google provider is configured.
+    const kakaoEnabled = false; // Turn on after firebase oidc.kakao is verified.
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
-    const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사' };
+    const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
     const roleDescriptions = {
         owner: '관리자 계정입니다. 회계와 월례대회를 모두 관리하고, 설정에서 권한 신청을 승인하거나 총무·경기이사·감사 계정을 만들 수 있습니다.',
         treasurer: '총무 권한으로 거래·회원·영수증·일정과 결산을 관리할 수 있습니다. 월례대회는 보기만 할 수 있습니다.',
         director: '경기이사 권한으로 월례대회의 매치·등급·회원을 관리할 수 있습니다. 회계는 보기만 할 수 있습니다.',
         auditor: '감사 보고서를 확인하고 본인 서명을 저장할 수 있습니다. 장부, 회원, 설정, 월례대회는 수정할 수 없습니다.',
-        pending: '아직 편집 권한이 없는 계정입니다. 아래에서 신청 상태를 확인할 수 있습니다.'
+        viewer: '회계 장부를 열람할 수 있습니다. 수정 권한은 없습니다.',
+        pending: '아직 회계 접근 권한이 없습니다. 아래에서 권한을 신청하면 관리자가 확인합니다.'
     };
     const statuses = { pending: '승인 대기', approved: '승인됨', rejected: '반려됨 · 다시 신청할 수 있습니다.', revoked: '권한 회수됨 · 다시 신청할 수 있습니다.' };
     const tell = (message, error = false) => {
@@ -68,6 +71,11 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     el('settingsOpenAccount').addEventListener('click', () => window.openAccountDialog());
     function errorMessage(error) {
         const messages = {
+            'auth/account-exists-with-different-credential': '이미 같은 이메일로 가입되어 있습니다. 기존 방식으로 로그인한 뒤 내 계정에서 소셜 계정을 연결하세요.',
+            'auth/credential-already-in-use': '이 소셜 계정은 다른 앱 계정에 연결되어 있습니다. 관리자에게 문의해주세요.',
+            'auth/popup-blocked': '팝업이 차단되었습니다. 브라우저에서 팝업을 허용하고 다시 눌러주세요.',
+            'auth/popup-closed-by-user': '로그인 창이 닫혔습니다.',
+            'auth/unauthorized-domain': '이 주소의 소셜 로그인이 아직 활성화되지 않았습니다.',
             'auth/email-already-in-use': '이미 등록된 이메일입니다. 아래 목록을 확인하거나, 로그인 후 신청해주세요.',
             'auth/invalid-email': '이메일 형식을 확인해주세요.',
             'auth/invalid-credential': '이메일 또는 비밀번호를 확인해주세요.',
@@ -83,7 +91,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (busy) return;
         busy = true;
         page.setAttribute('aria-busy', 'true');
-        page.querySelectorAll('form button').forEach(button => button.disabled = true);
+        page.querySelectorAll('form button, #googleSignIn, #kakaoSignIn, #linkGoogle, #linkKakao').forEach(button => button.disabled = true);
         try { await action(); } catch (error) { console.error('계정 작업 실패:', error.code || error.message); tell(errorMessage(error), true); }
         finally { busy = false; page.removeAttribute('aria-busy'); render(); }
     }
@@ -131,13 +139,18 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('loginPanel').hidden = applying || !!user;
         el('requestPanel').hidden = !applying;
         el('accountRole').textContent = roleLabels[role];
-        el('accountEmail').textContent = user?.email || '로그인하지 않았습니다.';
+        el('accountEmail').textContent = user ? (user.email || '소셜 계정 · 이메일 미제공') : '로그인하지 않았습니다.';
         el('settingsAccountRole').textContent = roleLabels[role];
-        el('settingsAccountEmail').textContent = user?.email || '로그인하지 않았습니다.';
+        el('settingsAccountEmail').textContent = user ? (user.email || '소셜 계정 · 이메일 미제공') : '로그인하지 않았습니다.';
         const headerLogin = el('btnAccount');
         if (headerLogin) { headerLogin.textContent = user ? '내 계정' : '로그인'; headerLogin.setAttribute('aria-label', user ? '내 계정 및 신청 상태' : '로그인 또는 권한 신청'); }
         el('signedInActions').hidden = !user;
-        el('accountPasswordCard').hidden = !user;
+        const providers = user?.providerData?.map(p => p.providerId) || [];
+        el('accountPasswordCard').hidden = !providers.includes('password');
+        el('googleSignIn').hidden = !googleEnabled;
+        el('kakaoSignIn').hidden = !kakaoEnabled;
+        el('linkKakao').hidden = !kakaoEnabled || providers.includes('oidc.kakao');
+        el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = roleDescriptions[role] || '';
         const showRequest = !!user && role === 'pending';
         el('roleRequestCard').hidden = !showRequest;
@@ -145,27 +158,51 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (user) el('myRequestStatus').textContent = requestStatusText(user);
         el('accessApprovalCard').hidden = !window.isOwner;
         el('auditorReportShortcut').hidden = !window.auditIdentity;
-        el('verifyAuditEmailActions').hidden = role !== 'auditor' || user?.emailVerified === true;
-        page.querySelectorAll('form button').forEach(button => button.disabled = busy);
+        el('verifyAuditEmailActions').hidden = role !== 'auditor' || !user?.email || user.emailVerified === true;
+        page.querySelectorAll('form button, #googleSignIn, #kakaoSignIn, #linkGoogle, #linkKakao').forEach(button => button.disabled = busy);
     }
     window.renderAccessSettings = render;
     window.toggleAdminLogin = () => window.openAccountDialog();
     window.changeAdminPassword = () => { window.openAppSettings(); el('accountPasswordCard').scrollIntoView({ behavior: 'smooth' }); };
 
     async function saveRequest(user, name, requestedRole) {
-        if (user.email === OWNER_EMAIL) { tell('현재 계정은 관리자입니다. 별도 신청 없이 사용할 수 있습니다.'); return false; }
+        if (user.uid === OWNER_UID) { tell('현재 계정은 관리자입니다. 별도 신청 없이 사용할 수 있습니다.'); return false; }
         const path = ref(db, `${ACCESS_ROOT}/requests/${user.uid}`);
+        const email = user.email || '';
         const existing = (await get(path)).val();
         if (existing && ['pending', 'approved'].includes(existing.status)) {
             request = existing; requestReady = true; render();
             tell(existing.status === 'pending' ? '이미 접수된 신청이 있습니다. 관리자 승인을 기다려주세요.' : '이미 승인된 신청입니다.');
             return false;
         }
-        await set(path, {uid:user.uid, email:user.email, name, requestedRole, status:'pending', requestedAt:serverTimestamp()});
+        await set(path, {uid:user.uid, email, name, requestedRole, status:'pending', requestedAt:serverTimestamp()});
         const confirmed = (await get(path)).val();
-        if (!confirmed || confirmed.uid !== user.uid || confirmed.email !== user.email || confirmed.status !== 'pending') throw new Error('신청 저장을 확인하지 못했습니다.');
+        if (!confirmed || confirmed.uid !== user.uid || confirmed.email !== email || confirmed.status !== 'pending') throw new Error('신청 저장을 확인하지 못했습니다.');
         request = confirmed; requestReady = true; render();
         return true;
+    }
+
+    function social(providerName, linking) {
+        return () => perform(async () => {
+            if (providerName === 'kakao' ? !kakaoEnabled : !googleEnabled) return;
+            const provider = providerName === 'google' ? new GoogleAuthProvider() : new OAuthProvider('oidc.kakao');
+            if (providerName === 'google') provider.setCustomParameters({ prompt: 'select_account' });
+            if (linking) {
+                const user = auth.currentUser;
+                if (!user) return;
+                if (!confirm('선택할 소셜 계정으로 현재 계정과 권한에 접근할 수 있습니다. 본인 계정만 연결하세요.')) return;
+                await linkWithPopup(user, provider);
+                await user.getIdToken(true);
+                watchUser(user);
+                tell('연결했습니다. 다음부터 이 소셜 계정으로도 로그인할 수 있습니다.');
+            } else {
+                await signInWithPopup(auth, provider);
+                tell('로그인했습니다. 회계 권한을 확인하고 있습니다.');
+            }
+        });
+    }
+    for (const [id, provider, linking] of [['googleSignIn','google',false],['kakaoSignIn','kakao',false],['linkGoogle','google',true],['linkKakao','kakao',true]]) {
+        el(id).addEventListener('click', social(provider, linking));
     }
 
     el('accountLoginForm').addEventListener('submit', event => {
@@ -285,7 +322,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     function accountRow(item, status, actions) {
         const row = document.createElement('div'); row.className = 'access-request-row';
         const name = document.createElement('strong'); name.textContent = item.name;
-        const email = document.createElement('div'); email.textContent = item.email; email.className = 'settings-description';
+        const email = document.createElement('div'); email.textContent = item.email || '소셜 계정 · 이메일 미제공'; email.className = 'settings-description';
         const state = document.createElement('div'); state.textContent = status; state.className = 'settings-description';
         const box = document.createElement('div'); box.className = 'settings-actions'; box.append(...actions);
         row.append(name, email, state, box);
@@ -332,6 +369,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                 actionButton('총무로 승인', decide('approved', 'treasurer', '총무로 승인')),
                 actionButton('경기이사로 승인', decide('approved', 'director', '경기이사로 승인')),
                 actionButton('감사로 승인', decide('approved', 'auditor', '감사로 승인')),
+                actionButton('열람 회원으로 승인', decide('approved', 'viewer', '열람 회원으로 승인')),
                 actionButton('반려', decide('rejected', null, '반려'))
             ]));
         }
@@ -348,7 +386,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             if (currentGeneration !== generation) return;
             request = snapshot.val(); requestReady = true; render();
         }, fail));
-        if (user.email === OWNER_EMAIL) {
+        if (user.uid === OWNER_UID) {
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/roles`), snapshot => {
                 if (currentGeneration === generation) renderStaff(snapshot.val() || {});
             }, fail));

@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { OWNER_EMAIL, resolveRole, canManage, canManageMatch } from '../access-policy.js';
+import { OWNER_EMAIL, OWNER_UID, resolveRole, canManage, canManageMatch } from '../access-policy.js';
 import { privatizeMatchTree, findPhoneLikePaths, toPublicAccountMember, isPhoneValue } from '../member-privacy.js';
 
 const user = { uid: 'next', email: 'next@example.com' };
 test('Only the designated owner receives owner permissions', () => {
-    assert.equal(resolveRole({ email: OWNER_EMAIL }, null), 'owner');
+    assert.equal(resolveRole({ uid:OWNER_UID, email: OWNER_EMAIL }, null), 'owner');
+    assert.equal(resolveRole({ uid:'other', email: OWNER_EMAIL }, null), 'pending');
+    assert.equal(resolveRole({ uid:OWNER_UID, email: 'social@example.com' }, null), 'owner');
+    assert.equal(resolveRole({ uid:'social' }, {role:'viewer',email:''}), 'viewer');
     assert.equal(resolveRole(null, { role: 'owner' }), 'visitor');
     assert.equal(resolveRole(user, { role: 'owner', email: user.email }), 'pending');
 });

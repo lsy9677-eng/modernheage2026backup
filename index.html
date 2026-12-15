@@ -744,6 +744,11 @@ th:first-child, td:first-child {
     <p id="textSizeStatus" role="status"></p>
     <form method="dialog"><button type="submit" class="btn-main">완료</button></form>
 </dialog>
+<section id="ledgerAccessNotice" class="card" style="max-width:40rem;margin:1rem auto;text-align:center" hidden>
+  <strong>회계 장부는 승인된 회원만 볼 수 있습니다.</strong>
+  <p>로그인한 뒤, 권한이 없으면 관리자에게 신청해 주세요.</p>
+  <button class="btn-main" type="button" onclick="openAccountDialog()">로그인·권한 신청</button>
+</section>
 <div id="loadingOverlay">
     <div class="spinner"></div>
     <div style="margin-top:15px; font-weight:bold; color:#555; font-size:0.9rem;" id="loadingMsg">데이터 동기화 중...</div>
@@ -1556,9 +1561,9 @@ th:first-child, td:first-child {
 <script type="module">
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261209_text_01';
+    import { installAccountAccess } from './account-access.js?v=20261215_social';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
-    import { canManage, canViewSignedAudits } from './access-policy.js?v=20261203_audit';
+    import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
@@ -1851,8 +1856,12 @@ window.onload = () => {
 
         // Firebase 데이터 불러오기: 본 데이터 + 별도 안전 미러를 합쳐서 표시
         const clubData = {}, loadedClubKeys = new Set();
-        let clubApplyQueued = false, clubErrorShown = false;
+        let clubApplyQueued = false, clubErrorShown = false, clubEpoch = 0;
+        let stops = [], ledgerUid = null;
+        const allowed = () => ['owner','treasurer','director','auditor','viewer'].includes(window.accountRole);
         const applyClubData = async () => {
+            if (!allowed() || !ledgerUid) return;
+            const epoch = clubEpoch;
             document.getElementById('loadingOverlay').style.display = 'none';
             const data = clubData;
             let mirror = {}, auditMirrorReady = false;
@@ -1864,6 +1873,7 @@ window.onload = () => {
                 console.warn('안전 미러 읽기 실패(본 데이터는 계속 사용):', e);
             }
 
+            if (epoch !== clubEpoch || !allowed()) return;
             const deletedTrans = data.deletedTrans || {};
             const deletedReceipts = data.deletedReceipts || {};
             const legacyTrans = Array.isArray(data.trans) ? data.trans : Object.values(data.trans || {});
@@ -1904,16 +1914,37 @@ window.onload = () => {
             setTimeout(() => { clubApplyQueued = false; applyClubData(); }, 30);
         };
         window.applyClubMembers = scheduleClubApply;
-        PUBLIC_CLUB_KEYS.forEach(key => onValue(ref(db, `${CLUB_ROOT}/${key}`), snapshot => {
-            clubData[key] = snapshot.val();
-            loadedClubKeys.add(key);
-            scheduleClubApply();
-        }, (error) => {
-            document.getElementById('loadingOverlay').style.display = 'none';
-            if(clubErrorShown) return;
-            clubErrorShown = true;
-            alert("데이터를 불러오는 중 오류가 발생했습니다: " + error.message);
-        }));
+        window.syncLedgerReader = () => {
+            const uid = allowed() ? auth.currentUser?.uid || null : null;
+            document.getElementById('ledgerAccessNotice').hidden = !!uid;
+            if (!uid) document.getElementById('loadingOverlay').style.display = 'none';
+            if (uid === ledgerUid) return;
+            const epoch = ++clubEpoch;
+            ledgerUid = uid;
+            stops.forEach(stop => stop()); stops = [];
+            Object.keys(clubData).forEach(key => delete clubData[key]); loadedClubKeys.clear();
+            window.trans = []; window.members = []; window.receipts = []; window.events = [];
+            window.settings = {}; window.auditState = {}; window.auditDataReady = false;
+            window.accountMembersLoaded = false;
+            clubErrorShown = false;
+            if (!uid) {
+                window.closeAuditReport?.();
+                try { localStorage.removeItem('modernAccountSafetyCacheV2'); } catch {}
+                return;
+            }
+            stops = PUBLIC_CLUB_KEYS.map(key => onValue(ref(db, CLUB_ROOT + '/' + key), snapshot => {
+                if (epoch !== clubEpoch || !allowed()) return;
+                clubData[key] = snapshot.val();
+                loadedClubKeys.add(key);
+                scheduleClubApply();
+            }, error => {
+                if (epoch !== clubEpoch || clubErrorShown) return;
+                clubErrorShown = true;
+                document.getElementById('loadingOverlay').style.display = 'none';
+                console.warn('장부 읽기 실패:', error.code);
+            }));
+        };
+        window.syncLedgerReader();
     };
 
 function cacheCurrentData() {
@@ -2380,6 +2411,7 @@ window.saveAndExit = () => {
     }
 
     installAccountAccess({ app, auth, db, onManagerChange: watchAccountMembers, onAuditIdentityChange: () => window.closeAuditReport?.(), refreshUI: () => {
+        window.syncLedgerReader?.();
         if(typeof window.renderAll === 'function') window.renderAll(); else updateAdminUI();
     }, onManagerReady: () => {
         lastAutoRestoreAt = Number(localStorage.getItem('modernAccountLastRestorePointAt') || 0);
