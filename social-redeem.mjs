@@ -17,4 +17,13 @@ try {
    await signInWithCustomToken(auth,token);
    location.replace('/?login=1&social=ok');
  }
-} catch { location.replace('/?login=1&social=failed'); }
+} catch(error) {
+ const status = {
+  'auth/invalid-custom-token':'firebase-invalid',
+  'auth/custom-token-mismatch':'firebase-project',
+  'auth/operation-not-allowed':'firebase-disabled',
+  'auth/network-request-failed':'firebase-network',
+  'auth/user-disabled':'firebase-account'
+ }[error?.code] || 'firebase-client';
+ location.replace('/?login=1&social='+status);
+}

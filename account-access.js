@@ -416,5 +416,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         window.openAccountDialog();
         const messages = {ok:'카카오로 로그인했습니다. 아직 권한이 없다면 신청해 주세요.',canceled:'카카오 로그인을 취소했습니다.',expired:'로그인 화면이 만료됐습니다. 카카오 로그인을 다시 눌러주세요.',unavailable:'카카오 로그인이 아직 준비되지 않았습니다.',failed:'카카오 로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.','signed-in':'이미 로그인된 계정을 유지했습니다. 다른 계정은 로그아웃한 뒤 로그인해 주세요.'};
         if (Object.hasOwn(messages,social)) tell(messages[social],social !== 'ok' && social !== 'signed-in');
+        else if (/^(?:KOE\d{3}|kakao-(?:exchange|profile)|firebase-(?:sign|invalid|project|disabled|network|account|client))$/.test(social||'')) {
+            tell('카카오 로그인을 완료하지 못했습니다. 오류 코드: '+social, true);
+        }
     }
 }

@@ -30,19 +30,29 @@ export function restart(code) {
 }
 export async function redeem(c, code) {
  const form = new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,redirect_uri:callback,code});
- const exchange = await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(8000)});
- if(!exchange.ok) throw Error('exchange failed');
- const token = (await exchange.json()).access_token;
- if(typeof token !== 'string' || !token || token.length > 4096) throw Error('missing token');
- const identity = await fetch('https://kapi.kakao.com/v2/user/me',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
- if(!identity.ok) throw Error('identity failed');
- const data = await identity.text();
+ let exchange, exchanged;
+ try {
+   exchange = await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:form,redirect:'error',signal:AbortSignal.timeout(8000)});
+   exchanged = await exchange.json();
+ } catch { throw Error('kakao-exchange'); }
+ if(!exchange.ok) {
+   const code=String(exchanged?.error_code || '');
+   throw Error(/^KOE\d{3}$/.test(code) ? code : 'kakao-exchange');
+ }
+ const token = exchanged?.access_token;
+ if(typeof token !== 'string' || !token || token.length > 4096) throw Error('kakao-exchange');
+ let identity,data;
+ try {
+   identity = await fetch('https://kapi.kakao.com/v2/user/me',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
+   if(!identity.ok) throw Error();
+   data = await identity.text();
+ } catch { throw Error('kakao-profile'); }
  // Kakao IDs are 64-bit integers: keep exact decimal text rather than rounding in JavaScript.
  const directId = data.match(/^\s*\{\s*"id"\s*:\s*("?)([1-9]\d{0,19})\1\s*(?:,|\})/)?.[2];
  const id = JSON.parse(data)?.id;
  const subject = directId || (typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) ? id : Number.isSafeInteger(id)&&id>0 ? String(id) : '');
- if(!subject) throw Error('missing subject');
- return await sign(c,subject);
+ if(!subject) throw Error('kakao-profile');
+ try { return await sign(c,subject); } catch { throw Error('firebase-sign'); }
 }
 async function sign(c, subject) {
  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode('modern/kakao/'+c.clientId+'/'+subject)));
