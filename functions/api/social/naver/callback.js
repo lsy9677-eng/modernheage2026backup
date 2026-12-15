@@ -9,5 +9,5 @@ export async function onRequestGet({request,env}) {
  const code=query.get('code');
  if(!code||code.length>2048||query.getAll('code').length!==1)return naverRedirect('expired');
  try {return finish(await naverRedeem(c,code,state),{provider:'naver',clearCookie:stateCookie('')});}
- catch(e){const stage=String(e?.message);return naverRedirect(['naver-exchange','naver-profile','firebase-sign'].includes(stage)?stage:'failed');}
+ catch(e){const stage=String(e?.message);return naverRedirect(/^(?:naver-exchange(?:-(?:network|redirect|response|invalid_client|invalid_grant|invalid_request|unauthorized_client|unsupported_grant_type|invalid_request_ip|access_denied))?|naver-profile|firebase-sign)$/.test(stage)?stage:'failed');}
 }
