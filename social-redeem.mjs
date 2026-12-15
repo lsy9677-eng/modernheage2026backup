@@ -8,14 +8,16 @@ const app = initializeApp({
  appId:'1:533377628318:web:eef8c36ca949d54e85e38f'
 });
 const auth=getAuth(app);
+const provider=document.getElementById('social-token')?.dataset.provider==='naver'?'naver':'kakao';
+function back(status) { location.replace('/?login=1&provider='+provider+'&social='+status); }
 try {
  const el=document.getElementById('social-token');
  const token=el.content.textContent.trim(); el.remove();
  await auth.authStateReady();
- if(auth.currentUser) location.replace('/?login=1&social=signed-in');
+ if(auth.currentUser) back('signed-in');
  else {
    await signInWithCustomToken(auth,token);
-   location.replace('/?login=1&social=ok');
+   back('ok');
  }
 } catch(error) {
  const status = {
@@ -25,5 +27,5 @@ try {
   'auth/network-request-failed':'firebase-network',
   'auth/user-disabled':'firebase-account'
  }[error?.code] || 'firebase-client';
- location.replace('/?login=1&social='+status);
+ back(status);
 }

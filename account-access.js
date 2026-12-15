@@ -1,4 +1,4 @@
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_social_buttons';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_naver';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -15,7 +15,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     const el = id => document.getElementById(id);
     if(el('ledgerSocialButtons')) el('ledgerSocialButtons').innerHTML = socialButtonsMarkup('front');
     const googleEnabled = true; // Enabled in the production Firebase project.
-    let kakaoEnabled = false;
+    let kakaoEnabled = false, naverEnabled = false;
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
     let autoActive = false, autoReady = false, stopAutoStatus = null;
@@ -158,11 +158,15 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('accountPasswordCard').hidden = !providers.includes('password');
         el('googleSignIn').hidden = !googleEnabled;
         el('kakaoSignIn').hidden = !kakaoEnabled;
+        el('naverSignIn').hidden = !naverEnabled;
+        if(el('frontnaverSignIn')) el('frontnaverSignIn').hidden = !!user || !naverEnabled;
+        const socialCount = Number(googleEnabled)+Number(kakaoEnabled)+Number(naverEnabled);
+        document.querySelectorAll('.modern-social-buttons').forEach(group => group.style.setProperty('--social-count', String(socialCount||1)));
         if(el('frontgoogleSignIn')) el('frontgoogleSignIn').hidden = !!user || !googleEnabled;
         if(el('frontkakaoSignIn')) el('frontkakaoSignIn').hidden = !!user || !kakaoEnabled;
         if(el('ledgerAccessLead')) el('ledgerAccessLead').textContent = user
             ? '처음 로그인하셨다면 명부에 등록된 이름과 휴대폰 번호를 확인해 주세요.'
-            : '카카오나 구글로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.';
+            : '소셜 계정으로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.';
         if(el('ledgerAccessFallback')) el('ledgerAccessFallback').textContent = user ? '내 계정 · 회원 확인' : '이메일 로그인 · 회원가입';
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = roleDescriptions[role] || '';
@@ -231,9 +235,12 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     el('frontkakaoSignIn')?.addEventListener('click', () => {
         if (kakaoEnabled && !auth.currentUser && !busy) location.assign('/api/social/kakao/login');
     });
+    for (const id of ['naverSignIn','frontnaverSignIn']) el(id)?.addEventListener('click', () => {
+        if (naverEnabled && !auth.currentUser && !busy) location.assign('/api/social/naver/login');
+    });
     fetch('/api/social/status', {cache:'no-store',credentials:'same-origin'})
         .then(r => r.ok ? r.json() : null)
-        .then(data => { kakaoEnabled = data?.kakao === true; if (kakaoEnabled) render(); })
+        .then(data => { kakaoEnabled = data?.kakao === true; naverEnabled = data?.naver === true; render(); })
         .catch(() => {});
     el('accountLoginForm').addEventListener('submit', event => {
         event.preventDefault();
@@ -480,13 +487,14 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     const incoming = new URLSearchParams(location.search);
     if (incoming.get('login') === '1') {
         const social = incoming.get('social');
-        incoming.delete('login'); incoming.delete('social');
+        const loginProvider = incoming.get('provider') === 'naver' ? '네이버' : '카카오';
+        incoming.delete('login'); incoming.delete('social'); incoming.delete('provider');
         history.replaceState(null, '', location.pathname + (incoming.size ? '?' + incoming : '') + location.hash);
         window.openAccountDialog();
         const messages = {ok:'카카오로 로그인했습니다. 처음이면 이름과 휴대폰 번호로 회원을 확인해 주세요.',canceled:'카카오 로그인을 취소했습니다.',expired:'로그인 화면이 만료됐습니다. 카카오 로그인을 다시 눌러주세요.',unavailable:'카카오 로그인이 아직 준비되지 않았습니다.',failed:'카카오 로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.','signed-in':'이미 로그인된 계정을 유지했습니다. 다른 계정은 로그아웃한 뒤 로그인해 주세요.'};
-        if (Object.hasOwn(messages,social)) tell(messages[social],social !== 'ok' && social !== 'signed-in');
-        else if (/^(?:KOE\d{3}|kakao-(?:exchange|profile|network|http-[0-9]{3})|firebase-(?:sign|invalid|project|disabled|network|account|client))$/.test(social||'')) {
-            tell('카카오 로그인을 완료하지 못했습니다. 오류 코드: '+social, true);
+        if (Object.hasOwn(messages,social)) tell(messages[social].replaceAll('카카오',loginProvider),social !== 'ok' && social !== 'signed-in');
+        else if (/^(?:KOE\d{3}|kakao-(?:exchange|profile|network|http-[0-9]{3})|naver-(?:exchange|profile)|firebase-(?:sign|invalid|project|disabled|network|account|client))$/.test(social||'')) {
+            tell(loginProvider+' 로그인을 완료하지 못했습니다. 오류 코드: '+social, true);
         }
     }
 }

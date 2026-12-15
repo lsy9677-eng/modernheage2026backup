@@ -209,12 +209,11 @@
     background: #fff;
     box-shadow: 0 8px 24px #263d7020;
 }
-.ledger-login-hero[hidden], .modern-provider[hidden], .modern-social-buttons:has(> button[hidden] + button[hidden]) { display: none !important; }
+.ledger-login-hero[hidden], .modern-provider[hidden], .modern-social-buttons:not(:has(> button:not([hidden]))) { display: none !important; }
 .ledger-login-kicker { color: #25458c; font-size: .85rem; font-weight: 700; }
 .ledger-login-hero h2 { color: #182b47; margin: .3rem 0 .45rem; font-size: clamp(1.2rem,3vw,1.58rem); }
 .ledger-login-hero p { color: #48586c; margin: 0 0 .9rem; line-height: 1.5; }
-.modern-social-buttons { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem; }
-.modern-social-buttons:has(> button[hidden]) { grid-template-columns: minmax(0,1fr); }
+.modern-social-buttons { display: grid; grid-template-columns: repeat(var(--social-count,2),minmax(0,1fr)); gap: .65rem; }
 .modern-social-buttons > .modern-provider {
     width: 100%; min-height: 50px; padding: .65rem .85rem;
     display: flex; align-items: center; justify-content: center; gap: .65rem;
@@ -222,6 +221,8 @@
     font-size: max(.92rem, 14px); font-weight: 650; line-height: 1.25;
     margin: 0; box-sizing: border-box;
 }
+.modern-social-buttons > .modern-provider-naver { background: #03c75a; color: #fff; }
+.modern-social-buttons > .modern-provider-naver:hover { background: #02b451; }
 .modern-provider svg { flex: 0 0 auto; }
 .modern-social-buttons > .modern-provider-kakao { background: #fee500; color: #191919; }
 .modern-social-buttons > .modern-provider-kakao:hover { background: #f4db00; }

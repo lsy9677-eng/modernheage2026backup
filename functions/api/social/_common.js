@@ -5,15 +5,18 @@ const enc = new TextEncoder();
 function b64(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_'); }
 export function random() { return b64(crypto.getRandomValues(new Uint8Array(32))); }
 export const trustedOrigin = request => new URL(request.url).origin === PRODUCTION;
-export const config = env => {
+export const signerConfig = env => {
  const email = String(env.MODERN_FIREBASE_SIGNER_EMAIL || '');
  const pem = String(env.MODERN_FIREBASE_SIGNER_KEY || '').replaceAll('\\n','\n').trim();
+ return email.endsWith('@' + PROJECT + '.iam.gserviceaccount.com') && pem.startsWith('-----BEGIN PRIVATE KEY-----')
+     ? {email,pem} : null;
+};
+export const config = env => {
  const clientId = String(env.MODERN_KAKAO_CLIENT_ID || '');
  const secret = String(env.MODERN_KAKAO_CLIENT_SECRET || '');
- return email.endsWith('@' + PROJECT + '.iam.gserviceaccount.com') &&
-     pem.startsWith('-----BEGIN PRIVATE KEY-----') &&
-     /^[a-f0-9]{32}$/i.test(clientId) && secret.length >= 12
-   ? { email, pem, clientId, secret } : null;
+ const signer = signerConfig(env);
+ return signer && /^[a-f0-9]{32}$/i.test(clientId) && secret.length >= 12
+   ? {...signer,clientId,secret} : null;
 };
 export const cookieName = '__Host-modern-kakao-state';
 export const setState = state => cookieName + '=' + state + '; Path=/; Max-Age=' + (state ? '300' : '0') + '; HttpOnly; Secure; SameSite=Lax';
@@ -28,7 +31,7 @@ export function restart(code) {
  const target = new URL('/?login=1',PRODUCTION); target.searchParams.set('social',code);
  return response(null,303,{'Location':target.toString(),'Set-Cookie':setState('')});
 }
-async function providerFetch(url, options) {
+export async function providerFetch(url, options) {
  const controller = new AbortController();
  const timer = setTimeout(() => controller.abort(), 10000);
  try { return await fetch(url, {...options, redirect:'manual', signal:controller.signal}); }
@@ -74,8 +77,10 @@ export async function signForFirebase(c,uid,claims) {
  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc.encode(compact));
  return compact+'.'+b64(new Uint8Array(sig));
 }
-export function finish(token) {
+export function finish(token,{provider='kakao', clearCookie=setState('')}={}) {
+ const service=provider==='naver'?'네이버':'카카오';
+ const providerId=provider==='naver'?'naver':'kakao';
  if(!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token)) throw Error('invalid handoff');
- const html = '<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>모던 회계 카카오 로그인</title><p>카카오 계정을 확인하고 있습니다.</p><template id="social-token">'+token+'</template><script type="module" src="/social-redeem.mjs"></script></html>';
- return response(html,200,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':setState(''),'Content-Security-Policy':"default-src 'none'; script-src 'self' https://www.gstatic.com; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"});
+ const html = '<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>모던 회계 '+service+' 로그인</title><p>'+service+' 계정을 확인하고 있습니다.</p><template id="social-token" data-provider="'+providerId+'">'+token+'</template><script type="module" src="/social-redeem.mjs"></script></html>';
+ return response(html,200,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':clearCookie,'Content-Security-Policy':"default-src 'none'; script-src 'self' https://www.gstatic.com; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"});
 }

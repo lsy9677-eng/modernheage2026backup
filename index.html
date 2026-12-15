@@ -728,7 +728,7 @@ th:first-child, td:first-child {
 
 </style>
     <meta name="theme-color" content="#172e52">
-    <link rel="stylesheet" href="./finance.css?v=20261215_social_buttons">
+    <link rel="stylesheet" href="./finance.css?v=20261215_naver">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
 </head>
 <body>
@@ -747,7 +747,7 @@ th:first-child, td:first-child {
 <section id="ledgerAccessNotice" class="card ledger-login-hero" aria-labelledby="ledgerAccessTitle" hidden>
   <span class="ledger-login-kicker">모던 테니스회</span>
   <h2 id="ledgerAccessTitle">로그인하고 회계 장부 보기</h2>
-  <p id="ledgerAccessLead">카카오나 구글로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.</p>
+  <p id="ledgerAccessLead">소셜 계정으로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.</p>
   <div id="ledgerSocialButtons"></div>
   <button class="ledger-email-link" id="ledgerAccessFallback" type="button" onclick="openAccountDialog()">이메일 로그인 · 회원가입</button>
 </section>
@@ -1563,7 +1563,7 @@ th:first-child, td:first-child {
 <script type="module">
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261215_social_buttons';
+    import { installAccountAccess } from './account-access.js?v=20261215_naver';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';

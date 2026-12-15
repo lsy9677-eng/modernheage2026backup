@@ -16,9 +16,9 @@ const start = () => {
 };
 test('Only a fully configured modern production deployment advertises Kakao',async()=>{
  for(const bad of [{}, {...env,MODERN_FIREBASE_SIGNER_EMAIL:'name@open-match-manager.iam.gserviceaccount.com'}]){
-  assert.deepEqual(await status({request:new Request(host+'/api/social/status'),env:bad}).json(),{kakao:false});
+  assert.deepEqual(await status({request:new Request(host+'/api/social/status'),env:bad}).json(),{kakao:false,naver:false});
  }
- assert.deepEqual(await status({request:new Request(host+'/api/social/status'),env}).json(),{kakao:true});
+ assert.deepEqual(await status({request:new Request(host+'/api/social/status'),env}).json(),{kakao:true,naver:false});
  assert.equal((await callback({request:new Request('https://another.test/api/social/kakao/callback'),env})).status,404);
 });
 test('Authorization is same-app and bound to a secure browser cookie',()=>{
@@ -57,7 +57,7 @@ test('Kakao profile creates a verifiable project token, kept out of the redirect
   assert.equal(r.status,200); assert.equal(r.headers.get('Location'),null); assert.match(r.headers.get('Set-Cookie'),/Max-Age=0/);
   assert.match(r.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
   const html=await r.text();
-  const token=html.match(/<template id="social-token">([^<]+)<\/template>/)[1];
+  const token=html.match(/<template id="social-token" data-provider="kakao">([^<]+)<\/template>/)[1];
   const [h,p,s]=token.split('.');
   assert.equal(JSON.parse(Buffer.from(h,'base64url')).alg,'RS256');
   const data=JSON.parse(Buffer.from(p,'base64url'));
