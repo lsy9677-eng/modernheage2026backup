@@ -1051,7 +1051,9 @@ th:first-child, td:first-child {
             <div id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true" hidden>
                 <div class="audit-h3">운영위 승인 기록 및 서명부</div>
                 <p><a id="committeeLinkMaker" class="btn-sub" href="./committee-sign.html">전자서명 링크 만들기</a></p>
-                <p>서명부 사진은 관리자·총무만 조회할 수 있으며 인쇄·이미지 저장에는 포함되지 않습니다.</p>
+                <p>전자서명으로 진행한 안건은 전자서명 화면에서 명부와 결과표를 확인하세요. 사진을 다시 올릴 필요는 없습니다.</p>
+                <details><summary>종이 서명부로 승인한 경우만 기록하기</summary>
+                <p>사진은 관리자·총무만 조회할 수 있으며 인쇄·이미지 저장에는 포함되지 않습니다.</p>
                 <div id="committeeSavedSheets"></div>
                 <form id="committeeAuditForm">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0;">
@@ -1062,7 +1064,7 @@ th:first-child, td:first-child {
                     </div>
                     <label>회의 메모 (선택)<textarea name="memo" maxlength="500" rows="3" style="display:block;width:100%;max-width:100%;box-sizing:border-box;"></textarea></label>
                     <div style="margin:16px 0;">
-                        <label for="committeePhotoInput" class="btn-sub" id="committeePhotoButton">서명부 사진 첨부</label>
+                        <label for="committeePhotoInput" class="btn-sub" id="committeePhotoButton">종이 서명부 사진 첨부</label>
                         <input id="committeePhotoInput" type="file" class="committee-file" accept="image/jpeg,image/png,image/webp" multiple aria-label="서명부 사진 첨부">
                         <small>최대 3장 · 미리보기 후 저장할 수 있습니다.</small>
                     </div>
@@ -1071,6 +1073,7 @@ th:first-child, td:first-child {
                     <p id="committeeSaveHint">감사 서명 완료 후 승인 기록을 저장할 수 있습니다.</p>
                     <button class="btn-sub" id="committeeSave" type="submit" disabled>승인 기록 저장</button>
                 </form>
+                </details>
                 <p id="committeeAuditStatus" role="status" aria-live="polite"></p>
             </div>
         </section>

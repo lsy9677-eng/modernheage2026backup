@@ -28,22 +28,59 @@ function report(m,votes,finalized=false){
  if(!selected.length)out.append(elt('p','공개에 동의한 서명이 없습니다.'));
  $('printout').hidden=false;$('printout').scrollIntoView({behavior:'smooth'});
 }
-let viewer=null, activeManager=false;
+let viewer=null, activeManager=false, editing=null, motionBusy=false;
+const motionPath=id=>'committeeMotions/'+id;
+function archivePatch(id,m){
+ const path=motionPath(id);
+ return {...(m.closedAt?{}:{[path+'/closedAt']:serverTimestamp()}),[path+'/archivedAt']:serverTimestamp()};
+}
+function editor(m=null,id=null){
+ const f=$('create');
+ f.reset();$('recipients').replaceChildren();
+ f.elements.deadline.value=shortDate(new Date(Date.now()+2*86400000));
+ if(/^20\d{2}$/.test(y||'')) f.elements.auditYear.value=y;
+ editing=m?{id,m}:null;
+ $('editorTitle').textContent=m?'저장된 안건 수정':'새 서명 링크 만들기';
+ $('saveMotion').textContent=m?'수정 저장 및 새 링크 발급':'안건 저장 및 링크 만들기';
+ $('editorNote').hidden=$('cancelEdit').hidden=!m;
+ if(!m)return;
+ for(const field of ['title','body','mode','auditYear'])f.elements[field].value=m[field]||'';
+ if(m.expiresAt>Date.now()&&m.expiresAt<Date.now()+14*86400000) f.elements.deadline.value=shortDate(new Date(m.expiresAt));
+ Object.values(m.people||{}).forEach(addRow);
+ $('editorTitle').scrollIntoView({behavior:'smooth',block:'start'});
+ f.elements.title.focus({preventScroll:true});
+}
+async function archiveMotion(id,m,trigger){
+ if(motionBusy||!activeManager||!confirm('이 안건을 목록에서 삭제할까요? 기존 링크는 닫히지만 안건·응답은 보관한 안건에서 확인할 수 있습니다.'))return;
+ motionBusy=trigger.disabled=true;
+ try{
+  await update(ref(db),archivePatch(id,m));
+  if(editing?.id===id)editor();
+  $('printout').hidden=true;
+  await showMotions();status('저장 목록에서 삭제했습니다. 이전 서명은 보관한 안건에서 볼 수 있습니다.');
+ }catch{status('삭제하지 못했습니다. 먼저 목록을 새로고침해 주세요.');}
+ finally{motionBusy=trigger.disabled=false;}
+}
 async function showMotions(){
  const container=$('motions');container.replaceChildren(elt('p','불러오는 중…'));
  try{
   const records=Object.entries(await read('committeeMotions')||{}).sort((a,b)=>b[1].createdAt-a[1].createdAt);
   if(!activeManager)return;
-  container.replaceChildren(); if(!records.length)container.append(elt('p','저장된 안건이 없습니다.'));
+  const archived=$('archivedMotions');
+  container.replaceChildren();archived.replaceChildren();
+  const recent=records.filter(([,m])=>!m.archivedAt);
+  $('archiveList').hidden=recent.length===records.length;
+  if(!recent.length)container.append(elt('p','저장된 안건이 없습니다.'));
   for(const [id,m] of records){
    const d=elt('article',null,'card'), details=elt('details'), summary=elt('summary',m.title);
-   details.append(summary,elt('p',`${m.mode==='vote'?'찬반·기권':'서명만'} · ${m.closedAt?'마감':Date.now()>=m.expiresAt?'기간 종료':'응답 가능'} · ${kst.format(m.expiresAt)}`),elt('p',m.body,'pre'));
+   details.append(summary,elt('p',`${m.mode==='vote'?'찬반·기권':'서명만'} · ${m.archivedAt?'보관':m.closedAt?'마감':Date.now()>=m.expiresAt?'기간 종료':'응답 가능'} · ${kst.format(m.expiresAt)}`),elt('p',m.body,'pre'));
    if(m.auditYear)details.append(elt('p',`관련 감사보고서: ${m.auditYear}년도`));
    const area=elt('div');details.append(area);
    const load=async()=>{
     try {
      const responses=await read('committeeResponses/'+id)||{};if(!activeManager)return;
      area.replaceChildren(button('회원 공유용 결과표',()=>report(m,responses,!!m.closedAt||Date.now()>=m.expiresAt)));
+     if(!m.archivedAt)area.append(button('수정',()=>{if(!motionBusy)editor(m,id);}),button('삭제 (보관)',event=>archiveMotion(id,m,event.currentTarget)));
      if(!m.closedAt&&Date.now()<m.expiresAt)area.append(button('응답 마감',async()=>{if(!confirm('지금 마감하면 임원들이 더 이상 제출할 수 없습니다. 마감할까요?'))return;try{await set(r('committeeMotions/'+id+'/closedAt'),serverTimestamp());$('printout').hidden=true;await showMotions();status('안건을 마감했습니다.');}catch{status('마감하지 못했습니다. 다시 확인해 주세요.');}}));
      for(const [key, person] of Object.entries(m.people)){
       const vote=responses[key], line=elt('div',null,'row');
@@ -56,7 +93,7 @@ async function showMotions(){
     }catch{status('응답 내역을 불러오지 못했습니다.');}
    };
    details.addEventListener('toggle',()=>{if(details.open)void load();});
-   d.append(details);container.append(d);
+   d.append(details);(m.archivedAt?archived:container).append(d);
   }
  }catch{if(activeManager){container.replaceChildren();status('안건을 불러오지 못했습니다. 관리자·총무 권한과 연결을 확인하세요.');}}
 }
@@ -84,15 +121,15 @@ async function showInvite(token){
 }
 if(invite!==null){void showInvite(invite);}else{
  const form=$('create');
- form.elements.deadline.value=shortDate(new Date(Date.now()+2*86400000));
  form.elements.deadline.min=shortDate(new Date());form.elements.deadline.max=shortDate(new Date(Date.now()+13*86400000));
- if(/^20\d{2}$/.test(y||''))form.elements.auditYear.value=y;
+ editor();
+ $('cancelEdit').onclick=()=>{if(!motionBusy)editor();};
  $('add').onclick=()=>addRow();$('refresh').onclick=showMotions;
  const rolePattern=/회장|총무|이사/;
  let roster=[];
  $('roster').onchange=e=>{if(e.target.value!=='')addRow(roster[Number(e.target.value)]);e.target.value='';};
  onAuthStateChanged(auth,async user=>{
-   viewer=user;activeManager=false;$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('printBody').replaceChildren();
+   viewer=user;activeManager=false;$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
    let grant=null;
    if(user)try{grant=await read('accountAccess/roles/'+user.uid);}catch{}
    if(user!==viewer)return;
@@ -106,21 +143,24 @@ if(invite!==null){void showInvite(invite);}else{
    }catch{}
  });
  form.onsubmit=async e=>{
-   e.preventDefault();if(!activeManager)return;
+   e.preventDefault();if(!activeManager||motionBusy)return;
    const f=new FormData(form), deadline=String(f.get('deadline')), expiresAt=Date.parse(deadline+'T23:59:59+09:00');
    const title=f.get('title').trim(), body=f.get('body').trim(), mode=f.get('mode'), auditYear=f.get('auditYear').trim();
    const peopleInput=[...$('recipients').children].map(el=>Object.fromEntries([...el.querySelectorAll('input')].map(n=>[n.name,n.value.trim()])));
    if(!title||!body||!Number.isFinite(expiresAt)||expiresAt<=Date.now()||expiresAt>Date.now()+14*86400000)return status('제목·내용과 14일 이내 마감일을 확인하세요.');
    if(!peopleInput.length||peopleInput.some(v=>!v.name||!v.role)||new Set(peopleInput.map(v=>v.name+'\n'+v.role)).size!==peopleInput.length)return status('대상 임원을 한 명 이상 입력하고 중복을 확인하세요.');
-   const id=hex(16), people={}, patch={};
+   const previous=editing;
+   if(previous&&!confirm('기존 링크를 닫고 새 링크를 발급할까요? 기존 제출 내역은 원본에 보관됩니다.'))return;
+   const id=hex(16), people={}, patch=previous?archivePatch(previous.id,previous.m):{};
    for(const p of peopleInput){
     const token=hex(24);people[token]=p;
     patch['committeeLinks/'+token]={...p,motionId:id,title,body,mode,expiresAt};
    }
    patch['committeeMotions/'+id]={title,body,mode,expiresAt,people,createdAt:serverTimestamp(),createdBy:viewer.uid,...(auditYear?{auditYear}:{})};
-   e.submitter.disabled=true;status('안건과 개별 링크 저장 중…');
-   try{await update(ref(db),patch);form.elements.title.value='';form.elements.body.value='';$('recipients').replaceChildren();await showMotions();status('저장했습니다. 아래 안건을 펼쳐 개별 링크를 복사하세요.');}
+   const submit=e.submitter;
+   motionBusy=true;submit.disabled=true;status('안건과 개별 링크 저장 중…');
+   try{await update(ref(db),patch);editor();$('printout').hidden=true;await showMotions();status(previous?'수정했습니다. 새 링크를 복사해 다시 보내주세요. 이전 응답은 보관했습니다.':'저장했습니다. 아래 안건을 펼쳐 개별 링크를 복사하세요.');}
    catch{status('저장하지 못했습니다. 권한 및 연결을 확인하세요.');}
-   finally{e.submitter.disabled=false;}
+   finally{motionBusy=false;submit.disabled=false;}
  };
 }

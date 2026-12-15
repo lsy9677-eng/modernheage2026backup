@@ -201,6 +201,10 @@
           ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists() && data.parent().exists()",
           ".validate": "newData.val() == now"
         },
+        "archivedAt": {
+          ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && !data.exists() && newData.exists() && data.parent().exists()",
+          ".validate": "newData.val() == now && newData.parent().child('closedAt').exists()"
+        },
         "people": {
           "$token": {
             ".validate": "$token.matches(/^[0-9a-f]{48}$/) && newData.hasChildren([\"name\",\"role\"])",

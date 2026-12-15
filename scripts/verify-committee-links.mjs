@@ -27,7 +27,21 @@ try{
  await assertFails(set(ref(guest,'committeeResponses/'+id+'/'+a),vote(a,'no')));
  await assertSucceeds(set(ref(guest,'committeeResponses/'+id+'/'+b),vote(b,'abstain')));
  assert.equal((await get(ref(mgr,'committeeResponses/'+id))).val()[b].choice,'abstain');
- await assertSucceeds(set(ref(mgr,'committeeMotions/'+id+'/closedAt'),serverTimestamp()));
+ const original='committeeMotions/'+id;
+ const replacement='2'.repeat(32), nextToken='d'.repeat(48);
+ await assertFails(set(ref(guest,original+'/archivedAt'),serverTimestamp()));
+ await assertFails(set(ref(mgr,original+'/archivedAt'),serverTimestamp()));
+ await assertFails(set(ref(mgr,original+'/title'),'retroactive edit'));
+ await assertFails(set(ref(mgr,original),null));
+ await assertSucceeds(update(ref(mgr),{
+   [original+'/closedAt']:serverTimestamp(),[original+'/archivedAt']:serverTimestamp(),
+   ['committeeMotions/'+replacement]:{title:'New revision',body,mode,expiresAt,people:{[nextToken]:persons[c]},createdAt:serverTimestamp(),createdBy:OWNER_UID},
+   ['committeeLinks/'+nextToken]:{...persons[c],motionId:replacement,title:'New revision',body,mode,expiresAt}
+ }));
+ assert.equal((await get(ref(mgr,original))).val().title,title);
+ assert.equal((await get(ref(mgr,'committeeResponses/'+id))).val()[b].choice,'abstain');
+ assert.equal((await get(ref(guest,'committeeLinks/'+nextToken))).val().title,'New revision');
+ await assertFails(set(ref(mgr,original+'/archivedAt'),null));
  await assertFails(get(ref(guest,'committeeLinks/'+c)));
  await assertFails(set(ref(guest,'committeeResponses/'+id+'/'+c),vote(c)));
  console.log('Committee: manager creates, token-only anonymous reply, privacy, one response, and close gate passed.');

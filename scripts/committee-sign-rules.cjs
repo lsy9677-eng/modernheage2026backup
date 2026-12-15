@@ -20,6 +20,7 @@ module.exports = manager => {
         auditYear:val("newData.isString() && newData.val().matches(/^20[0-9]{2}$/)"),
         createdAt:val('newData.val() == now'),createdBy:val('newData.val() == auth.uid'),
         closedAt:{'.write':id+' && '+admin+' && !data.exists() && newData.exists() && data.parent().exists()',...val('newData.val() == now')},
+        archivedAt:{'.write':id+' && '+admin+' && !data.exists() && newData.exists() && data.parent().exists()',...val("newData.val() == now && newData.parent().child('closedAt').exists()")},
         people:{'$token':{...val(token+' && '+required('name','role')),name:max(60),role:max(40),'$other':val(false)}},'$other':val(false)
       }
     },
