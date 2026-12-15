@@ -5,7 +5,14 @@ const hasRole = role => `(auth != null && root.child('accountAccess/roles').chil
 const manager = `auth != null && ((${owner}) || ${hasRole('treasurer')})`;
 const auditor = `(${hasRole('auditor')} && auth.token.email_verified == true)`;
 const matchManager = `auth != null && ((${owner}) || ${hasRole('director')})`;
-const reader = '(' + [owner, ...['treasurer','director','auditor','viewer'].map(hasRole)].map(x => '('+x+')').join(' || ') + ')';
+const verifier = "(auth != null && auth.uid == 'modern_member_verify_service_v1' && auth.token.modernMemberVerifier == true)";
+const autoGrant = "root.child('accountAccess/memberAutoRoles').child(auth.uid)";
+const ownerAuto = "auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() != 'revoked'";
+const rowPath = proof => `root.child('clubData/members_acc').child(${proof}.child('slot').val())`;
+const active = row => '(' + ['남성','여성','부부(남)','부부(여)'].map(status=>`${row}.child('status').val() == '${status}'`).join(' || ') + ')';
+const bind = (row, proof) => [ 'id','phone','name' ].map(k=>`${row}.child('${k}').val() == ${proof}.child('${k}').val()`).join(' && ');
+const autoReader = `(${ownerAuto} && ${autoGrant}.child('slot').isString() && ${bind(rowPath(autoGrant),autoGrant)} && ${active(rowPath(autoGrant))})`;
+const reader = '(' + [owner, ...['treasurer','director','auditor','viewer'].map(hasRole), autoReader].map(x => '('+x+')').join(' || ') + ')';
 const self = 'auth != null && auth.uid == $uid';
 const publicItems = () => ({ '.read': reader, '$id': { '.write': manager } });
 const internalId = "newData.isString() && newData.val().beginsWith('m')";
@@ -16,7 +23,13 @@ const rules = {
         receipts: { '.read': reader, '.write': false },
         members: { '.read': manager, '.write': false },
         transItems: publicItems(), receiptItems: publicItems(), deletedTrans: publicItems(), deletedReceipts: publicItems(),
-        members_acc: { '.read': manager, '.write': manager },
+        members_acc: {
+            '.read': `(${manager}) || (${verifier} && query.orderByChild == 'phone' && query.equalTo != null && query.limitToFirst == 4)`,
+            '.write': manager, '.indexOn': ['phone'],
+            '$slot': {
+                status: {'.read': `(${ownerAuto} && ${autoGrant}.child('slot').val() == $slot && ${bind(rowPath(autoGrant),autoGrant)})`}
+            }
+        },
         membersPublic: { '.read': reader, '.write': manager },
         events: { '.read': reader, '.write': manager },
         settings: { '.read': reader, '.write': manager, '.validate': "!newData.hasChild('adminPwd')" },
@@ -85,7 +98,30 @@ const rules = {
             }
         }
     },
+    memberVerifyRate: {
+        '$key': {
+            '.read': `${verifier} && $key.matches(/^[upt]_[A-Za-z0-9_-]{4,128}$/)`,
+            '.write': `${verifier} && $key.matches(/^[upt]_[A-Za-z0-9_-]{4,128}$/) && newData.exists()`,
+            '.validate': "newData.hasChildren(['since','n'])",
+            since: {'.validate': "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 30000"},
+            n: {'.validate': "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 20"},
+            '$other': {'.validate': false}
+        }
+    },
     accountAccess: {
+        memberAutoRoles: {
+            '$uid': {
+                '.read': `(${self}) || (${owner})`,
+                '.write': `${verifier} && newData.exists() && $uid != 'modern_member_verify_service_v1' && root.child('accountAccess/roles').child($uid).child('role').val() != 'revoked'`,
+                '.validate': `newData.hasChildren(['slot','id','name','phone','checkedAt']) && newData.child('slot').isString() && newData.child('slot').val().matches(/^[0-9]{1,12}$/) && ${bind(rowPath('newData'),'newData')} && ${active(rowPath('newData'))}`,
+                slot: {'.validate': "newData.isString()"},
+                id: {'.validate': "newData.isNumber() || (newData.isString() && newData.val().length <= 60)"},
+                name: {'.validate': "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"},
+                phone: {'.validate': "newData.isString() && newData.val().length > 0 && newData.val().length <= 30"},
+                checkedAt: {'.validate': "newData.isNumber() && newData.val() == now"},
+                '$other': {'.validate': false}
+            }
+        },
         roles: {
             '.read': owner,
             '$uid': {

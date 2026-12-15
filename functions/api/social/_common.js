@@ -63,9 +63,11 @@ export async function redeem(c, code) {
 }
 async function sign(c, subject) {
  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode('modern/kakao/'+c.clientId+'/'+subject)));
- const uid = 'mk_'+b64(hash);
+ return signForFirebase(c,'mk_'+b64(hash),{modernProvider:'kakao'});
+}
+export async function signForFirebase(c,uid,claims) {
  const now = Math.floor(Date.now()/1000);
- const payload = {iss:c.email,sub:c.email,aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',iat:now,exp:now+300,uid,claims:{modernProvider:'kakao'}};
+ const payload = {iss:c.email,sub:c.email,aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',iat:now,exp:now+300,uid,claims};
  const compact = b64(enc.encode(JSON.stringify({alg:'RS256',typ:'JWT'})))+'.'+b64(enc.encode(JSON.stringify(payload)));
  const material = Uint8Array.from(atob(c.pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),x=>x.charCodeAt(0));
  const key = await crypto.subtle.importKey('pkcs8',material,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);

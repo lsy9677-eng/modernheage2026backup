@@ -746,7 +746,7 @@ th:first-child, td:first-child {
 </dialog>
 <section id="ledgerAccessNotice" class="card" style="max-width:40rem;margin:1rem auto;text-align:center" hidden>
   <strong>회계 장부는 승인된 회원만 볼 수 있습니다.</strong>
-  <p>로그인한 뒤, 권한이 없으면 관리자에게 신청해 주세요.</p>
+  <p>로그인한 뒤 이름과 휴대폰 번호로 현역 회원을 확인하면 장부를 볼 수 있습니다.</p>
   <button class="btn-main" type="button" onclick="openAccountDialog()">로그인·권한 신청</button>
 </section>
 <div id="loadingOverlay">
@@ -1561,7 +1561,7 @@ th:first-child, td:first-child {
 <script type="module">
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261215_kakao_bridge';
+    import { installAccountAccess } from './account-access.js?v=20261215_member_phone';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';

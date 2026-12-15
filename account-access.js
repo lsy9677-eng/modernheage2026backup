@@ -1,4 +1,4 @@
-import { createSettingsPage } from './settings-view.js?v=20261215_kakao_bridge';
+import { createSettingsPage } from './settings-view.js?v=20261215_member_phone';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -17,6 +17,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     let kakaoEnabled = false;
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
+    let autoActive = false, autoReady = false, stopAutoStatus = null;
+    const autoStatuses = new Set(['남성','여성','부부(남)','부부(여)']);
     const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
     const roleDescriptions = {
         owner: '관리자 계정입니다. 회계와 월례대회를 모두 관리하고, 설정에서 권한 신청을 승인하거나 총무·경기이사·감사 계정을 만들 수 있습니다.',
@@ -24,7 +26,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         director: '경기이사 권한으로 월례대회의 매치·등급·회원을 관리할 수 있습니다. 회계는 보기만 할 수 있습니다.',
         auditor: '감사 보고서를 확인하고 본인 서명을 저장할 수 있습니다. 장부, 회원, 설정, 월례대회는 수정할 수 없습니다.',
         viewer: '회계 장부를 열람할 수 있습니다. 수정 권한은 없습니다.',
-        pending: '아직 회계 접근 권한이 없습니다. 아래에서 권한을 신청하면 관리자가 확인합니다.'
+        pending: '아직 회계 접근 권한이 없습니다. 아래에서 회원을 확인해 주세요.'
     };
     const statuses = { pending: '승인 대기', approved: '승인됨', rejected: '반려됨 · 다시 신청할 수 있습니다.', revoked: '권한 회수됨 · 다시 신청할 수 있습니다.' };
     const tell = (message, error = false) => {
@@ -118,6 +120,12 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         render();
         if (!wasManager && window.isAdmin) onManagerReady();
     }
+    function refreshResolvedRole(user) {
+        const manual = resolveRole(user, grant);
+        const next = manual === 'pending' && autoActive && grant?.role !== 'revoked' ? 'viewer' : manual;
+        if (role !== next) applyRole(next); else render();
+    }
+    const requestRoleFor = () => role === 'viewer' && autoActive && !grant ? 'pending' : role;
     function requestStatusText(user) {
         if (!requestReady) return '서버에 저장된 신청 상태를 확인하고 있습니다.';
         if (grant?.role === 'revoked') return '권한이 회수되었습니다. 필요하면 관리자에게 문의해주세요.';
@@ -151,9 +159,10 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('kakaoSignIn').hidden = !kakaoEnabled;
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = roleDescriptions[role] || '';
-        const showRequest = !!user && role === 'pending';
+        el('autoMembershipCard').hidden = !user || role !== 'pending' || !autoReady || grant?.role === 'revoked';
+        const showRequest = !!user && requestRoleFor() === 'pending';
         el('roleRequestCard').hidden = !showRequest;
-        el('roleRequestForm').hidden = !requestReady || grant?.role === 'revoked' || !canRequest(user, request, role);
+        el('roleRequestForm').hidden = !requestReady || grant?.role === 'revoked' || !canRequest(user, request, requestRoleFor());
         if (user) el('myRequestStatus').textContent = requestStatusText(user);
         el('accessApprovalCard').hidden = !window.isOwner;
         el('auditorReportShortcut').hidden = !window.auditIdentity;
@@ -196,7 +205,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                 tell('연결했습니다. 다음부터 이 소셜 계정으로도 로그인할 수 있습니다.');
             } else {
                 await signInWithPopup(auth, provider);
-                tell('로그인했습니다. 회계 권한을 확인하고 있습니다.');
+                tell('로그인했습니다. 처음이면 이름과 휴대폰 번호로 회원을 확인해 주세요.');
             }
         });
     }
@@ -215,6 +224,28 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         event.preventDefault();
         perform(async () => { await signInWithEmailAndPassword(auth, el('accountLoginEmail').value.trim(), el('accountLoginPassword').value); el('accountLoginPassword').value = ''; tell('로그인했습니다. 계정 권한을 확인하고 있습니다.'); });
     });
+    async function verifyAutoMembership(user, name, phone) {
+        if (!user) return tell('먼저 로그인해 주세요.', true);
+        if (user.uid === OWNER_UID) return tell('관리자 계정은 별도 회원 확인이 필요 없습니다.');
+        const res = await fetch('/api/membership/verify', {
+            method:'POST', cache:'no-store', credentials:'same-origin',
+            headers:{'Content-Type':'application/json', Authorization:'Bearer '+await user.getIdToken()},
+            body:JSON.stringify({name,phone})
+        });
+        if (auth.currentUser?.uid !== user.uid) return;
+        if (res.ok) {
+            tell('회원 확인이 완료됐습니다. 회계 장부를 열람할 수 있습니다.');
+            el('autoMembershipForm').reset();
+        } else if(res.status === 429) tell('확인 요청이 많습니다. 15분 뒤 다시 시도해 주세요.', true);
+        else if(res.status === 403) tell('열람 가능한 회원으로 확인되지 않았습니다. 명부의 이름과 휴대폰 번호를 확인해 주세요.',true);
+        else if(res.status === 400) tell('이름과 휴대폰 번호를 올바르게 입력해 주세요.',true);
+        else if(res.status === 401) tell('로그온 세션을 확인할 수 없습니다. 다시 로그인해 주세요.',true);
+        else tell('지금은 회원을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.',true);
+    }
+    el('autoMembershipForm').addEventListener('submit',event=>{
+        event.preventDefault();
+        perform(()=>verifyAutoMembership(auth.currentUser,el('autoMemberName').value,el('autoMemberPhone').value));
+    });
     el('showSignup').addEventListener('click', () => setMode('request'));
     el('cancelSignup').addEventListener('click', () => setMode('login'));
     el('accountSignupForm').addEventListener('submit', event => {
@@ -222,8 +253,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (el('accountSignupPassword').value !== el('accountSignupConfirm').value) return tell('비밀번호가 일치하지 않습니다.', true);
         perform(async () => {
             const name = el('accountSignupName').value.trim();
-            const requestedRole = el('accountSignupRole').value;
-            if (!name || !STAFF_ROLES.includes(requestedRole)) return tell('이름과 신청 역할을 확인해주세요.', true);
+            const phone = el('accountSignupPhone').value;
+            if (!name || !phone) return tell('이름과 휴대폰 번호를 확인해 주세요.', true);
             const email = el('accountSignupEmail').value.trim();
             const password = el('accountSignupPassword').value;
             let result;
@@ -232,15 +263,17 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                 if (error.code !== 'auth/email-already-in-use') throw error;
                 result = await signInWithEmailAndPassword(auth, email, password);
             }
-            if (await saveRequest(result.user, name, requestedRole)) tell('신청을 접수했습니다. 관리자가 승인하면 바로 사용할 수 있습니다.');
             el('accountSignupForm').reset();
+            el('autoMemberName').value = name;
+            el('autoMemberPhone').value = phone;
+            await verifyAutoMembership(result.user,name,phone);
         });
     });
     el('roleRequestForm').addEventListener('submit', event => {
         event.preventDefault();
         perform(async () => {
             const user = auth.currentUser;
-            if (!canRequest(user, request, role)) return tell('이미 접수되었거나 승인된 신청인지 확인해주세요.', true);
+            if (!canRequest(user, request, requestRoleFor())) return tell('이미 접수되었거나 승인된 신청인지 확인해주세요.', true);
             const name = el('requestName').value.trim(), requestedRole = el('requestRole').value;
             if (!name || !STAFF_ROLES.includes(requestedRole)) return tell('이름과 신청 역할을 확인해주세요.', true);
             if (await saveRequest(user, name, requestedRole)) tell('신청을 접수했습니다. 관리자가 승인하면 바로 사용할 수 있습니다.');
@@ -270,7 +303,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     }));
     el('btnLogin').addEventListener('click', () => perform(async () => {
         await signOut(auth);
-        ['accountLoginForm','accountSignupForm','roleRequestForm','changeAccountPasswordForm'].forEach(id => el(id).reset());
+        ['accountLoginForm','accountSignupForm','roleRequestForm','autoMembershipForm','changeAccountPasswordForm'].forEach(id => el(id).reset());
         setMode('login');
         tell('로그아웃했습니다.');
     }));
@@ -384,6 +417,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         document.dispatchEvent(new CustomEvent('modern:display-account', { detail: user?.uid ?? null }));
         const currentGeneration = ++generation;
         subscriptions.forEach(stop => stop()); subscriptions = [];
+        stopAutoStatus?.(); stopAutoStatus = null;
+        autoActive = false; autoReady = false;
         grant = null; request = null; requestReady = false;
         applyRole(resolveRole(user, null));
         if (!user) return;
@@ -402,8 +437,27 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         } else {
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/roles/${user.uid}`), snapshot => {
                 if (currentGeneration !== generation) return;
-                grant = snapshot.val(); applyRole(resolveRole(user, grant));
+                grant = snapshot.val(); refreshResolvedRole(user);
             }, error => { if (currentGeneration === generation) { applyRole('pending'); fail(error); } }));
+            subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/memberAutoRoles/${user.uid}`), snap => {
+                if (currentGeneration !== generation) return;
+                stopAutoStatus?.(); stopAutoStatus = null;
+                const proof = snap.val();
+                autoActive = false; autoReady = true;
+                if (/^\d{1,12}$/.test(proof?.slot || '')) {
+                    stopAutoStatus = onValue(ref(db, `clubData/members_acc/${proof.slot}/status`), status => {
+                        if (currentGeneration !== generation) return;
+                        autoActive = autoStatuses.has(status.val()); refreshResolvedRole(user);
+                    }, () => {
+                        if (currentGeneration !== generation) return;
+                        autoActive = false; refreshResolvedRole(user);
+                    });
+                }
+                refreshResolvedRole(user);
+            }, () => {
+                if (currentGeneration !== generation) return;
+                autoActive = false; autoReady = false; refreshResolvedRole(user);
+            }));
         }
     }
     onAuthStateChanged(auth, watchUser);
@@ -414,7 +468,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         incoming.delete('login'); incoming.delete('social');
         history.replaceState(null, '', location.pathname + (incoming.size ? '?' + incoming : '') + location.hash);
         window.openAccountDialog();
-        const messages = {ok:'카카오로 로그인했습니다. 아직 권한이 없다면 신청해 주세요.',canceled:'카카오 로그인을 취소했습니다.',expired:'로그인 화면이 만료됐습니다. 카카오 로그인을 다시 눌러주세요.',unavailable:'카카오 로그인이 아직 준비되지 않았습니다.',failed:'카카오 로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.','signed-in':'이미 로그인된 계정을 유지했습니다. 다른 계정은 로그아웃한 뒤 로그인해 주세요.'};
+        const messages = {ok:'카카오로 로그인했습니다. 처음이면 이름과 휴대폰 번호로 회원을 확인해 주세요.',canceled:'카카오 로그인을 취소했습니다.',expired:'로그인 화면이 만료됐습니다. 카카오 로그인을 다시 눌러주세요.',unavailable:'카카오 로그인이 아직 준비되지 않았습니다.',failed:'카카오 로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.','signed-in':'이미 로그인된 계정을 유지했습니다. 다른 계정은 로그아웃한 뒤 로그인해 주세요.'};
         if (Object.hasOwn(messages,social)) tell(messages[social],social !== 'ok' && social !== 'signed-in');
         else if (/^(?:KOE\d{3}|kakao-(?:exchange|profile|network|http-[0-9]{3})|firebase-(?:sign|invalid|project|disabled|network|account|client))$/.test(social||'')) {
             tell('카카오 로그인을 완료하지 못했습니다. 오류 코드: '+social, true);

@@ -20,14 +20,14 @@ export function createSettingsPage({ preview = false } = {}) {
             </form>
         </div>
         <div id="requestPanel" role="tabpanel" aria-labelledby="requestModeTab" hidden>
-            <p class="settings-description">계정을 만들고 권한을 신청합니다. 관리자가 이름과 이메일을 확인해 승인하면 바로 사용할 수 있습니다.</p>
+            <p class="settings-description">현역 회원의 이름과 휴대폰 번호가 명부와 일치하면 가입 후 바로 회계 장부를 볼 수 있습니다.</p>
             <form id="accountSignupForm">
-                <label for="accountSignupRole">신청 역할</label><select id="accountSignupRole"><option value="treasurer">총무 (회계 관리)</option><option value="director">경기이사 (월례대회 관리)</option><option value="auditor">감사 (보고서 확인·서명)</option><option value="viewer">열람 회원 (회계 보기)</option></select>
-                <label for="accountSignupName">이름</label><input id="accountSignupName" autocomplete="name" maxlength="80" placeholder="관리자가 확인할 이름" required>
+                <label for="accountSignupName">이름</label><input id="accountSignupName" autocomplete="name" maxlength="80" placeholder="회원 명부에 등록된 이름" required>
+                <label for="accountSignupPhone">휴대폰 번호</label><input id="accountSignupPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="010-0000-0000" required>
                 <label for="accountSignupEmail">이메일</label><input id="accountSignupEmail" type="email" autocomplete="username" required>
                 <label for="accountSignupPassword">비밀번호 (8자 이상)</label><input id="accountSignupPassword" type="password" autocomplete="new-password" minlength="8" required>
                 <label for="accountSignupConfirm">비밀번호 확인</label><input id="accountSignupConfirm" type="password" autocomplete="new-password" minlength="8" required>
-                <button type="submit" class="btn-main">가입하고 권한 신청하기</button>
+                <button type="submit" class="btn-main">가입하고 회원 확인</button>
                 <p class="settings-description">이미 계정이 있으면 기존 비밀번호를 입력해주세요.</p>
                 <button type="button" class="btn-sub" id="cancelSignup">로그인으로 돌아가기</button>
             </form>
@@ -43,8 +43,17 @@ export function createSettingsPage({ preview = false } = {}) {
             <div class="settings-actions"><button type="button" class="btn-sub" id="linkGoogle" hidden>기존 계정에 Google 연결</button></div>
             <div class="settings-actions"><button type="button" class="btn-sub" id="btnLogin">로그아웃</button></div>
         </div>
+        <div id="autoMembershipCard" class="request-status-card" hidden>
+            <div class="settings-heading">현역 회원 확인</div>
+            <p class="settings-description">명부에 등록된 이름과 휴대폰 번호를 입력하세요. 확인되면 장부를 바로 열람할 수 있습니다. 휴회·탈회 회원은 제외됩니다.</p>
+            <form id="autoMembershipForm">
+                <label for="autoMemberName">이름</label><input id="autoMemberName" autocomplete="name" maxlength="80" required>
+                <label for="autoMemberPhone">휴대폰 번호</label><input id="autoMemberPhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="010-0000-0000" required>
+                <button type="submit" class="btn-main">회원 확인하고 열람하기</button>
+            </form>
+        </div>
         <div id="roleRequestCard" class="request-status-card" hidden>
-            <div class="settings-heading">내 권한 신청</div><p id="myRequestStatus" class="settings-description" aria-live="polite"></p>
+            <div class="settings-heading">운영 권한 신청</div><p id="myRequestStatus" class="settings-description" aria-live="polite"></p>
             <form id="roleRequestForm"><label for="requestRole">신청 역할</label><select id="requestRole"><option value="treasurer">총무 (회계 관리)</option><option value="director">경기이사 (월례대회 관리)</option><option value="auditor">감사 (보고서 확인·서명)</option><option value="viewer">열람 회원 (회계 보기)</option></select><label for="requestName">이름</label><input id="requestName" maxlength="80" required autocomplete="name" placeholder="관리자가 확인할 이름"><button class="btn-main" type="submit">권한 신청하기</button></form>
         </div>
     </dialog>
