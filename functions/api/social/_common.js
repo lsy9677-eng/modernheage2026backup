@@ -28,22 +28,29 @@ export function restart(code) {
  const target = new URL('/?login=1',PRODUCTION); target.searchParams.set('social',code);
  return response(null,303,{'Location':target.toString(),'Set-Cookie':setState('')});
 }
+async function providerFetch(url, options) {
+ const controller = new AbortController();
+ const timer = setTimeout(() => controller.abort(), 10000);
+ try { return await fetch(url, {...options, redirect:'manual', signal:controller.signal}); }
+ finally { clearTimeout(timer); }
+}
 export async function redeem(c, code) {
  const form = new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,redirect_uri:callback,code});
  let exchange, exchanged;
  try {
-   exchange = await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:form,redirect:'error',signal:AbortSignal.timeout(8000)});
-   exchanged = await exchange.json();
- } catch { throw Error('kakao-exchange'); }
+   exchange = await providerFetch('https://kauth.kakao.com/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8',Accept:'application/json'},body:form.toString()});
+ } catch { throw Error('kakao-network'); }
+ try { exchanged = await exchange.json(); }
+ catch { throw Error('kakao-http-'+exchange.status); }
  if(!exchange.ok) {
    const code=String(exchanged?.error_code || '');
-   throw Error(/^KOE\d{3}$/.test(code) ? code : 'kakao-exchange');
+   throw Error(/^KOE\d{3}$/.test(code) ? code : 'kakao-http-'+exchange.status);
  }
  const token = exchanged?.access_token;
  if(typeof token !== 'string' || !token || token.length > 4096) throw Error('kakao-exchange');
  let identity,data;
  try {
-   identity = await fetch('https://kapi.kakao.com/v2/user/me',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
+   identity = await providerFetch('https://kapi.kakao.com/v2/user/me',{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
    if(!identity.ok) throw Error();
    data = await identity.text();
  } catch { throw Error('kakao-profile'); }

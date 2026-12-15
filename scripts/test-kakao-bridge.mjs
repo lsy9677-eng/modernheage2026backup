@@ -42,7 +42,7 @@ test('Kakao profile creates a verifiable project token, kept out of the redirect
  globalThis.fetch=async (url, opts)=>{
    calls.push(url);
    if(url==='https://kauth.kakao.com/oauth/token'){
-     assert.equal(opts.body.get('code'),'fake');
+     assert.equal(new URLSearchParams(opts.body).get('code'),'fake');
      return Response.json({access_token:'fake'});
    }
    if(url==='https://kapi.kakao.com/v2/user/me'){

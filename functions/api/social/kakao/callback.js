@@ -10,6 +10,6 @@ export async function onRequestGet({request,env}) {
  try { return finish(await redeem(c,code)); }
  catch (e) {
   const stage=String(e?.message||'');
-  return restart(/^(?:KOE\d{3}|kakao-exchange|kakao-profile|firebase-sign)$/.test(stage) ? stage : 'failed');
+  return restart(/^(?:KOE\d{3}|kakao-exchange|kakao-network|kakao-http-[0-9]{3}|kakao-profile|firebase-sign)$/.test(stage) ? stage : 'failed');
  }
 }
