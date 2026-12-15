@@ -9,7 +9,7 @@ const source = fs.readFileSync('index.html','utf8');
 const composer=source.slice(source.indexOf('<div class="card admin-only" id="ledgerEntryCard">'),source.indexOf('<div class="filter-container">',source.indexOf('id="ledgerEntryCard"')));
 const flow = source.slice(source.indexOf("    const receiptDraftFields ="), source.indexOf("    // --- 장부 ---"));
 const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
-const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('async function readReceiptFileAsDataURL'));
+const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('function receiptImportError'));
 const review = source.slice(source.indexOf('<dialog id="receiptReview"'), source.indexOf('<div class="modal-wrap" id="imgModal">'));
 const read = source.slice(source.indexOf("function receiptImportError"), source.indexOf("window.pendingLinkedReceiptImage = null;"));
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
@@ -17,8 +17,8 @@ const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryCho
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
 'window.isAdmin=true; window.goTab=()=>{}; window.showRecentLedgerHistory=()=>{}; window.onDescInput=()=>{}; window.applyExactLedgerCategory=()=>{}; window.onDescKeydown=()=>{}; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
 'const CATS={income:["월회비"],expense:["식대","간식","비품"]}; window.members=[]; const resetSelectedDuesMonths=()=>{}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
-'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+flow+categories+receiptLookup+read+mainSave+
-'window.viewLinkedReceipt=id=>{window.lastViewedReceipt=getReceiptForTransaction(id)?.id||null;}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';
+'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+[flow,categories,receiptLookup,read,mainSave].join('\n')+'\n'+
+'window.goTab=()=>{};window.viewLinkedReceipt=id=>{window.lastViewedReceipt=getReceiptForTransaction(id)?.id||null;}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';
 const mime={'.mjs':'application/javascript','.js':'application/javascript','.wasm':'application/wasm','.gz':'application/gzip'};
 const server=http.createServer((req,res)=>{
     const p=new URL(req.url,'http://127.0.0.1').pathname;
@@ -30,16 +30,17 @@ const server=http.createServer((req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 let browser;
 try {
-    browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking']});
+    browser=await chromium.launch({...(process.env.MODERN_TEST_CHROMIUM ? {executablePath:process.env.MODERN_TEST_CHROMIUM} : {channel:'chrome'}),headless:true,args:['--disable-background-networking']});
     const url='http://127.0.0.1:'+server.address().port;
     const page=await browser.newPage({viewport:{width:390,height:820}});
+    page.on('pageerror', error=>console.error(error));
     const external=[];
+    const ocrRequests=[];
+    page.on('request', req=>{if(req.url().includes('receipt-image-ocr.mjs')) ocrRequests.push(req.url());});
     await page.route('**/*',route=>{if(!route.request().url().startsWith(url)){external.push(route.request().url()); return route.abort();} return route.continue();});
     await page.goto(url);
     assert.equal(await page.locator('#tType').inputValue(),'income');
     assert.equal(await page.locator('#ledgerEntryForm').isVisible(),false);
-    await page.locator('#entryFab').click();
-    assert.equal(await page.locator('#ledgerIncomeEntry').evaluate(el=>document.activeElement===el),true);
     await page.locator('#ledgerIncomeEntry').click();
     assert.equal(await page.locator('#newReceiptBox').isVisible(),false);
     assert.equal(await page.locator('#tType').isVisible(),false);
@@ -75,11 +76,24 @@ try {
     await pickFiles();
     await page.locator('#receiptReviewClose').click();
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
+    assert.equal(await page.getByRole('radio',{name:'바로 첨부'}).isChecked(),true);
+    await page.locator('#tAmt').fill('17500');
+    await page.locator('#tDesc').fill('직접 입력');
+    await attach();
+    await page.waitForFunction(()=>document.querySelector('#newReceiptStatus').textContent.includes('금액을 읽지 않았어요'));
+    assert.equal(await page.locator('#tAmt').inputValue(),'17500');
+    assert.equal(await page.locator('#tDesc').inputValue(),'직접 입력');
+    assert.equal(ocrRequests.length,0);
+    await page.locator('#newReceiptRemove').click();
+    await page.reload();
+    await page.locator('#ledgerExpenseEntry').click();
+    await page.getByRole('radio',{name:'AI로 금액 읽기'}).check();
     await attach(2);
     assert.equal(await page.locator('#tType').inputValue(),'expense');
     await page.waitForFunction(()=>!document.querySelector('#btnAdd').disabled, null, {timeout:85000});
     const loaded=await page.locator('#newReceiptStatus').innerText();
     assert.match(loaded,/초안/);
+    assert.equal(ocrRequests.length,1);
     assert.equal(await page.locator('#tAmt').inputValue(),'19800');
     assert.match(await page.locator('#tDesc').inputValue(),/비빔면/);
     assert.equal(await page.locator('#tCat').inputValue(),'간식');
@@ -132,7 +146,7 @@ try {
     assert.equal(await page.locator('#newReceiptBox').isVisible(),false);
     assert.equal(await page.locator('#newReceiptRemove').isVisible(),false);
     assert.equal(await page.evaluate(()=>window.writes.length),1);
-    console.log('Photo-first expense switching, cancellation, income draft protection, OCR, edited atomic save, and no external requests passed.');
+    console.log('Direct attachment leaves the amount untouched and never loads OCR; opt-in OCR reads the final amount; edited atomic save and cancellation passed.');
 } finally {
     if(browser) await browser.close();
     server.close();

@@ -306,6 +306,7 @@ th:first-child, td:first-child {
         .ledger-receipt-btn.view { background:#e8fff8; color:#007f63; border:1px solid #a7ead8; }
         .ledger-receipt-btn:active { transform:scale(.96); }
         .receipt-source-buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:10px 0; }
+        .receipt-source-btn:has(input:checked) { background:#edf7f4;border-color:#26806a;color:#145842; }
         .receipt-source-btn { border:1px solid #dfe6e9; background:#fff; border-radius:12px; padding:13px 8px; font-weight:800; cursor:pointer; font-size:.9rem; }
         .receipt-file-status { min-height:38px; background:#f8f9fa; border:1px dashed #ced6e0; border-radius:10px; padding:9px 10px; font-size:.78rem; color:#636e72; margin-bottom:10px; word-break:break-all; }
         @media (max-width:600px) {
@@ -388,8 +389,12 @@ th:first-child, td:first-child {
         }
         
         #auditReportPages { width: max-content; min-width: 100%; }
+        #auditExportToolbar { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;top:0;z-index:5001;padding:8px;background:#555; }
+        #auditExportToolbar button { position:static;padding:10px 15px;font-size:1rem;box-shadow:none; }
+        #auditExportToolbar button:disabled { opacity:.55;cursor:wait; }
+        @media print { #auditExportToolbar { display:none !important; } }
         #committeeAuditPage:not([hidden]) { display: block; }
-        #committeeAuditPage[hidden], #committeeAuditPrivate[hidden] { display: none !important; }
+        #committeeAuditPage[hidden], #committeeAuditPrivate[hidden], #auditElectronicResult[hidden], #committeeSummaryText[hidden] { display: none !important; }
         #committeeAuditPrivate { padding-top: 10px; border-top: 1px solid #e2e8f0; }
         #committeeAuditPrivate input:not([type=checkbox]):not([type=file]) { display: block; width: 100%; box-sizing: border-box; }
         .committee-file { position:absolute; width:1px; height:1px; opacity:0; overflow:hidden; }
@@ -397,6 +402,10 @@ th:first-child, td:first-child {
         #committeePhotoButton:has(+ .committee-file:focus-visible) { outline:2px solid #174b9a; outline-offset:2px; }
         #committeePhotoButton:has(+ .committee-file:disabled) { opacity:.55; cursor:wait; }
         @media print {
+            body.audit-report-open > :not(.audit-print-root), .audit-print-root > :not(#auditReportPage) { display:none !important; }
+            .audit-print-root { display:block !important;max-width:none !important;margin:0 !important;padding:0 !important; }
+            body.audit-report-open #auditReportPage { position:static !important; }
+            body.audit-report-open #auditReportPage #sigCanvas[data-stored-signature] { display:block !important;border:0;background:#fff; }
             #auditReportPages { width:100% !important; }
             #auditReportPages .a4-paper { min-height:0 !important; padding:6mm !important; }
             #committeeAuditPage:not([hidden]) { break-before:page; page-break-before:always; }
@@ -836,7 +845,16 @@ th:first-child, td:first-child {
                 <input type="number" id="tAmt" placeholder="금액" style="flex:1; font-weight:bold;">
             </div>
             <div id="newReceiptBox" class="new-expense-receipt" hidden>
-                <div class="new-receipt-title">🧾 영수증으로 지출 채우기</div>
+                <div class="new-receipt-title">🧾 영수증 첨부</div>
+                <fieldset class="receipt-source-buttons" style="margin:0 0 8px;padding:0;border:0;">
+                    <legend style="margin-bottom:6px;font-size:.76rem;">영수증 처리 방식</legend>
+                    <label class="receipt-source-btn" style="display:flex;align-items:center;justify-content:center;gap:5px;">
+                        <input type="radio" name="newReceiptMode" value="attach" checked style="width:auto;margin:0;"> 바로 첨부
+                    </label>
+                    <label class="receipt-source-btn" style="display:flex;align-items:center;justify-content:center;gap:5px;">
+                        <input type="radio" name="newReceiptMode" value="read" style="width:auto;margin:0;"> AI로 금액 읽기
+                    </label>
+                </fieldset>
                 <input type="file" id="newReceiptCamera" accept="image/*" capture="environment" hidden onchange="selectExpenseReceipt(this)">
                 <input type="file" id="newReceiptLocal" multiple hidden onchange="selectExpenseReceipt(this)">
                 <div class="receipt-source-buttons">
@@ -960,10 +978,12 @@ th:first-child, td:first-child {
     </div>
 
     <div id="auditReportPage" class="full-page-viewer">
+        <div id="auditExportToolbar" data-html2canvas-ignore="true">
         <button class="viewer-close-btn" onclick="closeAuditReport()">닫기</button>
-        <button class="viewer-print-btn" onclick="window.print()">🖨 인쇄</button>
-        <button class="viewer-image-btn" onclick="captureElement('auditReportPages', '감사승인보고서')">📸 이미지 저장</button>
+        <button class="viewer-print-btn" id="auditPrintExport" onclick="exportSignedAudit('pdf')">🖨 인쇄 · PDF 저장</button>
+        <button class="viewer-image-btn" id="auditImageExport" onclick="exportSignedAudit('image')">📸 이미지 저장</button>
         <button class="audit-sign-btn" id="btnUnlockAudit" onclick="unlockAuditMode()" style="display:none;">✍️ 증빙 확인·서명</button>
+        </div>
         <details id="auditLegacyBlock" hidden style="margin:8px 0;">
             <summary>이전 방식 감사 서명 보기 (연도 미기록)</summary>
             <p id="auditLegacyName"></p>
@@ -1047,11 +1067,23 @@ th:first-child, td:first-child {
             <div class="audit-section">
                 <div class="audit-h3">운영위 승인 결과</div>
                 <p id="committeeSummaryText" role="status"></p>
+                <section id="auditElectronicResult" hidden>
+                    <h4>운영위원회 전자표결·전자서명 결과</h4>
+                    <p id="auditElectronicTitle" style="font-weight:bold;overflow-wrap:anywhere;"></p>
+                    <p id="auditElectronicCounts"></p>
+                    <p id="auditElectronicDate"></p>
+                    <p>응답 집계입니다. 가결 여부는 운영위원회 의결 기록으로 확인하세요.</p>
+                </section>
             </div>
             <div id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true" hidden>
                 <div class="audit-h3">운영위 승인 기록 및 서명부</div>
                 <p><a id="committeeLinkMaker" class="btn-sub" href="./committee-sign.html">전자서명 링크 만들기</a></p>
-                <p>전자서명으로 진행한 안건은 전자서명 화면에서 명부와 결과표를 확인하세요. 사진을 다시 올릴 필요는 없습니다.</p>
+                <div id="auditElectronicControls" hidden>
+                    <label for="auditElectronicMotion">PDF·이미지에 포함할 전자서명 안건</label>
+                    <select id="auditElectronicMotion" style="max-width:100%;display:block;margin:6px 0;"></select>
+                    <p id="auditElectronicStatus" role="status">감사 서명이 완료된 보고서에 마감된 안건을 첨부할 수 있어요.</p>
+                    <p>제목·마감 시각·집계만 저장됩니다. 서명부 사진이나 개인별 응답은 포함되지 않습니다.</p>
+                </div>
                 <details><summary>종이 서명부로 승인한 경우만 기록하기</summary>
                 <p>사진은 관리자·총무만 조회할 수 있으며 인쇄·이미지 저장에는 포함되지 않습니다.</p>
                 <div id="committeeSavedSheets"></div>
@@ -1569,6 +1601,7 @@ th:first-child, td:first-child {
     import { installAccountAccess } from './account-access.js?v=20261215_match_account';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
+    import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
@@ -2613,6 +2646,7 @@ window.saveAndExit = () => {
     };
 
     window.selectExpenseReceipt = async input => {
+        const readAmount = document.querySelector('input[name="newReceiptMode"]:checked')?.value === 'read';
         if (!window.isAdmin || receiptSaving || plainLedgerSaving || formEl('ledgerEntryForm').hidden || formEl('tType').value !== 'expense') {
             input.value = '';
             return;
@@ -2643,6 +2677,11 @@ window.saveAndExit = () => {
         }
         if (!current()) return;
         previous?.controller.abort();
+        if (!readAmount) {
+            job.phase = 'ready';
+            renderExpenseReceiptDraft(job.images.length + '장 첨부 완료. 금액을 읽지 않았어요. 지출 내용은 직접 입력해 주세요.');
+            return;
+        }
         job.phase = 'reading';
         renderExpenseReceiptDraft(job.images.length + '장 첨부 완료. 첫 번째 사진에서 지출 내용을 읽고 있어요…');
         const filled = [];
@@ -5028,8 +5067,123 @@ function initReportYears() {
     let committeeVersion = 0;
     const committeeStatus = text => { auditEl('committeeAuditStatus').textContent = text; };
     const committeeEligible = session => !!session && session === auditSession && session.uid === auth.currentUser?.uid && canManage(window.accountRole);
+    const auditMotionStorageKey = session => ['modern.audit.motion', session.uid, session.year,
+        session.hash, session.signedAudit.uid, session.signedAudit.signedAt].join(':');
+    const auditMotionSelect = auditEl('auditElectronicMotion');
+    const auditMotionResult = auditEl('auditElectronicResult');
+    const auditMotionStatus = msg => { auditEl('auditElectronicStatus').textContent = msg; };
+    const auditCloseTime = new Intl.DateTimeFormat('ko-KR', {
+        timeZone:'Asia/Seoul', dateStyle:'medium', timeStyle:'short'
+    });
+    function setAuditExportBusy(session, busy) {
+        if (session) session.motionPending = busy;
+        auditEl('auditPrintExport').disabled = busy;
+        auditEl('auditImageExport').disabled = busy;
+    }
+    function showAuditMotionResult(session, result = null) {
+        auditMotionResult.hidden = !result;
+        auditEl('committeeSummaryText').hidden = !!result && !session?.hasPaperApproval;
+        for (const id of ['auditElectronicTitle', 'auditElectronicCounts', 'auditElectronicDate'])
+            auditEl(id).textContent = '';
+        if (!result) return;
+        auditEl('auditElectronicTitle').textContent = result.title;
+        const counts = result.mode === 'vote'
+            ? `찬성 ${result.yes}명 · 반대 ${result.no}명 · 기권 ${result.abstain}명`
+            : `서명 ${result.signed}명`;
+        auditEl('auditElectronicCounts').textContent = `${counts} / 응답 ${result.total}명 · 요청 ${result.invited}명`;
+        auditEl('auditElectronicDate').textContent = `마감: ${auditCloseTime.format(result.at)} (한국시간)`;
+    }
+    async function chooseAuditMotion(session, id) {
+        if (!committeeEligible(session) || !session.signedAudit || auditMotionSelect.disabled) return;
+        const request = (session.motionRequest || 0) + 1;
+        session.motionRequest = request;
+        const current = () => committeeEligible(session) && session.motionRequest === request;
+        showAuditMotionResult(session);
+        const key = auditMotionStorageKey(session);
+        if (!id) {
+            try { localStorage.removeItem(key); } catch {}
+            auditMotionStatus('전자서명 안건을 포함하지 않습니다.');
+            setAuditExportBusy(session, false);
+            return;
+        }
+        setAuditExportBusy(session, true);
+        auditMotionStatus('마감된 응답을 확인하는 중…');
+        try {
+            const [motion, answers] = await Promise.all([
+                get(ref(db, 'committeeMotions/' + id)), get(ref(db, 'committeeResponses/' + id))
+            ]);
+            if (!current()) return;
+            const result = publicAuditMotion(id, { [id]:motion.val() }, answers.val(), session.year);
+            if (!result) {
+                try { localStorage.removeItem(key); } catch {}
+                auditMotionSelect.value = '';
+                auditMotionStatus('마감된 응답이 없거나 삭제·보관된 안건입니다. 다른 안건을 선택해 주세요.');
+                return;
+            }
+            showAuditMotionResult(session, result);
+            try { localStorage.setItem(key, id); } catch {}
+            auditMotionStatus('이 안건이 감사보고서 PDF와 이미지에 포함됩니다.');
+        } catch {
+            if (!current()) return;
+            try { localStorage.removeItem(key); } catch {}
+            auditMotionSelect.value = '';
+            auditMotionStatus('전자서명 응답을 불러오지 못했어요. 다시 선택해 주세요.');
+        } finally {
+            if (current()) setAuditExportBusy(session, false);
+        }
+    }
+    auditMotionSelect.addEventListener('change', () => void chooseAuditMotion(auditSession, auditMotionSelect.value));
+    async function loadAuditMotionChoices(session) {
+        if (session.motionSetup || !session.signedAudit) return;
+        session.motionSetup = true;
+        auditEl('auditElectronicControls').hidden = false;
+        auditMotionSelect.disabled = true;
+        auditMotionStatus('마감된 안건을 불러오는 중…');
+        let remembered = '';
+        try { remembered = localStorage.getItem(auditMotionStorageKey(session)) || ''; } catch {}
+        if (remembered) setAuditExportBusy(session, true);
+        try {
+            const motions = (await get(ref(db, 'committeeMotions'))).val();
+            if (!committeeEligible(session)) return;
+            const list = auditMotionChoices(motions, session.year);
+            auditMotionSelect.replaceChildren(new Option('전자서명 안건 미포함', ''), ...list.map(([id, motion]) =>
+                new Option(`${motion.title} · ${auditCloseTime.format(motion.closedAt || motion.expiresAt)} 마감`, id)));
+            auditMotionSelect.disabled = !list.length;
+            auditMotionStatus(list.length ? '이 감사보고서에 해당하는 안건을 선택하세요.' : '현재 연도에 첨부할 마감 안건이 없습니다.');
+            if (list.some(([id]) => id === remembered)) {
+                auditMotionSelect.value = remembered;
+                await chooseAuditMotion(session, remembered);
+                return;
+            }
+            if (remembered) try { localStorage.removeItem(auditMotionStorageKey(session)); } catch {}
+            setAuditExportBusy(session, false);
+        } catch {
+            if (!committeeEligible(session)) return;
+            auditMotionStatus('안건을 불러오지 못했어요. 보고서를 다시 열어 주세요.');
+            setAuditExportBusy(session, false);
+        }
+    }
+    window.exportSignedAudit = async type => {
+        const session = auditSession;
+        if (!session || session.motionPending) return;
+        if (!auditMotionResult.hidden && (!committeeEligible(session) ||
+            auditReportInput(session.year, window.trans) !== session.input)) {
+            alert('권한 또는 거래 내역이 변경됐어요. 보고서를 다시 열어 주세요.');
+            return;
+        }
+        if (type === 'pdf') return window.print();
+        const disabled = auditMotionSelect.disabled;
+        auditMotionSelect.disabled = true;
+        try { await window.captureElement('auditReportPages', '감사승인보고서'); }
+        finally { if (session === auditSession) auditMotionSelect.disabled = disabled; }
+    };
     function clearCommittee() {
         committeeVersion++;
+        auditEl('auditElectronicControls').hidden = true;
+        auditMotionSelect.replaceChildren();
+        auditMotionSelect.disabled = true;
+        showAuditMotionResult(null);
+        setAuditExportBusy(null, false);
         committeeBusy = false;
         committeeDraft = [];
         auditEl('committeeAuditPage').hidden = true;
@@ -5088,6 +5242,7 @@ function initReportYears() {
             updateCommitteeSave(session);
             return;
         }
+        void loadAuditMotionChoices(session);
         const summary = auditEl('committeeSummaryText');
         session.committeeCanSave = false;
         updateCommitteeSave(session);
@@ -5096,6 +5251,8 @@ function initReportYears() {
             const snapshot = await get(ref(db, `auditCommittee/${session.year}/${session.hash}`));
             if (!committeeEligible(session)) return;
             const record = selectCommitteeRecord(snapshot.val(), session.signedAudit);
+            session.hasPaperApproval = !!record;
+            summary.hidden = !auditMotionResult.hidden && !record;
             summary.textContent = record
                 ? `운영위 승인 기록 · ${record.date} · 찬성 ${record.yes}명 / 반대 ${record.no}명 / 기권 ${record.abstain}명`
                 : '현재 감사 서명에 연결된 운영위 승인 기록이 없습니다.';
@@ -5182,13 +5339,17 @@ function initReportYears() {
 
     const drawStoredAudit = (name, signature, checked, epoch) => {
         const pad = auditEl('sigCanvas'), context = pad.getContext('2d');
+        delete pad.dataset.storedSignature;
         auditEl('auditCheckReceipt').checked = checked === true;
         auditEl('auditNameInput').value = name || '';
         context.clearRect(0, 0, pad.width, pad.height);
         if (typeof signature === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature)) {
             const img = new Image();
             img.onload = () => {
-                if (epoch === auditViewerEpoch && !window.isAuditMode) context.drawImage(img, 0, 0, pad.width, pad.height);
+                if (epoch === auditViewerEpoch && !window.isAuditMode) {
+                    context.drawImage(img, 0, 0, pad.width, pad.height);
+                    if (checked === true) pad.dataset.storedSignature = 'true';
+                }
             };
             img.src = signature;
         }
@@ -5257,6 +5418,8 @@ function initReportYears() {
         drawStoredAudit('', null, false, epoch);
         auditStatus('');
         auditEl('auditReportPage').style.display = 'block';
+        auditEl('auditReportPage').parentElement.classList.add('audit-print-root');
+        document.body.classList.add('audit-report-open');
         if (committeeEligible(auditSession)) void readCommittee(auditSession);
 
         const legacy = window.auditState;
@@ -5320,6 +5483,8 @@ function initReportYears() {
         auditEl('auditLegacyName').textContent = '';
         disableAuditInputs();
         auditEl('auditReportPage').style.display = 'none';
+        document.body.classList.remove('audit-report-open');
+        auditEl('auditReportPage').parentElement.classList.remove('audit-print-root');
         const metaViewport = document.querySelector('meta[name="viewport"]');
         if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
     };
@@ -5337,6 +5502,7 @@ function initReportYears() {
         auditEl('auditCheckReceipt').checked = false;
         auditEl('auditCheckReceipt').disabled = false;
         auditEl('sigCanvas').classList.remove('locked');
+        delete auditEl('sigCanvas').dataset.storedSignature;
         auditEl('auditControlsArea').style.display = 'block';
         auditEl('btnUnlockAudit').style.display = 'none';
         auditStatus('새로 서명하면 이 연도의 본인 서명이 갱신됩니다.');
@@ -5401,6 +5567,7 @@ function initReportYears() {
             if (auditSession === session) {
                 window.isAuditMode = false;
                 disableAuditInputs();
+                auditEl('sigCanvas').dataset.storedSignature = 'true';
                 auditStatus('감사 계정 서명 완료');
             }
         } catch {
