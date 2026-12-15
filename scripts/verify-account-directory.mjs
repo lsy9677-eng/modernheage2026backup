@@ -1,0 +1,35 @@
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {OWNER_UID,OWNER_EMAIL} from '../access-policy.js';
+const req=createRequire(process.env.AUDIT_EMULATOR_DEPS+'/package.json');
+const {initializeTestEnvironment,assertSucceeds,assertFails}=req('@firebase/rules-unit-testing');
+const {ref,query,orderByKey,limitToFirst,get,set,serverTimestamp}=req('firebase/database');
+if(!process.env.FIREBASE_DATABASE_EMULATOR_HOST?.startsWith('127.0.0.1:'))throw Error('emulator only');
+const env=await initializeTestEnvironment({projectId:'demo-modern-audit',database:{rules:readFileSync('database.rules.json','utf8')}});
+const at=Math.floor(Date.now()/1000);
+const owner=env.authenticatedContext(OWNER_UID,{email:OWNER_EMAIL}).database();
+const email='tester@example.invalid';
+const member=env.authenticatedContext('test-member',{email,auth_time:at,firebase:{sign_in_provider:'google.com'}}).database();
+const stranger=env.authenticatedContext('test-other',{email:'other@example.invalid',auth_time:at,firebase:{sign_in_provider:'password'}}).database();
+const social=env.authenticatedContext('test-kakao',{auth_time:at,modernProvider:'kakao',firebase:{sign_in_provider:'custom'}}).database();
+const path='accountAccess/loginDirectory/test-member/';
+try {
+ await env.clearDatabase();
+ await env.withSecurityRulesDisabled(ctx=>set(ref(ctx.database(),'accountAccess/memberAutoRoles/test-member'),{name:'Test',id:'m_test',phone:'01000000000',slot:'1',checkedAt:1}));
+ await assertFails(get(ref(owner,'accountAccess/memberAutoRoles')));
+ const list=who=>query(ref(who,'accountAccess/memberAutoRoles'),orderByKey(),limitToFirst(100));
+ await assertSucceeds(get(list(owner)));
+ await assertFails(get(list(stranger)));
+ await assertSucceeds(set(ref(member,path+'google'),{at:at*1000,email}));
+ await assertSucceeds(set(ref(social,'accountAccess/loginDirectory/test-kakao/kakao'),{at:at*1000,email:''}));
+ await assertFails(set(ref(member,path+'kakao'),{at:at*1000,email}));
+ await assertFails(set(ref(member,path+'google'),{at:(at+1)*1000,email}));
+ await assertFails(set(ref(member,path+'google'),{at:at*1000,email:'forged@example.invalid'}));
+ await assertFails(set(ref(stranger,path+'email'),{at:at*1000,email:'other@example.invalid'}));
+ await assertFails(get(ref(member,'accountAccess/loginDirectory')));
+ await assertSucceeds(get(ref(owner,'accountAccess/loginDirectory')));
+ await assertSucceeds(set(ref(owner,'accountAccess/roles/test-member'),{role:'revoked',email,name:'Test',grantedAt:serverTimestamp(),grantedBy:OWNER_UID}));
+ await assertFails(set(ref(member,path+'google'),{at:at*1000,email}));
+ console.log('Owner-only directory and verified provider/timestamp; non-owner, spoofed identity and blocked updates denied.');
+}finally{await env.cleanup();}

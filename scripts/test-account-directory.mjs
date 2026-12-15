@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {directoryRows,sessionLogin} from '../account-directory.mjs';
+import {projectProofs,onRequestPost} from '../functions/api/membership/directory.js';
+import {OWNER_UID} from '../access-policy.js';
+test('Recognizes only signed known login method and auth timestamp',()=>{
+ assert.deepEqual(sessionLogin({signInProvider:'google.com',claims:{auth_time:123456,email:'test@example.invalid'}}),{method:'google',at:123456000,email:'test@example.invalid'});
+ assert.deepEqual(sessionLogin({signInProvider:'custom',claims:{auth_time:123456,modernProvider:'kakao'}}),{method:'kakao',at:123456000,email:''});
+ assert.equal(sessionLogin({signInProvider:'custom',claims:{auth_time:123456,modernProvider:'other'}}),null);
+});
+test('Owner, automatic roles, revoked and unconfirmed records stay distinct',()=>{
+ const items=directoryRows({ownerUid:'owner',roles:{blocked:{role:'revoked',name:'Blocked',email:''}},logins:{user:{google:{at:20,email:'a@b.invalid'},email:{at:10,email:'a@b.invalid'}}},members:{user:{id:'m_1',name:'A'},blocked:{id:'m_2',name:'B'},inactive:{id:'m_3',name:'C'}},roster:[{id:'m_1',name:'A',status:'남성'},{id:'m_2',name:'B',status:'남성'},{id:'m_3',name:'C',status:'휴회'}]});
+ const by=Object.fromEntries(items.map(entry=>[entry.uid,entry]));
+ assert.equal(items[0].state,'owner');assert.equal(by.user.state,'auto');assert.equal(by.blocked.state,'revoked');assert.equal(by.inactive.state,'inactive');
+ assert.equal(by.user.lastMethod,'Google');assert.equal(by.user.lastAt,20);assert.equal(by.blocked.emailKnown,false);
+});
+test('API summary never includes phone, slot, or bearer token',()=>{
+ const p=projectProofs({signedUser:{id:123,name:'테스트',phone:'01012345678',slot:'7',checkedAt:4}});
+ assert.equal(JSON.stringify(p),'{"signedUser":{"id":"123","name":"테스트"}}');
+});
+test('Directory request requires owner authorization and returns projected data only',async()=>{
+ const request=()=>new Request('https://modern-app.pages.dev/api/membership/directory',{method:'POST',headers:{origin:'https://modern-app.pages.dev',authorization:'Bearer aaa.bbb.ccc'}});
+ const original=globalThis.fetch;
+ try{
+  globalThis.fetch=async ()=>Response.json({users:[{localId:'someone-else'}]});
+  assert.equal((await onRequestPost({request:request()})).status,403);
+  let calls=0;
+  globalThis.fetch=async url=>{
+   calls++;
+   if(String(url).includes('accounts:lookup'))return Response.json({users:[{localId:OWNER_UID}]});
+   assert.equal(new URL(url).searchParams.get('limitToFirst'),'100');
+   return Response.json({historic:{id:'m_historic',name:'기존 회원',phone:'01012345678'}});
+  };
+  const res=await onRequestPost({request:request()});assert.equal(res.status,200);
+  assert.equal(calls,2);
+  assert.deepEqual(await res.json(),{members:{historic:{id:'m_historic',name:'기존 회원'}},partial:false});
+ }finally{globalThis.fetch=original;}
+});

@@ -1,5 +1,6 @@
+import {directoryRows, sessionLogin} from './account-directory.mjs?v=20261215_member_admin';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_naver';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_member_admin';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -20,6 +21,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
     let autoActive = false, autoReady = false, stopAutoStatus = null;
+    let directoryData={roles:{},requests:{},logins:{},members:{},roster:{}},directoryPhase='idle',directorySequence=0;
+    const loginSessions=new Set();
+
     const autoStatuses = new Set(['남성','여성','부부(남)','부부(여)']);
     const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
     const roleDescriptions = {
@@ -170,7 +174,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             : '소셜 계정으로 바로 시작하세요. 처음에는 이름과 휴대폰 번호를 한 번 확인합니다.';
         if(el('ledgerAccessFallback')) el('ledgerAccessFallback').textContent = user ? '내 계정 · 회원 확인' : '이메일 로그인 · 회원가입';
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
-        el('accountDescription').textContent = roleDescriptions[role] || '';
+        el('accountDescription').textContent = grant?.role==='revoked'?'관리자가 이 계정의 모던 회계 접근을 차단했습니다.':roleDescriptions[role] || '';
         el('autoMembershipCard').hidden = !user || role !== 'pending' || !autoReady || grant?.role === 'revoked';
         const showRequest = !!user && requestRoleFor() === 'pending';
         el('roleRequestCard').hidden = !showRequest;
@@ -390,31 +394,91 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         row.append(name, email, state, box);
         return row;
     }
-    function changeRole(uid, item, nextRole, label) {
-        return async () => {
-            if (!confirm(`${item.name} (${item.email})님을 ${label}하시겠습니까?`)) return;
-            await update(ref(db), roleRecord(uid, nextRole, item.email, item.name));
-            tell(`${item.name}님의 ${label} 처리를 완료했습니다.`);
-        };
+    const directoryLabels={owner:'관리자',auto:'열람 회원 (명부 자동 확인)',requested:'승인 대기',pending:'권한 없음',inactive:'명부 상태 확인 필요',revoked:'삭제·차단',treasurer:'총무',director:'경기이사',auditor:'감사',viewer:'열람 회원'};
+    const timeLocal=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'});
+    async function recordLogin(user, gen) {
+        try {
+            const observation=sessionLogin(await user.getIdTokenResult());
+            if (!observation || generation!==gen || auth.currentUser?.uid!==user.uid) return;
+            const mark=[user.uid,observation.method,observation.at].join(':');
+            if(loginSessions.has(mark)) return;
+            const path=ref(db,`${ACCESS_ROOT}/loginDirectory/${user.uid}/${observation.method}`);
+            await set(path,{email:observation.email,at:observation.at});
+            loginSessions.add(mark);
+        } catch {}
     }
-    function renderStaff(roles) {
-        const list = el('staffList');
+    function renderDirectory() {
+        const list=el('staffList'), info=el('memberDirectoryHint');
         list.replaceChildren();
-        const entries = Object.entries(roles).sort((a, b) => a[1].name.localeCompare(b[1].name));
-        if (!entries.length) { list.textContent = '아직 등록된 계정이 없습니다.'; return; }
-        for (const [uid, item] of entries) {
-            const verb = item.role === 'revoked' ? '복구' : '변경';
-            const actions = STAFF_ROLES.filter(nextRole => nextRole !== item.role).map(nextRole => {
-                const label = `${roleLabels[nextRole]}로 ${verb}`;
-                return actionButton(label, changeRole(uid, item, nextRole, label));
-            });
-            if (item.role !== 'revoked') actions.push(
-                actionButton('메일 다시 보내기', async () => { await sendPasswordResetEmail(auth, item.email); tell(`${item.email}로 비밀번호 설정 메일을 보냈습니다.`); }),
-                actionButton('권한 회수', changeRole(uid, item, 'revoked', '권한 회수'))
-            );
-            list.append(accountRow(item, roleLabels[item.role] || '권한 회수됨', actions));
+        if (auth.currentUser?.uid!==OWNER_UID) { info.textContent='';return; }
+        const rows=directoryRows({...directoryData,ownerUid:OWNER_UID,ownerName:auth.currentUser.displayName||'관리자'});
+        const key=el('memberDirectorySearch').value.trim().toLocaleLowerCase('ko');
+        const filter=el('memberDirectoryFilter').value;
+        const shown=rows.filter(item=>(filter==='every'||(filter==='all'&&item.state!=='revoked')||(filter==='requested'&&['requested','pending','inactive'].includes(item.state))||(filter==='revoked'&&item.state==='revoked'))&&
+            (!key||[item.name,item.email,directoryLabels[item.state],...item.methods].join(' ').toLocaleLowerCase('ko').includes(key)));
+        const readNote=({idle:'기존 회원까지 확인하려면 목록을 불러오세요.',loading:'명부 확인 계정을 불러오는 중…',partial:'일부 명부 확인 계정만 불러왔습니다.',error:'명부 확인 목록 전체를 불러오지 못했습니다. 다시 시도해 주세요.'})[directoryPhase]||'';
+        info.textContent=`표시 ${shown.length}명 · 삭제·차단 ${rows.filter(x=>x.state==='revoked').length}명`+(readNote?' · '+readNote:'');
+        if(!shown.length){list.textContent='해당하는 계정이 없습니다.';return;}
+        for(const item of shown) {
+            const identity=item.uid===OWNER_UID, actions=[];
+            const label=directoryLabels[item.state]||'권한 없음';
+            const recent=item.lastAt ? `최근 로그인 ${timeLocal.format(item.lastAt)} · ${item.lastMethod}` : '최근 로그인 미기록';
+            const context=`${label} · 로그인: ${item.methods.join(' / ')||'미확인'} · ${recent}`+(item.memberStatus?' · 명부 '+item.memberStatus:'');
+            if(!identity){
+                const rolePicker=document.createElement('select');
+                rolePicker.setAttribute('aria-label',`${item.name} 권한 변경`);
+                rolePicker.append(new Option('권한 선택',''));
+                if(item.auto)rolePicker.append(new Option('명부 자동 열람','auto'));
+                if(item.emailKnown)for(const next of STAFF_ROLES)rolePicker.append(new Option(directoryLabels[next],next));
+                if([...rolePicker.options].some(o=>o.value===item.state))rolePicker.value=item.state;
+                actions.push(rolePicker,actionButton('권한 저장',async()=>{
+                    if(auth.currentUser?.uid!==OWNER_UID)return;
+                    const next=rolePicker.value;
+                    if(!next)return tell('변경할 권한을 선택해 주세요.',true);
+                    if(next===item.state)return tell('현재와 같은 권한이에요.');
+                    if(next!=='auto'&&(!item.emailKnown||!STAFF_ROLES.includes(next)))return;
+                    if(next==='auto'&&!item.auto)return;
+                    if(!confirm(`${item.name}님의 권한을 ${directoryLabels[next]}(으)로 바꿀까요?`))return;
+                    if(next==='auto')await set(ref(db,`${ACCESS_ROOT}/roles/${item.uid}`),null);
+                    else await update(ref(db),roleRecord(item.uid,next,item.email,item.name));
+                    tell(`${item.name}님의 권한을 변경했습니다.`);
+                }));
+                if(item.state!=='revoked')actions.push(actionButton('앱 권한 삭제·차단',async()=>{
+                    if(auth.currentUser?.uid!==OWNER_UID||!confirm(`${item.name}님의 모던 회계 접근 권한을 삭제하고 차단할까요? 회원 원장과 회계·서명 기록은 그대로 둡니다.`))return;
+                    await update(ref(db),roleRecord(item.uid,'revoked',item.email,item.name));
+                    tell(`${item.name}님의 앱 접근을 차단했습니다. 삭제·차단 목록에서 확인할 수 있어요.`);
+                }));
+                if(item.email&&item.methods.includes('이메일')&&item.state!=='revoked')actions.push(actionButton('비밀번호 설정 메일',async()=>{
+                    if(auth.currentUser?.uid!==OWNER_UID)return;
+                    await sendPasswordResetEmail(auth,item.email);tell('비밀번호 설정 메일을 요청했습니다.');
+                }));
+            }
+            list.append(accountRow(item,context,actions));
         }
     }
+    async function refreshDirectory(){
+        const user=auth.currentUser,current=++directorySequence;
+        if(user?.uid!==OWNER_UID)return;
+        directoryPhase='loading';renderDirectory();
+        const [roster,proof]=await Promise.allSettled([
+            get(ref(db,'clubData/membersPublic')).then(s=>s.val()||{}),
+            user.getIdToken().then(token=>fetch('/api/membership/directory',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{Authorization:'Bearer '+token}})).then(r=>{
+                if(!r.ok)throw Error('directory');return r.json();
+            })
+        ]);
+        if(current!==directorySequence||auth.currentUser?.uid!==user.uid)return;
+        if(roster.status==='fulfilled')directoryData.roster=roster.value;
+        if(proof.status==='fulfilled')directoryData.members=proof.value.members||{};
+        directoryPhase=proof.status==='rejected'||roster.status==='rejected'?'error':proof.value.partial?'partial':'ready';
+        renderDirectory();
+    }
+    el('memberDirectoryRefresh').addEventListener('click',()=>void refreshDirectory());
+    el('memberDirectorySearch').addEventListener('input',renderDirectory);
+    el('memberDirectoryFilter').addEventListener('change',renderDirectory);
+    const settingsWatch=new MutationObserver(()=>{
+        if(el('settingsDialog').open&&auth.currentUser?.uid===OWNER_UID&&directoryPhase==='idle')void refreshDirectory();
+    });
+    settingsWatch.observe(el('settingsDialog'),{attributes:true,attributeFilter:['open']});
     function renderRequests(requests) {
         const list = el('accessRequestsList');
         list.replaceChildren();
@@ -445,23 +509,29 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
 
         document.dispatchEvent(new CustomEvent('modern:display-account', { detail: user?.uid ?? null }));
         const currentGeneration = ++generation;
+        directorySequence++;directoryPhase='idle';directoryData={roles:{},requests:{},logins:{},members:{},roster:{}};renderDirectory();
         subscriptions.forEach(stop => stop()); subscriptions = [];
         stopAutoStatus?.(); stopAutoStatus = null;
         autoActive = false; autoReady = false;
         grant = null; request = null; requestReady = false;
         applyRole(resolveRole(user, null));
         if (!user) return;
+        void recordLogin(user,currentGeneration);
         const fail = error => { if (currentGeneration === generation) tell(errorMessage(error), true); };
         subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/requests/${user.uid}`), snapshot => {
             if (currentGeneration !== generation) return;
             request = snapshot.val(); requestReady = true; render();
         }, fail));
         if (user.uid === OWNER_UID) {
+            subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/loginDirectory`), snapshot => {
+                if (currentGeneration === generation) {directoryData.logins=snapshot.val()||{};renderDirectory();}
+            }, fail));
+            if(el('settingsDialog').open)void refreshDirectory();
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/roles`), snapshot => {
-                if (currentGeneration === generation) renderStaff(snapshot.val() || {});
+                if (currentGeneration === generation) {directoryData.roles=snapshot.val()||{};renderDirectory();}
             }, fail));
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/requests`), snapshot => {
-                if (currentGeneration === generation) renderRequests(snapshot.val() || {});
+                if (currentGeneration === generation) {directoryData.requests=snapshot.val()||{};renderRequests(directoryData.requests);renderDirectory();}
             }, fail));
         } else {
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/roles/${user.uid}`), snapshot => {

@@ -109,7 +109,20 @@ const rules = {
         }
     },
     accountAccess: {
+        loginDirectory: {
+            '.read': owner,
+            '$uid': {
+                '$method': {
+                    '.write': `(${self}) && newData.exists() && root.child('accountAccess/roles').child($uid).child('role').val() != 'revoked'`,
+                    '.validate': "newData.hasChildren(['at','email']) && (($method == 'google' && auth.token.firebase.sign_in_provider == 'google.com') || ($method == 'email' && auth.token.firebase.sign_in_provider == 'password') || (($method == 'kakao' || $method == 'naver') && auth.token.firebase.sign_in_provider == 'custom' && auth.token.modernProvider == $method))",
+                    at: {'.validate': "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 30000 && newData.val() == auth.token.auth_time * 1000 && (!data.exists() || newData.val() >= data.val())"},
+                    email: {'.validate': "newData.isString() && newData.val().length <= 254 && newData.val() == (auth.token.email == null ? '' : auth.token.email)"},
+                    '$other': {'.validate': false}
+                }
+            }
+        },
         memberAutoRoles: {
+            '.read': `(${owner}) && query.orderByKey && query.limitToFirst != null && query.limitToFirst <= 100`,
             '$uid': {
                 '.read': `(${self}) || (${owner})`,
                 '.write': `${verifier} && newData.exists() && $uid != 'modern_member_verify_service_v1' && root.child('accountAccess/roles').child($uid).child('role').val() != 'revoked'`,

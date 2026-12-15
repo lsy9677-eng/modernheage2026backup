@@ -31,7 +31,7 @@ export function verifiedRow(results,name,phone) {
  return {slot,id:m.id,name:m.name,phone:m.phone};
 }
 const out=(s,code)=>response(JSON.stringify({code}),s,{'Content-Type':'application/json; charset=utf-8'});
-function identityCall(action,body) {
+export function identityCall(action,body) {
  return fetch(API+action+'?key='+WEB_KEY,{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 }
 let service=null;
@@ -48,7 +48,7 @@ async function serviceToken(credentials) {
  service={signer:credentials.email,token:data.idToken,until:Date.now()+Math.min(Number(data.expiresIn)||3000,3500)*1000};
  return service.token;
 }
-function dbURL(token,path,params={}) {
+export function dbURL(token,path,params={}) {
  const u=new URL(path+'.json',DB);u.searchParams.set('auth',token);
  for(const [k,v] of Object.entries(params))u.searchParams.set(k,JSON.stringify(v));
  return u;
