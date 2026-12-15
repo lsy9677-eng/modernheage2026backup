@@ -5,7 +5,7 @@ export const callbackURL=base+'/api/social/naver/callback';
 export function naverConfig(env,{show=false}={}) {
  const signer=signerConfig(env), clientId=String(env.MODERN_NAVER_CLIENT_ID||''), secret=String(env.MODERN_NAVER_CLIENT_SECRET||'');
  const enabled=String(env.MODERN_NAVER_ENABLED||'')==='1';
- if((show&&!enabled)||!signer||!/^[A-Za-z0-9_-]{12,80}$/.test(clientId)||!/^[A-Za-z0-9_-]{10,128}$/.test(secret))return null;
+ if((show&&!enabled)||!signer||!/^[A-Za-z0-9_-]{12,80}$/.test(clientId)||!/^[!-~]{8,128}$/.test(secret))return null;
  return {...signer,clientId,secret};
 }
 export const stateCookie = value=>cookie+'='+value+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+(value?300:0);
