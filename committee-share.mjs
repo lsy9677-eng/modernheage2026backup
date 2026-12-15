@@ -28,7 +28,8 @@ export function verifiedOfficerNumber(person, match, current) {
  return mobileNumber(current.phone);
 }
 export function smsDraftUrl(text, apple=false, phone='') {
- return `sms:${mobileNumber(phone)}${apple?'&':'?'}body=${encodeURIComponent(text)}`;
+ const recipients=[...new Set((Array.isArray(phone)?phone:[phone]).map(mobileNumber).filter(Boolean))].join(',');
+ return `sms:${recipients}${apple?'&':'?'}body=${encodeURIComponent(text)}`;
 }
 export async function tryDeviceShare(nav, text) {
  const data={text};
@@ -39,4 +40,14 @@ export async function tryDeviceShare(nav, text) {
   // Resolving means the device accepted the handoff, not that a message was sent.
   return 'handed-off';
  }catch(e){return e?.name==='AbortError'?'cancelled':'unavailable';}
+}
+
+export function motionPurgePatch(id,motion) {
+ if(!/^[a-f0-9]{32}$/.test(id)||!motion?.people)throw new Error('invalid motion');
+ const patch={['committeeMotions/'+id]:null,['committeeAudience/'+id]:null,['committeeResponses/'+id]:null};
+ for(const token of Object.keys(motion.people)){
+  if(!/^[a-f0-9]{48}$/.test(token))throw new Error('invalid invite');
+  patch['committeeLinks/'+token]=null;
+ }
+ return patch;
 }

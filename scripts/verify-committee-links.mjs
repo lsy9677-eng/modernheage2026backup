@@ -56,9 +56,27 @@ try{
  await env.withSecurityRulesDisabled(async ctx=>set(ref(ctx.database(),'clubData/members_acc/12/status'),'남성'));
  await assertFails(set(ref(mgr,root+'/archivedAt'),serverTimestamp()));
  await assertFails(set(ref(mgr,root+'/title'),'retroactive edit'));
- await assertSucceeds(update(ref(mgr),{[root+'/closedAt']:serverTimestamp(),[root+'/archivedAt']:serverTimestamp()}));
+ const revision='2'.repeat(32), newToken='d'.repeat(48), newTitle='Corrected synthetic motion';
+ await assertSucceeds(update(ref(mgr),{
+   [root+'/closedAt']:serverTimestamp(),[root+'/archivedAt']:serverTimestamp(),
+   ['committeeMotions/'+revision]:{title:newTitle,body,mode,expiresAt,people:{[newToken]:persons[b]},createdAt:serverTimestamp(),createdBy:OWNER_UID},
+   ['committeeAudience/'+revision+'/12345']:newToken,
+   ['committeeLinks/'+newToken]:{...persons[b],motionId:revision,title:newTitle,body,mode,expiresAt}
+ }));
+ assert.equal((await assertSucceeds(get(ref(bea,'committeeLinks/'+newToken)))).val().title,newTitle);
  await assertFails(get(ref(bea,'committeeLinks/'+b)));
  await assertFails(set(ref(bea,responses+'/'+b),vote(b)));
  assert.equal((await get(ref(mgr,responses+'/'+a))).val().choice,'yes');
- console.log('Committee: login, unique roster identity, numeric IDs, audience privacy, no impersonation/duplicate/anonymous submission, old responses preserved, and archive gates passed.');
+ const purge={[root]:null,[audience]:null,[responses]:null,['committeeLinks/'+a]:null,['committeeLinks/'+b]:null,['committeeLinks/'+c]:null};
+ await assertFails(set(ref(mgr,root),null));
+ await assertFails(set(ref(mgr,responses),null));
+ await assertFails(set(ref(mgr,audience),null));
+ await assertFails(set(ref(mgr,'committeeLinks/'+a),null));
+ await assertFails(update(ref(amy),purge));
+ await assertSucceeds(update(ref(mgr),purge));
+ for(const p of Object.keys(purge))assert.equal((await assertSucceeds(get(ref(mgr,p)))).val(),null);
+ await assertFails(get(ref(amy,'committeeLinks/'+a)));
+ assert.equal((await get(ref(mgr,'committeeMotions/'+revision))).val().title,newTitle);
+
+ console.log('Committee: login, unique roster identity, numeric IDs, audience privacy, no impersonation/duplicate/anonymous submission, revision preservation, atomic manager purge, and unrelated motion preservation passed.');
 }finally{await env.cleanup();}

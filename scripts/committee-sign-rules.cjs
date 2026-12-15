@@ -13,12 +13,14 @@ module.exports = (manager, autoReader, autoGrant) => {
   const recipientId=`(${autoGrant}.child('id').val() + '')`;
   const audience=motion=>`root.child('committeeAudience').child(${motion}).child(${recipientId}).val()`;
   const matching=(motion,link)=>`(${autoReader}) && ${audience(motion)} == $token && ${link}.child('name').val() == ${recipientName}`;
+  const nextRoot='newData.parent().parent()';
+  const purging=(motion)=>`${admin} && !newData.exists() && root.child('committeeMotions').child(${motion}).exists() && !${nextRoot}.child('committeeMotions').child(${motion}).exists()`;
   const same = (a,b,fields) => fields.map(f=>`${a}.child('${f}').val() == ${b}.child('${f}').val()`).join(' && ');
   return {
     committeeMotions:{
       '.read':admin,
       '$id':{
-        '.write':id+' && '+create,
+        '.write':`${id} && ((${create}) || (${admin} && data.exists() && !newData.exists() && !${nextRoot}.child('committeeResponses').child($id).exists() && !${nextRoot}.child('committeeAudience').child($id).exists()))`,
         ...val(required('title','body','mode','expiresAt','people','createdAt','createdBy')),
         title:max(100),body:max(4000),mode,expiresAt:expiry,
         auditYear:val("newData.isString() && newData.val().matches(/^20[0-9]{2}$/)"),
@@ -31,6 +33,7 @@ module.exports = (manager, autoReader, autoGrant) => {
     committeeAudience:{
       '$id':{
         '.read':id+' && '+admin,
+        '.write':`${id} && (${purging('$id')})`,
         '$member':{
           '.read':`${id} && (${autoReader}) && $member == ${recipientId}`,
           '.write':`${id} && $member.matches(/^[A-Za-z0-9_-]{1,60}$/) && ${create}`,
@@ -41,7 +44,7 @@ module.exports = (manager, autoReader, autoGrant) => {
     committeeLinks:{
       '$token':{
         '.read':`${token} && (${admin} || (${matching("data.child('motionId').val()", 'data')} && data.exists() && ${lm}.exists() && !${lm}.child('closedAt').exists() && data.child('expiresAt').val() > now && !root.child('committeeResponses').child(data.child('motionId').val()).child($token).exists()))`,
-        '.write':token+' && '+create,
+        '.write':`${token} && ((${create}) || (data.exists() && ${purging("data.child('motionId').val()")}))`,
         ...val(required('motionId','title','body','mode','expiresAt','name','role')),
         motionId:val("newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"),title:max(100),body:max(4000),mode,expiresAt:expiry,
         name:max(60),role:max(40),'$other':val(false)
@@ -50,6 +53,7 @@ module.exports = (manager, autoReader, autoGrant) => {
     committeeResponses:{
       '$id':{
         '.read':id+' && '+admin,
+        '.write':`${id} && (${purging('$id')})`,
         '$token':{
           '.read':`${id} && ${token} && ${matching('$id',l)}`,
           '.write':`${id} && ${token} && ${matching('$id',l)} && !data.exists() && newData.exists() && ${l}.child('motionId').val() == $id && ${m}.exists() && !${m}.child('closedAt').exists() && ${m}.child('expiresAt').val() > now && ${l}.child('expiresAt').val() > now && ${m}.child('people').child($token).exists() && ${same(l,m,['title','body','mode','expiresAt'])}`,
