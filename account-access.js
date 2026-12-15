@@ -1,7 +1,7 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
-import {directoryRows, sessionLogin} from './account-directory.mjs?v=20261215_member_admin';
+import {directoryRows, directoryCategory, sessionLogin} from './account-directory.mjs?v=20261216_directory';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_member_admin';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261216_directory';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -408,23 +408,74 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             loginSessions.add(mark);
         } catch {}
     }
+    const directoryGroups={all:'전체',member:'일반회원',audit:'감사',executive:'임원진',other:'권한 확인'};
+    let directoryGroup='all';
+    function directoryNode(tag, className, value) {
+        const node=document.createElement(tag);
+        if(className)node.className=className;
+        if(value)node.textContent=value;
+        return node;
+    }
+    function directoryCard(item, actions, expanded) {
+        const card=directoryNode('details','member-directory-card');
+        card.dataset.account=item.uid;
+        card.dataset.group=directoryCategory(item);
+        card.name='member-account-detail';
+        if(expanded)card.open=true;
+        const summary=directoryNode('summary','member-directory-summary');
+        const top=directoryNode('span','member-directory-identity');
+        const title=directoryNode('span','member-directory-name-line');
+        const label=card.dataset.group==='other'?(directoryLabels[item.state]||'권한 없음'):directoryGroups[card.dataset.group];
+        title.append(directoryNode('strong','member-directory-name',item.name),directoryNode('span','member-directory-badge',label));
+        const staffTitle=item.rosterRole||(item.state==='owner'?'관리자':['treasurer','director'].includes(item.state)?directoryLabels[item.state]:'');
+        if(staffTitle&&staffTitle!==label)title.append(directoryNode('span','member-directory-position',staffTitle));
+        top.append(title);
+        const meta=directoryNode('span','member-directory-meta');
+        if(['audit','executive'].includes(card.dataset.group)&&['auto','viewer'].includes(item.state))
+            meta.append(directoryNode('span','member-directory-login','앱: 열람 전용'));
+        else if(item.rosterRole&&['auditor','treasurer','director'].includes(item.state)&&item.rosterRole!==directoryLabels[item.state])
+            meta.append(directoryNode('span','member-directory-login','앱: '+directoryLabels[item.state]));
+        meta.append(directoryNode('span','member-directory-login',item.methods.join(' · ')||'로그인 방식 미확인'),
+            directoryNode('span','member-directory-date',item.lastAt?'최근 로그인 '+timeLocal.format(item.lastAt):'최근 로그인 미기록'));
+        top.append(meta);
+        summary.append(top,directoryNode('span','member-directory-chevron'));
+        const pane=directoryNode('div','member-directory-pane');
+        const access=item.state==='auto'?'일반회원 · 명부 자동 열람':item.state==='viewer'?'일반회원 · 수동 승인':directoryLabels[item.state]||'권한 없음';
+        pane.append(directoryNode('p','member-directory-fact','앱 권한: '+access),
+            directoryNode('p','member-directory-fact',item.email?'이메일: '+item.email:'이메일: 미제공'));
+        if(item.memberStatus)pane.append(directoryNode('p','member-directory-fact','명부 상태: '+item.memberStatus));
+        if(actions.length) {
+            const tools=directoryNode('div','member-directory-actions');
+            tools.append(...actions);
+            pane.append(tools);
+        }
+        card.append(summary,pane);
+        return card;
+    }
     function renderDirectory() {
         const list=el('staffList'), info=el('memberDirectoryHint');
+        const expanded=list.querySelector('details[open]')?.dataset.account;
         list.replaceChildren();
         if (auth.currentUser?.uid!==OWNER_UID) { info.textContent='';return; }
         const rows=directoryRows({...directoryData,ownerUid:OWNER_UID,ownerName:auth.currentUser.displayName||'관리자'});
         const key=el('memberDirectorySearch').value.trim().toLocaleLowerCase('ko');
         const filter=el('memberDirectoryFilter').value;
-        const shown=rows.filter(item=>(filter==='every'||(filter==='all'&&item.state!=='revoked')||(filter==='requested'&&['requested','pending','inactive'].includes(item.state))||(filter==='revoked'&&item.state==='revoked'))&&
-            (!key||[item.name,item.email,directoryLabels[item.state],...item.methods].join(' ').toLocaleLowerCase('ko').includes(key)));
-        const readNote=({idle:'기존 회원까지 확인하려면 목록을 불러오세요.',loading:'명부 확인 계정을 불러오는 중…',partial:'일부 명부 확인 계정만 불러왔습니다.',error:'명부 확인 목록 전체를 불러오지 못했습니다. 다시 시도해 주세요.'})[directoryPhase]||'';
-        info.textContent=`표시 ${shown.length}명 · 삭제·차단 ${rows.filter(x=>x.state==='revoked').length}명`+(readNote?' · '+readNote:'');
-        if(!shown.length){list.textContent='해당하는 계정이 없습니다.';return;}
+        const filtered=rows.filter(item=>(filter==='every'||(filter==='all'&&item.state!=='revoked')||(filter==='requested'&&['requested','pending','inactive'].includes(item.state))||(filter==='revoked'&&item.state==='revoked'))&&
+            (!key||[item.name,item.email,item.rosterRole,directoryLabels[item.state],directoryGroups[directoryCategory(item)],...item.methods].join(' ').toLocaleLowerCase('ko').includes(key)));
+        const counts={all:filtered.length,member:0,audit:0,executive:0,other:0};
+        for(const item of filtered) counts[directoryCategory(item)]++;
+        for(const button of el('memberDirectoryGroups').querySelectorAll('button')) {
+            button.setAttribute('aria-pressed',String(button.dataset.directoryGroup===directoryGroup));
+            button.querySelector('b').textContent=String(counts[button.dataset.directoryGroup]);
+        }
+        const order={executive:0,audit:1,member:2,other:3};
+        const shown=filtered.filter(item=>directoryGroup==='all'||directoryGroup===directoryCategory(item))
+            .sort((a,b)=>Number(b.state==='owner')-Number(a.state==='owner')||order[directoryCategory(a)]-order[directoryCategory(b)]);
+        const readNote=({idle:'기존 회원까지 확인하려면 새로고침하세요.',loading:'명부 확인 계정을 불러오는 중…',partial:'일부 명부 확인 계정만 불러왔습니다.',error:'명부 확인 목록 전체를 불러오지 못했습니다. 다시 시도해 주세요.'})[directoryPhase]||'';
+        info.textContent=`계정 ${shown.length}개 표시`+(readNote?' · '+readNote:'');
+        if(!shown.length){list.append(directoryNode('p','member-directory-empty','조건에 맞는 계정이 없습니다.'));return;}
         for(const item of shown) {
             const identity=item.uid===OWNER_UID, actions=[];
-            const label=directoryLabels[item.state]||'권한 없음';
-            const recent=item.lastAt ? `최근 로그인 ${timeLocal.format(item.lastAt)} · ${item.lastMethod}` : '최근 로그인 미기록';
-            const context=`${label} · 로그인: ${item.methods.join(' / ')||'미확인'} · ${recent}`+(item.memberStatus?' · 명부 '+item.memberStatus:'');
             if(!identity){
                 const rolePicker=document.createElement('select');
                 rolePicker.setAttribute('aria-label',`${item.name} 권한 변경`);
@@ -454,7 +505,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                     await sendPasswordResetEmail(auth,item.email);tell('비밀번호 설정 메일을 요청했습니다.');
                 }));
             }
-            list.append(accountRow(item,context,actions));
+            list.append(directoryCard(item,actions,item.uid===expanded));
         }
     }
     async function refreshDirectory(){
@@ -475,7 +526,14 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     }
     el('memberDirectoryRefresh').addEventListener('click',()=>void refreshDirectory());
     el('memberDirectorySearch').addEventListener('input',renderDirectory);
-    el('memberDirectoryFilter').addEventListener('change',renderDirectory);
+    el('memberDirectoryFilter').addEventListener('change',()=>{
+        directoryGroup='all';renderDirectory();
+    });
+    el('memberDirectoryGroups').addEventListener('click',event=>{
+        const button=event.target.closest('button[data-directory-group]');
+        if(!button)return;
+        directoryGroup=button.dataset.directoryGroup;renderDirectory();
+    });
     const settingsWatch=new MutationObserver(()=>{
         if(el('settingsDialog').open&&auth.currentUser?.uid===OWNER_UID&&directoryPhase==='idle')void refreshDirectory();
     });
@@ -510,7 +568,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
 
         document.dispatchEvent(new CustomEvent('modern:display-account', { detail: user?.uid ?? null }));
         const currentGeneration = ++generation;
-        directorySequence++;directoryPhase='idle';directoryData={roles:{},requests:{},logins:{},members:{},roster:{}};renderDirectory();
+        directoryGroup='all';directorySequence++;directoryPhase='idle';directoryData={roles:{},requests:{},logins:{},members:{},roster:{}};renderDirectory();
         subscriptions.forEach(stop => stop()); subscriptions = [];
         stopAutoStatus?.(); stopAutoStatus = null;
         autoActive = false; autoReady = false;

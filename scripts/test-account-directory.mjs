@@ -36,3 +36,21 @@ test('Directory request requires owner authorization and returns projected data 
   assert.deepEqual(await res.json(),{members:{historic:{id:'m_historic',name:'기존 회원'}},partial:false});
  }finally{globalThis.fetch=original;}
 });
+
+test('Role badges distinguish app privileges from confirmed positions in the roster',async()=>{
+ const {directoryCategory}=await import('../account-directory.mjs');
+ const {head, advisor, audit, missed, blocked}=Object.fromEntries(directoryRows({
+  roles:{blocked:{role:'revoked'},missed:{role:'viewer',name:'Chair'}},
+  members:{head:{id:1,name:'Chair'},advisor:{id:2,name:'Former'},audit:{id:3,name:'Auditor'},blocked:{id:1,name:'Chair'}},
+  roster:[{id:1,name:'Chair',role:'회장',status:'남성'},{id:2,name:'Former',role:'전년회장',status:'남성'},{id:3,name:'Auditor',role:'감사',status:'남성'}]
+ }).map(x=>[x.uid,x]));
+ assert.equal(head.state,'auto');
+ assert.equal(head.rosterRole,'회장');
+ assert.equal(directoryCategory(head),'executive');
+ assert.equal(directoryCategory(advisor),'member');
+ assert.equal(directoryCategory(audit),'audit');
+ assert.equal(directoryCategory(missed),'member');
+ assert.equal(directoryCategory(blocked),'other');
+ assert.equal(directoryCategory({state:'auditor'}),'audit');
+ assert.equal(directoryCategory({state:'director'}),'executive');
+});

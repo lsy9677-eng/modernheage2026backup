@@ -77,14 +77,23 @@ export function createSettingsPage({ preview = false } = {}) {
         <div class="card"><div class="settings-heading">내 계정</div><div class="account-summary"><span id="settingsAccountRole" class="account-role">방문자</span><span id="settingsAccountEmail"></span></div><div class="settings-actions"><button type="button" class="btn-sub" id="settingsOpenAccount">로그인·신청 상태 확인</button></div></div>
         <div class="card"><div class="settings-heading">휴대폰 일정 알림</div><p class="settings-description">휴대폰 캘린더에 일정을 저장하고 전날·당일 알림을 받으세요. 별도 서버 요금제 없이 사용할 수 있습니다.</p><button class="btn-sub" type="button" data-dismiss-settings onclick="openCalendarReminders()">캘린더에 저장·알림 설정</button></div>
         <div class="card owner-only" id="accessApprovalCard" hidden>
-            <div class="settings-heading">회원 관리</div>
-            <p class="settings-description">로그인 방법·최근 로그인·현재 권한을 확인합니다. 최근 로그인은 실시간 접속 표시가 아닙니다.</p>
-            <div class="settings-actions"><button class="btn-sub" type="button" id="memberDirectoryRefresh">회원 목록 불러오기</button></div>
-            <label for="memberDirectorySearch">검색</label><input id="memberDirectorySearch" type="search" placeholder="이름·이메일·로그인 방법·권한 검색" autocomplete="off">
-            <label for="memberDirectoryFilter">표시할 계정</label><select id="memberDirectoryFilter"><option value="all">삭제된 계정 제외</option><option value="requested">권한 대기</option><option value="revoked">삭제·차단된 계정</option><option value="every">전체 계정</option></select>
+            <div class="member-directory-head">
+                <div><h3 class="settings-heading">회원 관리</h3><p class="settings-description">직책과 앱 권한을 각각 확인하세요.</p></div>
+                <button class="btn-sub" type="button" id="memberDirectoryRefresh">↻ 새로고침</button>
+            </div>
+            <div id="memberDirectoryGroups" class="member-directory-groups" role="group" aria-label="회원 구분">
+                <button type="button" data-directory-group="all" aria-pressed="true">전체 <b>0</b></button>
+                <button type="button" data-directory-group="member" aria-pressed="false">일반회원 <b>0</b></button>
+                <button type="button" data-directory-group="audit" aria-pressed="false">감사 <b>0</b></button>
+                <button type="button" data-directory-group="executive" aria-pressed="false">임원진 <b>0</b></button>
+            </div>
+            <div class="member-directory-filters">
+                <label for="memberDirectorySearch">검색<input id="memberDirectorySearch" type="search" placeholder="이름·이메일·직책·로그인 방식" autocomplete="off"></label>
+                <label for="memberDirectoryFilter">계정 상태<select id="memberDirectoryFilter"><option value="all">차단 제외</option><option value="requested">승인·확인 대기</option><option value="revoked">삭제·차단</option><option value="every">전체 계정</option></select></label>
+            </div>
             <p id="memberDirectoryHint" class="settings-description" role="status"></p>
-            <div id="staffList" aria-live="polite">회원 목록을 불러오고 있습니다.</div>
-            <details><summary>권한 신청 및 이메일 계정 만들기</summary>
+            <div id="staffList">회원 목록을 불러오고 있습니다.</div>
+            <details class="member-directory-extra"><summary>권한 신청 및 이메일 계정 만들기</summary>
             <p class="settings-description">직접 만든 계정은 본인 이메일에서 비밀번호를 설정합니다.</p>
             <div id="accessRequestsList" aria-live="polite"></div>
             <form id="staffCreateForm">
