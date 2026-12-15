@@ -2,6 +2,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
 import {canManage,resolveRole} from './access-policy.js?v=20261215_social';
+import {inviteMessage,smsDraftUrl,tryDeviceShare} from './committee-share.mjs?v=20261215_invite_share';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
 const r=path=>ref(db,path), read=async path=>(await get(r(path))).val();
@@ -15,6 +16,39 @@ function elt(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.t
 function button(text,fn,cls='secondary'){const b=elt('button',text,cls);b.type='button';b.onclick=fn;return b;}
 async function copy(text){try{await navigator.clipboard.writeText(text);status('개별 링크를 복사했습니다. 해당 임원에게만 보내주세요.');}catch{status('자동 복사가 되지 않았습니다. 표시된 주소를 선택해 복사해 주세요.');}}
 function inviteUrl(token){const u=new URL(location.pathname,location.origin);u.hash=new URLSearchParams({invite:token});return u.href;}
+function showShareDraft(kind, text, name){
+ const dialog=$('shareDraft'), sms=kind==='sms';
+ const apple=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+ $('shareHeading').textContent=`${name}님에게 ${sms?'문자':'카카오톡'} 보내기`;
+ $('shareTip').textContent=sms?'문자 앱에서 받는 사람을 골라 직접 전송하세요. 내용이 자동으로 들어가지 않으면 메시지를 복사해 붙여넣으세요.':'메시지를 복사한 뒤 카카오톡에서 해당 임원의 1:1 대화에 붙여넣으세요.';
+ $('shareText').value=text;$('shareStatus').textContent='';
+ $('shareSms').hidden=!sms;
+ if(sms)$('shareSms').href=smsDraftUrl(text,apple);else $('shareSms').removeAttribute('href');
+ if(!dialog.open)dialog.showModal();
+ if(sms&&(apple||/Android/i.test(navigator.userAgent)))$('shareSms').click();
+}
+$('shareClose').onclick=()=>$('shareDraft').close();
+$('shareDraft').addEventListener('close',()=>{
+ $('shareText').value='';$('shareStatus').textContent='';$('shareSms').removeAttribute('href');
+});
+$('shareCopy').onclick=async()=>{
+ const message=$('shareText'); const text=message.value;
+ if(!text)return;
+ try{await navigator.clipboard.writeText(text);$('shareStatus').textContent='메시지를 복사했습니다. 해당 임원 1명에게만 보내 주세요.';}
+ catch{message.focus();message.select();$('shareStatus').textContent='자동 복사가 되지 않았습니다. 선택한 메시지를 복사해 주세요.';}
+};
+async function shareInvite(kind, m, person, url){
+ if(!activeManager||m.closedAt||Date.now()>=m.expiresAt)return status('이미 마감된 안건입니다.');
+ const text=inviteMessage(person,kst.format(m.expiresAt),url);
+ if(kind==='kakao') {
+  status('공유 목록에서 카카오톡과 해당 임원의 1:1 대화를 선택하세요.');
+  const result=await tryDeviceShare(navigator,text);
+  if(result==='cancelled')return status('공유를 취소했습니다.');
+  if(result==='handed-off')return;
+  if(!activeManager)return;
+ }
+ showShareDraft(kind,text,person.name);
+}
 function input(label,name,value,limit){const e=elt('label',label), n=document.createElement('input');n.name=name;n.value=value||'';n.required=true;n.maxLength=limit;e.append(n);return e;}
 function addRow(m={}){if($('recipients').children.length>=20)return status('한 안건에 최대 20명입니다.');const d=elt('div',null,'row');d.append(input('임원 이름','name',m.name,60),input('직책','role',m.role,40),button('빼기',()=>d.remove()));$('recipients').append(d);}
 function report(m,votes,finalized=false){
@@ -86,7 +120,12 @@ async function showMotions(){
       const vote=responses[key], line=elt('div',null,'row');
       line.append(elt('strong',`${person.role} ${person.name}`));
       if(vote){line.append(elt('span',`${choices[vote.choice]} · ${kst.format(vote.at)}`));if(vote.memo)line.append(elt('p',vote.memo,'pre'));}
-      else if(!m.closedAt&&Date.now()<m.expiresAt){const url=inviteUrl(key), field=document.createElement('input');field.readOnly=true;field.value=url;field.setAttribute('aria-label',`${person.name} 서명 링크`);line.append(field,button('개별 링크 복사',()=>copy(url)));}
+      else if(!m.closedAt&&Date.now()<m.expiresAt){
+       const url=inviteUrl(key), field=document.createElement('input'), actions=elt('div',null,'tools');
+       field.readOnly=true;field.value=url;field.setAttribute('aria-label',`${person.name} 서명 링크`);
+       actions.append(button('개별 링크 복사',()=>copy(url)),button('문자 보내기',()=>shareInvite('sms',m,person,url)),button('카카오톡 보내기',()=>shareInvite('kakao',m,person,url),'kakao-button'));
+       line.classList.add('invite-row');line.append(field,actions);
+      }
       else line.append(elt('span','미응답'));
       area.append(line);
      }
@@ -129,7 +168,7 @@ if(invite!==null){void showInvite(invite);}else{
  let roster=[];
  $('roster').onchange=e=>{if(e.target.value!=='')addRow(roster[Number(e.target.value)]);e.target.value='';};
  onAuthStateChanged(auth,async user=>{
-   viewer=user;activeManager=false;$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
+   viewer=user;activeManager=false;if($('shareDraft').open)$('shareDraft').close();$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
    let grant=null;
    if(user)try{grant=await read('accountAccess/roles/'+user.uid);}catch{}
    if(user!==viewer)return;
