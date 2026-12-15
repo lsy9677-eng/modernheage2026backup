@@ -15,7 +15,8 @@ export function naverRedirect(social) {
  return response(null,303,{Location:url.toString(),'Set-Cookie':stateCookie('')});
 }
 export async function naverRedeem(c,code,state) {
- const form=new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,code,state,redirect_uri:callbackURL});
+ // NAVER's legacy /oauth2.0/token contract accepts code and state; redirect_uri is sent at authorization.
+ const form=new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,code,state});
  let token;
  try {
    let r;
