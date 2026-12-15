@@ -1,3 +1,4 @@
+import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
 import {directoryRows, sessionLogin} from './account-directory.mjs?v=20261215_member_admin';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261215_member_admin';
@@ -503,7 +504,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     function watchUser(user) {
         if(user) {
             let returnTo='';
-            try{returnTo=popCommitteeReturn(window.sessionStorage);}catch{}
+            try{const committee=popCommitteeReturn(window.sessionStorage),monthly=popMonthlyReturn(window.sessionStorage);returnTo=committee||monthly;}catch{}
             if(returnTo){location.replace(returnTo);return;}
         }
 

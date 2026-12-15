@@ -33,5 +33,18 @@ try {
  await assertFails(read(kakao,ledger));
  await assertSucceeds(read(owner,ledger));
  await assertSucceeds(read(anonymous,'matchData'));
+ const matchTest='matchData/clubData/tierNames/A';
+ await assertFails(write(anonymous,matchTest,'테스트'));
+ await assertFails(write(google,matchTest,'테스트'));
+ await assertSucceeds(write(owner,role,grant('viewer')));
+ await assertFails(write(kakao,matchTest,'테스트'));
+ await assertSucceeds(write(owner,role,grant('treasurer')));
+ await assertFails(write(kakao,matchTest,'테스트'));
+ await assertSucceeds(write(owner,role,grant('director')));
+ await assertSucceeds(write(kakao,matchTest,'테스트'));
+ await assertSucceeds(read(kakao,'clubData/membersPublic'));
+ await assertFails(write(kakao,ledger+'/monthly-test',{test:true}));
+ await assertSucceeds(write(owner,role,grant('revoked')));
+ await assertFails(write(kakao,matchTest,'테스트'));
  console.log('Role boundaries, linked owner identity, email-less applicant, approval and revocation passed.');
 } finally { await env.cleanup(); }
