@@ -1,0 +1,62 @@
+const PROJECT = 'modern-account-2026';
+const PRODUCTION = 'https://modern-app.pages.dev';
+const HEADER = { 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer', 'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY' };
+const enc = new TextEncoder();
+function b64(bytes) { return btoa(String.fromCharCode(...bytes)).replace(/=+$/,'').replaceAll('+','-').replaceAll('/','_'); }
+export function random() { return b64(crypto.getRandomValues(new Uint8Array(32))); }
+export const trustedOrigin = request => new URL(request.url).origin === PRODUCTION;
+export const config = env => {
+ const email = String(env.MODERN_FIREBASE_SIGNER_EMAIL || '');
+ const pem = String(env.MODERN_FIREBASE_SIGNER_KEY || '').replaceAll('\\n','\n').trim();
+ const clientId = String(env.MODERN_KAKAO_CLIENT_ID || '');
+ const secret = String(env.MODERN_KAKAO_CLIENT_SECRET || '');
+ return email.endsWith('@' + PROJECT + '.iam.gserviceaccount.com') &&
+     pem.startsWith('-----BEGIN PRIVATE KEY-----') &&
+     /^[a-f0-9]{32}$/i.test(clientId) && secret.length >= 12
+   ? { email, pem, clientId, secret } : null;
+};
+export const cookieName = '__Host-modern-kakao-state';
+export const setState = state => cookieName + '=' + state + '; Path=/; Max-Age=' + (state ? '300' : '0') + '; HttpOnly; Secure; SameSite=Lax';
+export const getState = request => request.headers.get('Cookie')?.split(';').map(x=>x.trim()).find(x=>x.startsWith(cookieName+'='))?.slice(cookieName.length+1) || '';
+export function validState(a,b) {
+ if (!/^[\w-]{43}$/.test(a) || !/^[\w-]{43}$/.test(b)) return false;
+ let diff=0; for(let i=0;i<a.length;i++) diff |= a.charCodeAt(i)^b.charCodeAt(i); return diff===0;
+}
+export const callback = PRODUCTION + '/api/social/kakao/callback';
+export function response(body, status, headers={}) { return new Response(body,{status,headers:{...HEADER,...headers}}); }
+export function restart(code) {
+ const target = new URL('/?login=1',PRODUCTION); target.searchParams.set('social',code);
+ return response(null,303,{'Location':target.toString(),'Set-Cookie':setState('')});
+}
+export async function redeem(c, code) {
+ const form = new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.secret,redirect_uri:callback,code});
+ const exchange = await fetch('https://kauth.kakao.com/oauth/token',{method:'POST',body:form,redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!exchange.ok) throw Error('exchange failed');
+ const token = (await exchange.json()).access_token;
+ if(typeof token !== 'string' || !token || token.length > 4096) throw Error('missing token');
+ const identity = await fetch('https://kapi.kakao.com/v2/user/me',{headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
+ if(!identity.ok) throw Error('identity failed');
+ const data = await identity.text();
+ // Kakao IDs are 64-bit integers: keep exact decimal text rather than rounding in JavaScript.
+ const directId = data.match(/^\s*\{\s*"id"\s*:\s*("?)([1-9]\d{0,19})\1\s*(?:,|\})/)?.[2];
+ const id = JSON.parse(data)?.id;
+ const subject = directId || (typeof id==='string' && /^[1-9]\d{0,19}$/.test(id) ? id : Number.isSafeInteger(id)&&id>0 ? String(id) : '');
+ if(!subject) throw Error('missing subject');
+ return await sign(c,subject);
+}
+async function sign(c, subject) {
+ const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode('modern/kakao/'+c.clientId+'/'+subject)));
+ const uid = 'mk_'+b64(hash);
+ const now = Math.floor(Date.now()/1000);
+ const payload = {iss:c.email,sub:c.email,aud:'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit',iat:now,exp:now+300,uid,claims:{modernProvider:'kakao'}};
+ const compact = b64(enc.encode(JSON.stringify({alg:'RS256',typ:'JWT'})))+'.'+b64(enc.encode(JSON.stringify(payload)));
+ const material = Uint8Array.from(atob(c.pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,'')),x=>x.charCodeAt(0));
+ const key = await crypto.subtle.importKey('pkcs8',material,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+ const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc.encode(compact));
+ return compact+'.'+b64(new Uint8Array(sig));
+}
+export function finish(token) {
+ if(!/^[-\w]+\.[-\w]+\.[-\w]+$/.test(token)) throw Error('invalid handoff');
+ const html = '<!doctype html><html lang="ko"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>모던 회계 카카오 로그인</title><p>카카오 계정을 확인하고 있습니다.</p><template id="social-token">'+token+'</template><script type="module" src="/social-redeem.mjs"></script></html>';
+ return response(html,200,{'Content-Type':'text/html; charset=utf-8','Set-Cookie':setState(''),'Content-Security-Policy':"default-src 'none'; script-src 'self' https://www.gstatic.com; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"});
+}

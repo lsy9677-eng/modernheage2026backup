@@ -1,9 +1,9 @@
-import { createSettingsPage } from './settings-view.js?v=20261215_social';
+import { createSettingsPage } from './settings-view.js?v=20261215_kakao_bridge';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
     onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification,
-    updatePassword, reauthenticateWithCredential, EmailAuthProvider, signInWithPopup, linkWithPopup, GoogleAuthProvider, OAuthProvider
+    updatePassword, reauthenticateWithCredential, EmailAuthProvider, signInWithPopup, linkWithPopup, GoogleAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { ref, get, set, onValue, update, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
 import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest, getAuditIdentity } from './access-policy.js?v=20261215_social';
@@ -14,7 +14,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
     const googleEnabled = false; // Enable after the live Google provider is configured.
-    const kakaoEnabled = false; // Turn on after firebase oidc.kakao is verified.
+    let kakaoEnabled = false;
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
     const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
@@ -149,7 +149,6 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('accountPasswordCard').hidden = !providers.includes('password');
         el('googleSignIn').hidden = !googleEnabled;
         el('kakaoSignIn').hidden = !kakaoEnabled;
-        el('linkKakao').hidden = !kakaoEnabled || providers.includes('oidc.kakao');
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = roleDescriptions[role] || '';
         const showRequest = !!user && role === 'pending';
@@ -184,9 +183,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
 
     function social(providerName, linking) {
         return () => perform(async () => {
-            if (providerName === 'kakao' ? !kakaoEnabled : !googleEnabled) return;
-            const provider = providerName === 'google' ? new GoogleAuthProvider() : new OAuthProvider('oidc.kakao');
-            if (providerName === 'google') provider.setCustomParameters({ prompt: 'select_account' });
+            if (!googleEnabled) return;
+            const provider = new GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
             if (linking) {
                 const user = auth.currentUser;
                 if (!user) return;
@@ -201,10 +200,17 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             }
         });
     }
-    for (const [id, provider, linking] of [['googleSignIn','google',false],['kakaoSignIn','kakao',false],['linkGoogle','google',true],['linkKakao','kakao',true]]) {
+    for (const [id, provider, linking] of [['googleSignIn','google',false],['linkGoogle','google',true]]) {
         el(id).addEventListener('click', social(provider, linking));
     }
 
+    el('kakaoSignIn').addEventListener('click', () => {
+        if (kakaoEnabled && !auth.currentUser) location.assign('/api/social/kakao/login');
+    });
+    fetch('/api/social/status', {cache:'no-store',credentials:'same-origin'})
+        .then(r => r.ok ? r.json() : null)
+        .then(data => { kakaoEnabled = data?.kakao === true; if (kakaoEnabled) render(); })
+        .catch(() => {});
     el('accountLoginForm').addEventListener('submit', event => {
         event.preventDefault();
         perform(async () => { await signInWithEmailAndPassword(auth, el('accountLoginEmail').value.trim(), el('accountLoginPassword').value); el('accountLoginPassword').value = ''; tell('로그인했습니다. 계정 권한을 확인하고 있습니다.'); });
@@ -402,8 +408,13 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     }
     onAuthStateChanged(auth, watchUser);
     render();
-    if (new URLSearchParams(location.search).get('login') === '1') {
-        history.replaceState(null, '', location.pathname);
+    const incoming = new URLSearchParams(location.search);
+    if (incoming.get('login') === '1') {
+        const social = incoming.get('social');
+        incoming.delete('login'); incoming.delete('social');
+        history.replaceState(null, '', location.pathname + (incoming.size ? '?' + incoming : '') + location.hash);
         window.openAccountDialog();
+        const messages = {ok:'카카오로 로그인했습니다. 아직 권한이 없다면 신청해 주세요.',canceled:'카카오 로그인을 취소했습니다.',expired:'로그인 화면이 만료됐습니다. 카카오 로그인을 다시 눌러주세요.',unavailable:'카카오 로그인이 아직 준비되지 않았습니다.',failed:'카카오 로그인을 완료하지 못했습니다. 잠시 후 다시 시도해주세요.','signed-in':'이미 로그인된 계정을 유지했습니다. 다른 계정은 로그아웃한 뒤 로그인해 주세요.'};
+        if (Object.hasOwn(messages,social)) tell(messages[social],social !== 'ok' && social !== 'signed-in');
     }
 }

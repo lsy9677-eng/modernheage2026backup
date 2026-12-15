@@ -10,7 +10,7 @@ export function createSettingsPage({ preview = false } = {}) {
         </div>
         <div id="accessMessage" class="access-message" role="status" aria-live="polite" hidden></div>
         <div id="loginPanel" role="tabpanel" aria-labelledby="loginModeTab">
-            <p class="settings-description">이메일 계정으로 로그인하거나 위의 소셜 로그인 버튼을 이용하세요. 관리자가 만들어 준 계정은 메일로 받은 링크에서 비밀번호를 먼저 정해주세요.</p>
+            <p class="settings-description">기존 이메일 계정으로 로그인할 수 있습니다. 관리자가 만들어 준 계정은 메일로 받은 링크에서 비밀번호를 먼저 정해주세요.</p>
             <div class="settings-actions" aria-label="소셜 로그인"><button type="button" class="btn-sub" id="googleSignIn" hidden>Google로 로그인</button><button type="button" class="btn-sub" id="kakaoSignIn" hidden>카카오 로그인</button></div>
             <form id="accountLoginForm">
                 <label for="accountLoginEmail">이메일</label><input id="accountLoginEmail" type="email" autocomplete="username" required>
@@ -40,7 +40,7 @@ export function createSettingsPage({ preview = false } = {}) {
                 <button class="btn-sub" type="button" id="sendAuditVerification">이메일 확인 링크 보내기</button>
                 <button class="btn-sub" type="button" id="reloadAuditVerification">확인 완료</button>
             </div>
-            <div class="settings-actions"><button type="button" class="btn-sub" id="linkGoogle" hidden>기존 계정에 Google 연결</button><button type="button" class="btn-sub" id="linkKakao" hidden>기존 계정에 카카오 연결</button></div>
+            <div class="settings-actions"><button type="button" class="btn-sub" id="linkGoogle" hidden>기존 계정에 Google 연결</button></div>
             <div class="settings-actions"><button type="button" class="btn-sub" id="btnLogin">로그아웃</button></div>
         </div>
         <div id="roleRequestCard" class="request-status-card" hidden>
