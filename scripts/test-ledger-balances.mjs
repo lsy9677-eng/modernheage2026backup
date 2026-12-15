@@ -45,14 +45,16 @@ test('ledger renders income on the left, expenses in the middle and balance last
     const code=html.slice(html.indexOf('window.renderLedger ='),html.indexOf('window.goLedgerPage ='));
     const a={...row(1,'2026-01-01','income',80000,'회비'),desc:'수입 예시'};
     const b={...row(2,'2026-01-02','expense',20000,'기타지출'),desc:'지출 예시'};
-    const el=Object.fromEntries(['ledgerSearch','ledgerList','ledgerSummary','ledgerBalanceHint'].map(id=>[id,{innerHTML:'',value:'',appendChild(node){this.innerHTML+=node.innerHTML;}}]));
+    const types=[];
+    const el=Object.fromEntries(['ledgerSearch','ledgerList','ledgerSummary','ledgerBalanceHint'].map(id=>[id,{innerHTML:'',value:'',appendChild(node){types.push(node.dataset.ledgerType);this.innerHTML+=node.innerHTML;}}]));
     const context={
         window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
-        document:{getElementById:id=>el[id],createElement:()=>({style:{}})},
+        document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
         ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
         getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
     };
     vm.runInNewContext(code+'\nwindow.renderLedger()',context);
+    assert.deepEqual(types,['expense','income']);
     const out=el.ledgerList.innerHTML;
     const [expense,income]=out.split('<div class="ledger-amount-grid">').slice(1);
     for(const rendered of [expense,income])

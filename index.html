@@ -737,7 +737,7 @@ th:first-child, td:first-child {
 
 </style>
     <meta name="theme-color" content="#172e52">
-    <link rel="stylesheet" href="./finance.css?v=20261216_directory">
+    <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
 </head>
 <body>
@@ -3498,7 +3498,8 @@ window.renderLedger = () => {
             const receiptButton = t.type === 'expense'
                 ? `<button class="ledger-receipt-btn ${linkedReceipt ? 'view' : 'add'}" onclick="event.stopPropagation(); ${linkedReceipt ? `viewLinkedReceipt(${t.id})` : `openLinkedReceiptModal(${t.id})`}">${linkedReceipt ? '🧾 영수증 보기' : '➕ 영수증 등록'}</button>`
                 : '';
-            div.className='trans-item'; 
+            div.className='trans-item';
+            if(t.type === 'income' || t.type === 'expense') div.dataset.ledgerType = t.type; 
             div.style.flexWrap = 'wrap';
             div.innerHTML=`
                 <div class="ledger-entry-main">

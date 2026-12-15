@@ -108,6 +108,8 @@
     .monthly-overview-value { font-size: 1.04rem; font-weight: 750; white-space: normal; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
     .monthly-overview-card.donation .monthly-overview-value { color: #137b76; }
     .trans-item { padding: 18px 0; }
+    #ledgerList [data-ledger-type="income"] .ti-desc { color:#2058c7; }
+    #ledgerList [data-ledger-type="expense"] .ti-desc { color:#b8273b; }
     .ti-cat { background: #eef2f8; color: #52637d; font-weight: 500; }
     .ti-amt, .money-cell, .u-amt { font-variant-numeric: tabular-nums; }
     .dynamic-quick-box { background: #f6f8fd; border-color: #e3eaf5; }
