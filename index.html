@@ -1043,6 +1043,7 @@ th:first-child, td:first-child {
             </div>
             <div id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true" hidden>
                 <div class="audit-h3">운영위 승인 기록 및 서명부</div>
+                <p><a id="committeeLinkMaker" class="btn-sub" href="./committee-sign.html">전자서명 링크 만들기</a></p>
                 <p>서명부 사진은 관리자·총무만 조회할 수 있으며 인쇄·이미지 저장에는 포함되지 않습니다.</p>
                 <div id="committeeSavedSheets"></div>
                 <form id="committeeAuditForm">
@@ -5042,6 +5043,7 @@ function initReportYears() {
     async function readCommittee(session) {
         if (!committeeEligible(session)) return;
         auditEl('committeeAuditPage').hidden = false;
+        auditEl('committeeLinkMaker').href = `./committee-sign.html?year=${encodeURIComponent(session.year)}`;
         auditEl('committeeAuditSubtitle').textContent = `${session.year}년도 감사보고서 별지`;
         auditEl('committeeAuditPrivate').hidden = false;
         if (!session.signedAudit) {

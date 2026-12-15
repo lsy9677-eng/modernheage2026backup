@@ -58,6 +58,7 @@ const rules = {
             }
         }
     },
+    ...require('./committee-sign-rules.cjs')(manager),
     auditCommittee: {
         '$year': {
             '$hash': {

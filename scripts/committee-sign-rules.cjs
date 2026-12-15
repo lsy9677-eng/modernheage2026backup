@@ -1,0 +1,49 @@
+module.exports = manager => {
+  const val = x => ({'.validate':x});
+  const required = (...keys) => 'newData.hasChildren('+JSON.stringify(keys)+')';
+  const max = n => val(`newData.isString() && newData.val().length > 0 && newData.val().length <= ${n}`);
+  const id = '$id.matches(/^[0-9a-f]{32}$/)', token = '$token.matches(/^[0-9a-f]{48}$/)';
+  const admin = '('+manager+')', create = admin+' && !data.exists() && newData.exists()';
+  const expiry=val('newData.isNumber() && newData.val() > now && newData.val() <= now + 1209600000');
+  const mode=val("newData.val() == 'vote' || newData.val() == 'sign'");
+  const m = "root.child('committeeMotions').child($id)";
+  const l = "root.child('committeeLinks').child($token)";
+  const lm = "root.child('committeeMotions').child(data.child('motionId').val())";
+  const same = (a,b,fields) => fields.map(f=>`${a}.child('${f}').val() == ${b}.child('${f}').val()`).join(' && ');
+  return {
+    committeeMotions:{
+      '.read':admin,
+      '$id':{
+        '.write':id+' && '+create,
+        ...val(required('title','body','mode','expiresAt','people','createdAt','createdBy')),
+        title:max(100),body:max(4000),mode,expiresAt:expiry,
+        auditYear:val("newData.isString() && newData.val().matches(/^20[0-9]{2}$/)"),
+        createdAt:val('newData.val() == now'),createdBy:val('newData.val() == auth.uid'),
+        closedAt:{'.write':id+' && '+admin+' && !data.exists() && newData.exists() && data.parent().exists()',...val('newData.val() == now')},
+        people:{'$token':{...val(token+' && '+required('name','role')),name:max(60),role:max(40),'$other':val(false)}},'$other':val(false)
+      }
+    },
+    committeeLinks:{
+      '$token':{
+        '.read':`${token} && (${admin} || (data.exists() && ${lm}.exists() && !${lm}.child('closedAt').exists() && data.child('expiresAt').val() > now && !root.child('committeeResponses').child(data.child('motionId').val()).child($token).exists()))`,
+        '.write':token+' && '+create,
+        ...val(required('motionId','title','body','mode','expiresAt','name','role')),
+        motionId:val("newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"),title:max(100),body:max(4000),mode,expiresAt:expiry,
+        name:max(60),role:max(40),'$other':val(false)
+      }
+    },
+    committeeResponses:{
+      '$id':{
+        '.read':id+' && '+admin,
+        '$token':{
+          '.write':`${id} && ${token} && !data.exists() && newData.exists() && ${l}.child('motionId').val() == $id && ${m}.exists() && !${m}.child('closedAt').exists() && ${m}.child('expiresAt').val() > now && ${l}.child('expiresAt').val() > now && ${m}.child('people').child($token).exists() && ${same(l,m,['title','body','mode','expiresAt'])}`,
+          ...val(required('name','role','choice','share','at')),
+          name:val(`newData.val() == ${m}.child('people').child($token).child('name').val()`),
+          role:val(`newData.val() == ${m}.child('people').child($token).child('role').val()`),
+          choice:val(`(${m}.child('mode').val() == 'sign' && newData.val() == 'signed') || (${m}.child('mode').val() == 'vote' && (newData.val() == 'yes' || newData.val() == 'no' || newData.val() == 'abstain'))`),
+          memo:val('newData.isString() && newData.val().length <= 500'),share:val('newData.isBoolean()'),at:val('newData.val() == now'),'$other':val(false)
+        }
+      }
+    }
+  };
+};

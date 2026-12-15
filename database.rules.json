@@ -163,6 +163,116 @@
         }
       }
     },
+    "committeeMotions": {
+      ".read": "(auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
+      "$id": {
+        ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren([\"title\",\"body\",\"mode\",\"expiresAt\",\"people\",\"createdAt\",\"createdBy\"])",
+        "title": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "body": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+        },
+        "mode": {
+          ".validate": "newData.val() == 'vote' || newData.val() == 'sign'"
+        },
+        "expiresAt": {
+          ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 1209600000"
+        },
+        "auditYear": {
+          ".validate": "newData.isString() && newData.val().matches(/^20[0-9]{2}$/)"
+        },
+        "createdAt": {
+          ".validate": "newData.val() == now"
+        },
+        "createdBy": {
+          ".validate": "newData.val() == auth.uid"
+        },
+        "closedAt": {
+          ".write": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists() && data.parent().exists()",
+          ".validate": "newData.val() == now"
+        },
+        "people": {
+          "$token": {
+            ".validate": "$token.matches(/^[0-9a-f]{48}$/) && newData.hasChildren([\"name\",\"role\"])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+            },
+            "role": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "committeeLinks": {
+      "$token": {
+        ".read": "$token.matches(/^[0-9a-f]{48}$/) && ((auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) || (data.exists() && root.child('committeeMotions').child(data.child('motionId').val()).exists() && !root.child('committeeMotions').child(data.child('motionId').val()).child('closedAt').exists() && data.child('expiresAt').val() > now && !root.child('committeeResponses').child(data.child('motionId').val()).child($token).exists()))",
+        ".write": "$token.matches(/^[0-9a-f]{48}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email))) && !data.exists() && newData.exists()",
+        ".validate": "newData.hasChildren([\"motionId\",\"title\",\"body\",\"mode\",\"expiresAt\",\"name\",\"role\"])",
+        "motionId": {
+          ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)"
+        },
+        "title": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+        },
+        "body": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+        },
+        "mode": {
+          ".validate": "newData.val() == 'vote' || newData.val() == 'sign'"
+        },
+        "expiresAt": {
+          ".validate": "newData.isNumber() && newData.val() > now && newData.val() <= now + 1209600000"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+        },
+        "role": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 40"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "committeeResponses": {
+      "$id": {
+        ".read": "$id.matches(/^[0-9a-f]{32}$/) && (auth != null && ((auth != null && auth.token.email == 'canyone2@naver.com') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == auth.token.email)))",
+        "$token": {
+          ".write": "$id.matches(/^[0-9a-f]{32}$/) && $token.matches(/^[0-9a-f]{48}$/) && !data.exists() && newData.exists() && root.child('committeeLinks').child($token).child('motionId').val() == $id && root.child('committeeMotions').child($id).exists() && !root.child('committeeMotions').child($id).child('closedAt').exists() && root.child('committeeMotions').child($id).child('expiresAt').val() > now && root.child('committeeLinks').child($token).child('expiresAt').val() > now && root.child('committeeMotions').child($id).child('people').child($token).exists() && root.child('committeeLinks').child($token).child('title').val() == root.child('committeeMotions').child($id).child('title').val() && root.child('committeeLinks').child($token).child('body').val() == root.child('committeeMotions').child($id).child('body').val() && root.child('committeeLinks').child($token).child('mode').val() == root.child('committeeMotions').child($id).child('mode').val() && root.child('committeeLinks').child($token).child('expiresAt').val() == root.child('committeeMotions').child($id).child('expiresAt').val()",
+          ".validate": "newData.hasChildren([\"name\",\"role\",\"choice\",\"share\",\"at\"])",
+          "name": {
+            ".validate": "newData.val() == root.child('committeeMotions').child($id).child('people').child($token).child('name').val()"
+          },
+          "role": {
+            ".validate": "newData.val() == root.child('committeeMotions').child($id).child('people').child($token).child('role').val()"
+          },
+          "choice": {
+            ".validate": "(root.child('committeeMotions').child($id).child('mode').val() == 'sign' && newData.val() == 'signed') || (root.child('committeeMotions').child($id).child('mode').val() == 'vote' && (newData.val() == 'yes' || newData.val() == 'no' || newData.val() == 'abstain'))"
+          },
+          "memo": {
+            ".validate": "newData.isString() && newData.val().length <= 500"
+          },
+          "share": {
+            ".validate": "newData.isBoolean()"
+          },
+          "at": {
+            ".validate": "newData.val() == now"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
     "auditCommittee": {
       "$year": {
         "$hash": {

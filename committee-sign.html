@@ -1,0 +1,29 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow"><title>모던 테니스회 운영위 전자서명</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#142d27;background:#f3f6f2}body{margin:0}main{max-width:900px;margin:auto;padding:18px}h1{font-size:clamp(25px,5vw,36px);margin:.25em 0}h2{font-size:22px}h3{font-size:19px}.card{background:white;padding:clamp(14px,4vw,25px);border:1px solid #cddbd2;border-radius:16px;margin:14px 0}.muted,p small{color:#4a6259}label{display:block;margin:10px 0}input:not([type=checkbox]):not([type=radio]),textarea,select{font:inherit;color:inherit;display:block;width:100%;padding:9px;margin-top:4px;box-sizing:border-box;border:1px solid #a4b7af;border-radius:8px;background:white}textarea{resize:vertical}button,.button{display:inline-block;font:inherit;font-weight:650;background:#145842;color:white;border:0;border-radius:9px;padding:9px 13px;margin:4px 6px 4px 0;cursor:pointer;text-decoration:none}button[disabled]{opacity:.5;cursor:default}.secondary{background:#e7f0eb;color:#153a2d}.grid,.row{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));align-items:end}.row{border-top:1px solid #dbe4de;margin-top:10px;padding-top:8px}.pre{white-space:pre-wrap;overflow-wrap:anywhere}.banner{min-height:1.4em}.tools{display:flex;gap:5px;flex-wrap:wrap}.count{font-variant-numeric:tabular-nums}article{break-inside:avoid}.choices label{padding:8px;border:1px solid #dacfd4;border-radius:8px}button:focus-visible,a:focus-visible{outline:2px solid #214a8c;outline-offset:2px}[hidden]{display:none!important}@media print{body{background:#fff}main>*{display:none!important}#printout:not([hidden]){display:block!important}#printout{border:0}#printout button{display:none}}
+</style></head><body><main>
+<header><small>모던 테니스회 · 회의 기록</small><h1>운영위원회 전자서명</h1></header>
+<p id="status" class="banner" role="status"></p>
+<section id="needAccess" class="card" hidden><h2>관리자·총무용</h2><p>모던 회계 앱에서 관리자 또는 총무로 로그인한 다음 다시 열어주세요.</p><a class="button" href="./">모던 회계 앱 열기</a></section>
+<section id="admin" hidden>
+<a class="button secondary" href="./">회계 앱으로</a>
+<div class="card"><h2>새 서명 링크 만들기</h2>
+<form id="create"><label>안건 제목 <input name="title" required maxlength="100"></label><label>안건 내용 / 의결 기준 <textarea name="body" required maxlength="4000" rows="5"></textarea></label>
+<div class="grid"><label>응답 방식 <select name="mode"><option value="vote">찬성·반대·기권과 서명</option><option value="sign">서명만</option></select></label><label>마감일 (한국시간, 해당일 23:59) <input type="date" name="deadline" required></label><label>관련 결산 연도 (선택)<input name="auditYear" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label></div>
+<h3>서명 요청 대상</h3><p class="muted">임원 명부에서 고르거나 추가하세요. 이름과 직책을 미리 확인하세요. 전화번호는 저장하지 않습니다.</p>
+<label id="rosterLabel">임원 명부 <select id="roster"><option value="">임원 선택</option></select></label>
+<div id="recipients"></div><div class="tools"><button type="button" id="add" class="secondary">직접 추가</button><button>안건 저장 및 링크 만들기</button></div>
+<p class="muted">링크를 대신 제출할 수도 있으므로 문자로 받은 임원에게 전달하지 말아 달라고 안내하세요. 링크는 사람마다 다르고 한 번만 응답할 수 있습니다.</p></form></div>
+<div class="card"><h2>저장된 안건</h2><button id="refresh" type="button" class="secondary">새로고침</button><div id="motions"></div></div>
+</section>
+<section id="recipient" class="card" hidden>
+<h2 id="motionTitle"></h2><p class="pre" id="motionBody"></p><p id="recipientInfo"></p><p id="recipientDeadline" class="muted"></p>
+<form id="respond"><fieldset id="choices" class="choices"><legend>의견</legend><label><input required type="radio" name="choice" value="yes"> 찬성</label><label><input type="radio" name="choice" value="no"> 반대</label><label><input type="radio" name="choice" value="abstain"> 기권</label></fieldset>
+<label>의견 메모 (선택)<textarea name="memo" maxlength="500" rows="3"></textarea></label>
+<label>서명 이름 <input name="name" required maxlength="60" autocomplete="off"></label>
+<label><input name="confirm" type="checkbox" required> 본인이며, 안건을 확인하고 이 응답을 제출합니다.</label>
+<label><input name="share" type="checkbox"> 회원 공유용 결과표에 내 직책·서명 이름·제출 시각을 포함하는 데 동의합니다. 개인별 찬반과 메모는 포함하지 않습니다.</label>
+<button type="submit">최종 제출</button><p class="muted">제출 후 수정할 수 없습니다. 이 링크를 다른 사람에게 전달하지 마세요.</p></form>
+</section>
+<section id="printout" class="card" hidden><div id="printBody"></div><button onclick="window.print()" type="button">결과표 인쇄 · PDF 저장</button></section>
+</main><script type="module" src="./committee-sign.mjs?v=20261215"></script></body></html>

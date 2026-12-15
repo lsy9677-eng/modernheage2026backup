@@ -1,4 +1,4 @@
-import { createSettingsPage } from './settings-view.js?v=20261203_audit';
+import { createSettingsPage } from './settings-view.js?v=20261215_signlinks';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
