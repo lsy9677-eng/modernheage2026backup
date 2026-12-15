@@ -18,5 +18,9 @@ test('only JPEG data with a bounded length can be shown and photos stay out of r
  assert.ok(!isSheet('data:image/svg+xml;base64,PHN2Zz4='));
  assert.ok(!isSheet('data:image/jpeg;base64,'+'a'.repeat(750001)));
  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
- assert.match(html,/committeeAuditSummary[\s\S]*?<\/section>\s*<\/div>\s*<section id="committeeAuditPrivate" class="a4-paper audit-controls"/);
+ assert.match(html, /id="auditReportPaper"[\s\S]*?<section id="committeeAuditPage"/);
+ assert.match(html, /#committeeAuditPage:not\(\[hidden\]\) \{ break-before:page/);
+ assert.match(html, /id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true"/);
+ assert.match(html, /if \(!committeeEligible\(session\) \|\| committeeBusy \|\| !files.length\) return/);
+ assert.match(html, /!session.signedAudit \|\| !session.committeeCanSave/);
 });
