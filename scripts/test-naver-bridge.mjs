@@ -31,7 +31,7 @@ test('Naver signs only an app-specific identifier into the Firebase session',asy
  globalThis.fetch=async (url,opts)=>{
   if(url==='https://nid.naver.com/oauth2.0/token'){
    const p=new URLSearchParams(opts.body);
-   assert.equal(p.get('client_secret'),env.MODERN_NAVER_CLIENT_SECRET); assert.equal(p.get('state'),state);assert.equal(p.get('code'),'fake');
+   assert.deepEqual([...p.keys()].sort(),['client_id','client_secret','code','grant_type','state']); assert.equal(p.get('client_secret'),env.MODERN_NAVER_CLIENT_SECRET); assert.equal(p.get('state'),state);assert.equal(p.get('code'),'fake');
    return Response.json({access_token:'test'});
   }
   if(url==='https://openapi.naver.com/v1/nid/me')return Response.json({resultcode:'00',response:{id:'naver-test-id',email:'not-used@example.invalid',mobile:'not-used'}});
