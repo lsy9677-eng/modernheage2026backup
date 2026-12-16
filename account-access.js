@@ -1,7 +1,7 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
-import {directoryRows, directoryCategory, sessionLogin} from './account-directory.mjs?v=20261216_directory';
+import {directoryRows, directoryCategory, sessionLogin} from './account-directory.mjs?v=20261217_ledger_roles';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261216_directory';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_ledger_roles';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -9,7 +9,7 @@ import {
     updatePassword, reauthenticateWithCredential, EmailAuthProvider, signInWithPopup, linkWithPopup, GoogleAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { ref, get, set, onValue, update, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest, getAuditIdentity } from './access-policy.js?v=20261215_social';
+import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canEditLedger, canRequest, getAuditIdentity } from './access-policy.js?v=20261217_ledger_roles';
 
 const STAFF_APP_NAME = 'staff-provisioning';
 
@@ -27,10 +27,11 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     const loginSessions=new Set();
 
     const autoStatuses = new Set(['남성','여성','부부(남)','부부(여)']);
-    const roleLabels = { visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
+    const roleLabels = { ledgerEditor: '회계 입력·수정', visitor: '방문자', pending: '승인 전 계정', owner: '관리자 · 개발자', treasurer: '총무', director: '경기이사', auditor: '감사', viewer: '열람 회원' };
     const roleDescriptions = {
         owner: '관리자 계정입니다. 회계와 월례대회를 모두 관리하고, 설정에서 권한 신청을 승인하거나 총무·경기이사·감사 계정을 만들 수 있습니다.',
         treasurer: '총무 권한으로 거래·회원·영수증·일정과 결산을 관리할 수 있습니다. 월례대회는 보기만 할 수 있습니다.',
+        ledgerEditor: '장부의 수입·지출을 등록하고 수정할 수 있습니다. 삭제·월 마감·회원 관리·감사 서명은 할 수 없습니다.',
         director: '경기이사 권한으로 월례대회의 매치·등급·회원을 관리할 수 있습니다. 회계는 보기만 할 수 있습니다.',
         auditor: '감사 보고서를 확인하고 본인 서명을 저장할 수 있습니다. 장부, 회원, 설정, 월례대회는 수정할 수 없습니다.',
         viewer: '회계 장부를 열람할 수 있습니다. 수정 권한은 없습니다.',
@@ -118,6 +119,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         window.isOwner = role === 'owner';
         // Compatibility with existing transaction, member and settlement handlers.
         window.isAdmin = canManage(role);
+        window.canEditLedger = canEditLedger(role);
         if (wasManager !== window.isAdmin) onManagerChange?.(window.isAdmin);
         if (!window.isAdmin) {
             window.isAuditMode = false;
@@ -399,7 +401,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         row.append(name, email, state, box);
         return row;
     }
-    const directoryLabels={owner:'관리자',auto:'열람 회원 (명부 자동 확인)',requested:'승인 대기',pending:'권한 없음',inactive:'명부 상태 확인 필요',revoked:'삭제·차단',treasurer:'총무',director:'경기이사',auditor:'감사',viewer:'열람 회원'};
+    const directoryLabels={ledgerEditor:'회계 입력·수정',owner:'관리자',auto:'열람 회원 (명부 자동 확인)',requested:'승인 대기',pending:'권한 없음',inactive:'명부 상태 확인 필요',revoked:'삭제·차단',treasurer:'총무',director:'경기이사',auditor:'감사',viewer:'열람 회원'};
     const timeLocal=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'short',timeStyle:'short'});
     async function recordLogin(user, gen) {
         try {
@@ -431,13 +433,13 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         const title=directoryNode('span','member-directory-name-line');
         const label=card.dataset.group==='other'?(directoryLabels[item.state]||'권한 없음'):directoryGroups[card.dataset.group];
         title.append(directoryNode('strong','member-directory-name',item.name),directoryNode('span','member-directory-badge',label));
-        const staffTitle=item.rosterRole||(item.state==='owner'?'관리자':['treasurer','director'].includes(item.state)?directoryLabels[item.state]:'');
+        const staffTitle=item.rosterRole||(item.state==='owner'?'관리자':['treasurer','director','ledgerEditor'].includes(item.state)?directoryLabels[item.state]:'');
         if(staffTitle&&staffTitle!==label)title.append(directoryNode('span','member-directory-position',staffTitle));
         top.append(title);
         const meta=directoryNode('span','member-directory-meta');
         if(['audit','executive'].includes(card.dataset.group)&&['auto','viewer'].includes(item.state))
             meta.append(directoryNode('span','member-directory-login','앱: 열람 전용'));
-        else if(item.rosterRole&&['auditor','treasurer','director'].includes(item.state)&&item.rosterRole!==directoryLabels[item.state])
+        else if(item.rosterRole&&['auditor','treasurer','director','ledgerEditor'].includes(item.state)&&item.rosterRole!==directoryLabels[item.state])
             meta.append(directoryNode('span','member-directory-login','앱: '+directoryLabels[item.state]));
         meta.append(directoryNode('span','member-directory-login',item.methods.join(' · ')||'로그인 방식 미확인'),
             directoryNode('span','member-directory-date',item.lastAt?'최근 로그인 '+timeLocal.format(item.lastAt):'최근 로그인 미기록'));

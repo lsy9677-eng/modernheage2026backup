@@ -1,4 +1,4 @@
-const STAFF=new Set(['treasurer','director','auditor','viewer']);
+const STAFF=new Set(['treasurer','director','auditor','viewer','ledgerEditor']);
 const ACTIVE=new Set(['남성','여성','부부(남)','부부(여)']);
 const PROVIDERS={google:'Google',kakao:'카카오',naver:'네이버',email:'이메일'};
 const prefix=uid=>/^mk_[a-zA-Z0-9_-]{43}$/.test(uid)?'kakao':/^mn_[a-zA-Z0-9_-]{43}$/.test(uid)?'naver':'';
@@ -35,7 +35,7 @@ export function directoryCategory(item) {
  if (['revoked','pending','requested','inactive'].includes(item.state)) return 'other';
  const title=item.rosterRole || '';
  if (item.state==='auditor' || /감사/.test(title)) return 'audit';
- if (['owner','treasurer','director'].includes(item.state) ||
+ if (['owner','treasurer','director','ledgerEditor'].includes(item.state) ||
    (/회장|총무|이사/.test(title) && !/고문|전년|전임|전회장|역대/.test(title))) return 'executive';
  return 'member';
 }

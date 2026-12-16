@@ -1,0 +1,51 @@
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import {OWNER_UID} from '../access-policy.js';
+const require=createRequire(process.env.AUDIT_EMULATOR_DEPS+'/package.json');
+const {initializeTestEnvironment,assertFails,assertSucceeds}=require('@firebase/rules-unit-testing');
+const {ref,set,get,update,serverTimestamp}=require('firebase/database');
+if(!process.env.FIREBASE_DATABASE_EMULATOR_HOST?.startsWith('127.0.0.1:'))throw Error('Local emulator only');
+const env=await initializeTestEnvironment({projectId:'demo-modern-audit',database:{rules:readFileSync('database.rules.json','utf8')}});
+const db=(uid,email=uid+'@example.test')=>env.authenticatedContext(uid,{email}).database();
+const owner=db(OWNER_UID), editor=db('ledger-staff'), viewer=db('regular-user'), treasurer=db('money-manager');
+const r=(db,path)=>path?ref(db,path):ref(db);
+const grant=(uid,role)=>set(r(owner,'accountAccess/roles/'+uid),{role,email:uid+'@example.test',name:'테스트',grantedAt:serverTimestamp(),grantedBy:OWNER_UID});
+const id=Date.now(), lane='clubData/transItems/'+id, mirror='accountingSafety/liveMirror/transItems/'+id;
+const trans={id,date:'2026-12-17',ledgerMonth:'2026-12',ledgerPreviousMonth:'2026-12',type:'expense',cat:'코트비',amt:50000,desc:'테스트 거래'};
+const pair=(account,value,other=value)=>update(r(account),{[lane]:value,[mirror]:other});
+try {
+    await env.clearDatabase();
+    await assertSucceeds(grant('ledger-staff','ledgerEditor'));
+    await assertSucceeds(grant('regular-user','viewer'));
+    await assertSucceeds(grant('money-manager','treasurer'));
+    await assertFails(set(r(editor,lane),trans));
+    await assertFails(pair(viewer,trans));
+    await assertFails(pair(db('ledger-staff','mismatch@example.test'),trans));
+    await assertFails(pair(editor,trans,{...trans,amt:2}));
+    await assertSucceeds(pair(editor,trans));
+    await assertSucceeds(get(r(editor,lane)));
+    const next={...trans,amt:52000};
+    const archive='accountingSafety/archive/transItems/'+id+'/test_prior';
+    await assertSucceeds(update(r(editor),{[lane]:next,[mirror]:next,[archive]:trans}));
+    await assertFails(set(r(editor,archive),trans));
+    await assertFails(pair(editor,null));
+    await assertFails(pair(editor,{...next,receiptId:7}));
+    await assertFails(pair(editor,{...next,amt:0}));
+    await assertFails(pair(editor,{...next,date:'2026-11-17'}));
+    await assertSucceeds(set(r(treasurer,'accountingSafety/meta/monthLocks/2026-12'),{locked:true}));
+    await assertFails(pair(editor,{...next,amt:65000}));
+    await assertFails(pair(editor,{...next,date:'2026-11-17',ledgerMonth:'2026-11',ledgerPreviousMonth:'2026-11'}));
+    await assertFails(pair(editor,{...next,date:'2026-11-17',ledgerMonth:'2026-11'}));
+    await assertFails(set(r(editor,'accountingSafety/meta/monthLocks/2026-12'),null));
+    for(const path of ['clubData/deletedTrans/'+id,'clubData/receiptItems/'+id,'clubData/members_acc/0','clubData/membersPublic/0','clubData/settings','matchPrivate/roster','matchData/rankingData/tiers/m123','accountingSafety/restorePoints/test','auditReports/2026/ledger-staff']) {
+        await assertFails(set(r(editor,path),{test:true}));
+    }
+    await assertFails(get(r(editor,'clubData/members_acc')));
+    await assertFails(set(r(editor,'accountAccess/roles/ledger-staff'),{role:'treasurer'}));
+    const history='accountingSafety/meta/changeHistory/e1', entry={id:'e1',user:'ledger-staff@example.test',action:'장부 수정',target:'trans'};
+    await assertSucceeds(set(r(editor,history),entry));
+    await assertFails(set(r(editor,history),entry));
+    await assertFails(get(r(editor,history)));
+    await assertSucceeds(get(r(treasurer,history)));
+    console.log('Ledger editor can only add and edit unclosed ledger records with matching mirror; restricted actions remain denied.');
+} finally { await env.cleanup(); }

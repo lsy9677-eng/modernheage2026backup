@@ -50,7 +50,7 @@ test('ledger renders income on the left, expenses in the middle and balance last
     const context={
         window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
         document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
         getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
     };
     vm.runInNewContext(code+'\nwindow.renderLedger()',context);

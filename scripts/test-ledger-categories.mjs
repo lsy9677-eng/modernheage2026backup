@@ -20,10 +20,10 @@ const fixture=(trans=[])=>{
     }]));
     el.tType.value='expense';el.tDate.value='2026-12-08';el.tAmt.value='5000';
     el.tCat.options=cats.expense.map(value=>({value}));el.tCat.value='식대';
-    const w={isAdmin:true,members:[],trans:[...trans],ensureAccountingMonthEditable:async()=>true};
+    const w={isAdmin:true,canEditLedger:true,members:[],trans:[...trans],ensureAccountingMonthEditable:async()=>true};
     const c={window:w,CATS:cats,document:{getElementById:id=>el[id]},normalizeLedgerKeyword:v=>v.trim(),
         escapeHtmlText:v=>v,buildLedgerHistorySuggestions:()=>[],setTimeout(){},keepExpenseWhileReceiptAttached:()=>true,
-        confirmPossibleDuplicate:()=>true,confirmAmountAnomaly:()=>true,persistTransItem:async row=>saved.push(row),resetSelectedDuesMonths(){},renderExpenseReceiptDraft(){},maybeComposeSmsForTrans:async()=>{},console,alert:assert.fail};
+        confirmPossibleDuplicate:()=>true,confirmAmountAnomaly:()=>true,persistTransItem:async row=>saved.push(row),resetSelectedDuesMonths(){},cacheCurrentData(){},renderExpenseReceiptDraft(){},maybeComposeSmsForTrans:async()=>{},console,alert:assert.fail};
     vm.runInNewContext(formCode,c);
     return {el,visible,w,saved,choose:cat=>{el.tCat.value=cat;events.tCatchange();},
         type:val=>{el.tDesc.value=val;w.onDescInput();},blur:()=>w.applyExactLedgerCategory()};
@@ -61,4 +61,16 @@ test('an explicitly clicked suggestion can replace the selection, but typing can
     assert.equal(f.el.tCat.value,'간식');
     f.type('총회 비용');f.blur();
     assert.equal(f.el.tCat.value,'간식');
+});
+test('ledger-only actor can register an expense, then access is removed on revocation',async()=>{
+    const f=fixture();
+    f.w.isAdmin=false;
+    f.w.canEditLedger=true;
+    f.choose('기타지출'); f.type('회계 편집자 테스트');
+    await f.w.addTrans();
+    assert.equal(f.saved.length,1);
+    f.w.canEditLedger=false;
+    // The warning deliberately prevents a viewer from writing.
+    await assert.rejects(f.w.addTrans(),/회계 입력 권한/);
+    assert.equal(f.saved.length,1);
 });

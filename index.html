@@ -114,7 +114,7 @@
         .btn-sub { background: #fff; border: 1px solid #dfe6e9; padding: 8px 14px; border-radius: 12px; font-size: 0.8rem; color: #636e72; font-weight: 600; cursor: pointer; white-space: nowrap; transition: all 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.03); }
         .btn-sub:hover { background: #f8f9fa; transform: translateY(-1px); }
         
-        .admin-only { display: none !important; }
+        .admin-only, .ledger-editor-only { display: none !important; }
         .admin-flex { display: none !important; }
 
         /* Report Styles */
@@ -833,7 +833,7 @@ th:first-child, td:first-child {
                 <div class="monthly-overview-card receipt"><span class="monthly-overview-label">영수증 미등록</span><span class="monthly-overview-value" id="monthlyOverviewMissing">0건</span></div>
             </div>
         </div>
-<div class="card admin-only" id="ledgerEntryCard">
+<div class="card ledger-editor-only" id="ledgerEntryCard">
             <div class="ledger-entry-choices" role="group" aria-label="장부 입력 추가">
                 <button type="button" class="ledger-entry-choice income" id="ledgerIncomeEntry" aria-expanded="false" aria-controls="ledgerEntryForm" onclick="openLedgerEntry('income', {focus:true})">＋ 수입 입력</button>
                 <button type="button" class="ledger-entry-choice expense" id="ledgerExpenseEntry" aria-expanded="false" aria-controls="ledgerEntryForm" onclick="openLedgerEntry('expense', {focus:true})">− 지출 입력</button>
@@ -1298,7 +1298,7 @@ th:first-child, td:first-child {
         <button type="button" class="nav-item" onclick="location.href='./match/'"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0V4Z"/><path d="M8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 14v4M8 21h8M10 18h4"/></svg></span>월례대회</button>
     </nav>
     
-    <button type="button" class="fab admin-only" aria-label="장부에 수입 또는 지출 추가" onclick="showLedgerEntryChoices()">+</button>
+    <button type="button" class="fab ledger-editor-only" aria-label="장부에 수입 또는 지출 추가" onclick="showLedgerEntryChoices()">+</button>
     <button id="btnBulkSMS" class="bulk-sms-btn" onclick="sendBulkSMS()">📩 선택 문자발송</button>
 
     <div class="modal-wrap" id="eventModal">
@@ -1328,7 +1328,7 @@ th:first-child, td:first-child {
                     <button class="btn-main" onclick="saveTransEdit()">수정</button>
                     <button class="btn-main" style="background:#eee; color:#333;" onclick="closeTransModal()">취소</button>
                 </div>
-                <button onclick="delTransFromModal()" style="width:100%; margin-top:10px; border:none; background:none; color:red; text-decoration:underline;">삭제하기</button>
+                <button class="admin-only" onclick="delTransFromModal()" style="width:100%; margin-top:10px; border:none; background:none; color:red; text-decoration:underline;">삭제하기</button>
             </div>
             <div id="viewTransOnly" style="display:none;">
                 <p>관리자만 수정할 수 있습니다.</p>
@@ -1652,7 +1652,7 @@ th:first-child, td:first-child {
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261217_my_dues';
+    import { installAccountAccess } from './account-access.js?v=20261217_ledger_roles';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
@@ -1744,7 +1744,7 @@ window.ensureAccountingMonthEditable = async (dateOrKey, action='변경') => {
     return true;
 };
 window.appendAccountingChangeHistory = async (entry={}) => {
-    if(!window.isAdmin || !auth.currentUser) return;
+    if(!auth.currentUser || (!window.isAdmin && (!window.canEditLedger || entry.target !== 'trans' || !['장부 수정','장부 입력'].includes(entry.action)))) return;
     try {
         const now = Date.now();
         const id = `${now}_${Math.random().toString(36).slice(2,7)}`;
@@ -1754,6 +1754,7 @@ window.appendAccountingChangeHistory = async (entry={}) => {
             ...entry
         };
         await set(ref(db, `${CHANGE_HISTORY_ROOT}/${id}`), payload);
+        if(!window.isAdmin) return;
         // 최근 100개만 유지
         const snap = await get(ref(db, CHANGE_HISTORY_ROOT));
         const obj = snap.val() || {};
@@ -1951,7 +1952,7 @@ window.onload = () => {
         const clubData = {}, loadedClubKeys = new Set();
         let clubApplyQueued = false, clubErrorShown = false, clubEpoch = 0;
         let stops = [], ledgerUid = null;
-        const allowed = () => ['owner','treasurer','director','auditor','viewer'].includes(window.accountRole);
+        const allowed = () => ['owner','treasurer','director','auditor','viewer','ledgerEditor'].includes(window.accountRole);
         const applyClubData = async () => {
             if (!allowed() || !ledgerUid) return;
             const epoch = clubEpoch;
@@ -2352,17 +2353,24 @@ window.restoreFromPoint = async (pointId) => {
 // ==================================================================
 
 async function persistTransItem(item) {
-    cacheCurrentData();
+    if(!window.canEditLedger) throw Error('회계 입력·수정 권한이 없습니다.');
     const id = String(item.id);
     const mainPath = `${CLUB_ROOT}/transItems/${id}`;
     const mirrorPath = `${SAFETY_ROOT}/liveMirror/transItems/${id}`;
     const old = await safeGet(mainPath);
+    if (!window.isAdmin) {
+        const prior = old || await safeGet(mirrorPath);
+        item.ledgerMonth = accountingMonthKey(item.date);
+        item.ledgerPreviousMonth = accountingMonthKey(prior?.date || item.date);
+    }
     const stamp = safetyStamp();
     const updates = {};
     updates[mainPath] = item;
     updates[mirrorPath] = item;
-    updates[`${CLUB_ROOT}/deletedTrans/${id}`] = null;
-    updates[`${SAFETY_ROOT}/meta/lastWrite`] = { at:getKoreaTimestampISO(), type:'trans', id:id, action: old ? 'update' : 'create' };
+    if(window.isAdmin) {
+        updates[`${CLUB_ROOT}/deletedTrans/${id}`] = null;
+        updates[`${SAFETY_ROOT}/meta/lastWrite`] = { at:getKoreaTimestampISO(), type:'trans', id:id, action: old ? 'update' : 'create' };
+    }
     if(old) updates[`${SAFETY_ROOT}/archive/transItems/${id}/${stamp}`] = old;
     await update(ref(db), updates);
     const [mainCheck, mirrorCheck] = await Promise.all([get(ref(db, mainPath)), get(ref(db, mirrorPath))]);
@@ -2504,7 +2512,8 @@ window.saveAndExit = () => {
         document.querySelectorAll('.admin-only').forEach(el => el.style.setProperty('display', window.isAdmin ? 'block' : 'none', 'important'));
         document.querySelectorAll('.admin-flex').forEach(el => el.style.setProperty('display', window.isAdmin ? 'flex' : 'none', 'important'));
         document.querySelectorAll('.owner-only').forEach(el => el.style.setProperty('display', window.isOwner ? 'block' : 'none', 'important'));
-        document.querySelector('.fab').style.setProperty('display', window.isAdmin ? 'flex' : 'none', 'important');
+        document.querySelectorAll('.ledger-editor-only').forEach(el =>
+        el.style.setProperty('display', window.canEditLedger ? (el.classList.contains('fab') ? 'flex' : 'block') : 'none', 'important'));
         if(typeof window.renderAccessSettings === 'function') window.renderAccessSettings();
     }
 
@@ -2622,7 +2631,7 @@ window.saveAndExit = () => {
     function renderExpenseReceiptDraft(message) {
         const expense = formEl('tType').value === 'expense';
         const busy = receiptSaving || plainLedgerSaving;
-        formEl('newReceiptBox').hidden = !expense;
+        formEl('newReceiptBox').hidden = !expense || !window.isAdmin;
         formEl('ledgerIncomeEntry').disabled = busy;
         formEl('ledgerExpenseEntry').disabled = busy;
         formEl('newReceiptManual').hidden = receiptDraft?.phase !== 'reading';
@@ -2639,7 +2648,7 @@ window.saveAndExit = () => {
 
 
     window.showLedgerEntryChoices = () => {
-        if (!window.isAdmin) return;
+        if (!window.canEditLedger) return;
         window.goTab('ledger', document.querySelector('.nav-item'));
         formEl('ledgerEntryCard').scrollIntoView({behavior:'smooth',block:'start'});
         formEl(formEl('ledgerEntryForm').hidden || formEl('tType').value === 'income'
@@ -2647,7 +2656,7 @@ window.saveAndExit = () => {
     };
 
     function openLedgerEntry(type, {focus = false, replace = false} = {}) {
-        if (!window.isAdmin || !['income','expense'].includes(type) || receiptSaving || plainLedgerSaving) return false;
+        if (!window.canEditLedger || !['income','expense'].includes(type) || receiptSaving || plainLedgerSaving) return false;
         const form = formEl('ledgerEntryForm');
         const typeEl = formEl('tType');
         const switching = !form.hidden && typeEl.value !== type;
@@ -2793,7 +2802,7 @@ window.saveAndExit = () => {
     }
 
     async function submitExpenseReceipt(job) {
-        if (receiptSaving || job.phase !== 'ready' || !job.image) return;
+        if (!window.isAdmin || receiptSaving || job.phase !== 'ready' || !job.image) return;
         const date = formEl('tDate').value;
         const type = formEl('tType').value;
         const cat = formEl('tCat').value;
@@ -3327,7 +3336,7 @@ window.findAmountAnomaly = findAmountAnomaly;
 window.confirmAmountAnomaly = confirmAmountAnomaly;
 
 window.addTrans = async () => {
-        if(!window.isAdmin) return alert('관리자만 입력 가능합니다.');
+        if(!window.canEditLedger) return alert('회계 입력 권한이 필요합니다.');
         if (receiptSaving || plainLedgerSaving || formEl('ledgerEntryForm').hidden) return;
         if (receiptDraft) return submitExpenseReceipt(receiptDraft);
         window.applyExactLedgerCategory();
@@ -3336,7 +3345,7 @@ window.addTrans = async () => {
         const cat = document.getElementById('tCat').value;
         const amt = parseInt(document.getElementById('tAmt').value);
         const desc = document.getElementById('tDesc').value.trim();
-        if(!date || !amt) return alert('금액 입력하세요.');
+        if(!date || !Number.isSafeInteger(amt) || amt<=0) return alert('날짜와 0원보다 큰 금액을 입력해 주세요.');
         plainLedgerSaving = true;
         const controls = [...receiptDraftFields, 'newReceiptTake','newReceiptPick'].map(formEl).filter(Boolean);
         controls.forEach(el => { el.disabled = true; });
@@ -3362,16 +3371,17 @@ window.addTrans = async () => {
                 memberId: matchedMember ? String(matchedMember.id ?? '') : '',
                 memberNameSnapshot: matchedMember ? String(matchedMember.name || '') : ''
             };
-            window.trans.unshift(newTrans);
             try {
                 await persistTransItem(newTrans);
             } catch (e) {
                 console.error(e);
-                alert('장부가 화면에는 추가되었지만 서버 확인에 실패했습니다. 인터넷 연결 후 다시 저장해 주세요.');
+                alert('장부 입력을 서버에서 확인하지 못했어요. 입력 내용을 유지했습니다.');
                 return;
             }
+            if (!window.trans.some(t=>String(t.id)===String(newId))) window.trans.unshift(newTrans);
+            cacheCurrentData();
             // ✅ 문자 작성창 자동 열기 (설정 ON + 월회비/찬조금 수입일 때)
-            maybeComposeSmsForTrans({ type, cat, amt, desc }).catch(console.warn);
+            if (window.isAdmin) maybeComposeSmsForTrans({ type, cat, amt, desc }).catch(console.warn);
             lastSavedReceiptTransaction = null;
             plainLedgerSaveFeedback = true;
             const btn = formEl('btnAdd'); btn.classList.add('saved');
@@ -3564,6 +3574,7 @@ window.renderLedger = () => {
                 ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 보기</button>`
                 : omitted
                     ? '<span class="ledger-receipt-skipped">첨부 생략</span>'
+                    : !window.isAdmin ? '<span class="ledger-receipt-skipped">영수증 미등록</span>'
                     : `<button type="button" class="ledger-receipt-btn add" onclick="event.stopPropagation();openLinkedReceiptModal(${t.id})">➕ 영수증 등록</button>`;
             const omitButton = t.type === 'expense' && !linkedReceipt && window.isAdmin
                 ? `<button type="button" class="receipt-omit-action" onclick="event.stopPropagation();setReceiptOmitted(${t.id},${!omitted},this)">${omitted ? '생략 취소' : '첨부 생략'}</button>`
@@ -3579,15 +3590,15 @@ window.renderLedger = () => {
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
-                        <div class="ledger-entry-meta"><span class="ti-date">${t.date}</span><span class="ti-cat">${t.cat}</span></div>
-                        <div class="ti-desc">${typeBadge}${t.desc}</div>
+                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span><span class="ti-cat">${escapeHtmlText(t.cat)}</span></div>
+                        <div class="ti-desc">${typeBadge}${escapeHtmlText(t.desc)}</div>
                     </div>
                     <div class="ledger-entry-side">
-                        <div class="item-actions">
+                        ${window.canEditLedger ? `<div class="item-actions">
                             <i class="fas fa-copy" title="이 내역 다시 입력" style="color:#00a884; cursor:pointer; margin-left:5px;" onclick="event.stopPropagation(); reuseTrans(${t.id})"></i>
                             <i class="fas fa-edit" title="수정" style="color:#3498db; cursor:pointer; margin-left:5px;" onclick="openEditTrans(${t.id})"></i>
-                            <i class="fas fa-trash" title="삭제" style="color:#e74c3c; cursor:pointer; margin-left:5px;" onclick="deleteTransDirect(${t.id})"></i>
-                        </div>
+                            ${window.isAdmin ? `<i class="fas fa-trash" title="삭제" style="color:#e74c3c; cursor:pointer; margin-left:5px;" onclick="deleteTransDirect(${t.id})"></i>` : ''}
+                        </div>` : ''}
                     </div>
                 </div>
                 <div class="ledger-amount-grid">
@@ -4385,7 +4396,7 @@ function checkRoleMatch(memberRole, groupKey) {
     function myDuesMember() {
         const proof = myDuesProof;
         if (!proof || proof.uid !== myDuesDataUid || proof.uid !== auth.currentUser?.uid ||
-            !['viewer','auditor','director','treasurer'].includes(window.accountRole)) return null;
+            !['viewer','auditor','director','treasurer','ledgerEditor'].includes(window.accountRole)) return null;
         const matches = window.members.filter(m=>String(m.id)===proof.id && m.name===proof.name &&
             !EXCLUDED_STATUSES.includes(m.status));
         return matches.length===1 ? matches[0] : null;
@@ -6311,8 +6322,8 @@ window.openLinkedReceiptModal = async (transId, fromMonthEnd=false) => {
     document.getElementById('linkedReceiptFileStatus').textContent = '선택된 사진이 없습니다.';
     document.getElementById('linkedReceiptDesc').value = t.desc || '';
     document.getElementById('linkedReceiptTransInfo').innerHTML = `
-        <b>${t.date}</b><br>
-        ${t.desc || '(내용 없음)'} <span class="ti-cat">${t.cat}</span><br>
+        <b>${escapeHtmlText(t.date)}</b><br>
+        ${escapeHtmlText(t.desc || '(내용 없음)')} <span class="ti-cat">${escapeHtmlText(t.cat)}</span><br>
         <b style="color:var(--expense);">-${formatStandard(t.amt)}</b>`;
     document.getElementById('existingReceiptSearch').value = '';
     existingReceiptFields().forEach(field=>field.value='');
@@ -6967,7 +6978,7 @@ window.uploadReceipt = async () => {
     window.openEditTrans = (id) => { 
         const t = window.trans.find(x => x.id === id); if(!t) return; 
         document.getElementById('transModal').style.display='flex'; 
-        if(window.isAdmin) {
+        if(window.canEditLedger) {
             document.getElementById('editTransFormBox').style.display = 'block'; document.getElementById('viewTransOnly').style.display = 'none';
             document.getElementById('editTransId').value = t.id; document.getElementById('editTransDate').value = t.date; document.getElementById('editTransType').value = t.type; updateEditCategories(t.cat); document.getElementById('editTransAmt').value = t.amt; document.getElementById('editTransDesc').value = t.desc; 
         } else {
@@ -6980,7 +6991,7 @@ window.uploadReceipt = async () => {
     }
     // ✅ [4단계] 기존 장부를 오늘 날짜 입력폼으로 복사
     window.reuseTrans = (id) => {
-        if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
+        if(!window.canEditLedger) return alert('관리자 로그인이 필요합니다.');
         const t = window.trans.find(x => x.id === id);
         if(!t) return;
 
@@ -7007,30 +7018,34 @@ window.uploadReceipt = async () => {
         }, 350);
     };
 
-    window.saveTransEdit = async () => { 
+    window.saveTransEdit = async () => {
+        if (!window.canEditLedger) return;
         const id = Number(document.getElementById('editTransId').value); const t = window.trans.find(x => x.id === id); 
         if(t) {
             const newDate = document.getElementById('editTransDate').value;
             if(!(await window.ensureAccountingMonthEditable(t.date, '장부 수정'))) return;
             if(newDate !== t.date && !(await window.ensureAccountingMonthEditable(newDate, '장부 이동'))) return;
-            await createRestorePoint('장부 수정 전', true);
-            t.date = newDate;
-            t.type = document.getElementById('editTransType').value;
-            t.cat = document.getElementById('editTransCat').value;
-            t.amt = parseInt(document.getElementById('editTransAmt').value);
-            t.desc = document.getElementById('editTransDesc').value;
-            const matchedMember = (t.type === 'income' && ['가입비','월회비','찬조금'].includes(t.cat))
-                ? findMemberFromDesc(t.desc, t.memberId)
+            if (window.isAdmin) await createRestorePoint('장부 수정 전', true);
+            const type = document.getElementById('editTransType').value;
+            const cat = document.getElementById('editTransCat').value;
+            const amt = Number(document.getElementById('editTransAmt').value);
+            const desc = document.getElementById('editTransDesc').value;
+            if(!newDate || !CATS[type]?.includes(cat) || !Number.isSafeInteger(amt) || amt<=0) return alert('날짜·항목·금액을 확인해 주세요.');
+            const matchedMember = (type === 'income' && ['가입비','월회비','찬조금'].includes(cat))
+                ? findMemberFromDesc(desc, t.memberId)
                 : null;
-            t.memberId = matchedMember ? String(matchedMember.id ?? '') : '';
-            t.memberNameSnapshot = matchedMember ? String(matchedMember.name || '') : '';
-            try { await persistTransItem(t); }
+            const next = {...t,date:newDate,type,cat,amt,desc,memberId:matchedMember ? String(matchedMember.id ?? '') : '',
+                memberNameSnapshot:matchedMember ? String(matchedMember.name || '') : ''};
+            try { await persistTransItem(next); }
             catch(e) { return alert('수정 저장 확인 실패: ' + e.message); }
+            window.trans = window.trans.map(row=>row.id===id?next:row);
+            cacheCurrentData();
             renderAll();
             closeTransModal();
         }
     }
     window.delTransFromModal = async () => {
+        if(!window.isAdmin) return;
         if(!confirm('삭제하시겠습니까?')) return;
         const id = Number(document.getElementById('editTransId').value);
         const target = window.trans.find(x => x.id === id);
@@ -7088,7 +7103,7 @@ window.uploadReceipt = async () => {
 
    // --- 회원 정보 모달 열기 (ID가 없어도 이름으로 찾는 버전) ---
     window.openModal = (id, name) => {
-    if (!window.isAdmin && !['viewer','auditor','director'].includes(window.accountRole)) return;
+    if (!window.isAdmin && !['viewer','auditor','director','ledgerEditor'].includes(window.accountRole)) return;
 
     // 관리자 모드 UI 처리
     if (window.isAdmin) {

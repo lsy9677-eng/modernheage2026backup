@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const source = fs.readFileSync('index.html','utf8');
-const composer=source.slice(source.indexOf('<div class="card admin-only" id="ledgerEntryCard">'),source.indexOf('<div class="filter-container">',source.indexOf('id="ledgerEntryCard"')));
+const composer=source.slice(source.indexOf('<div class="card ledger-editor-only" id="ledgerEntryCard">'),source.indexOf('<div class="filter-container">',source.indexOf('id="ledgerEntryCard"')));
 const flow = source.slice(source.indexOf("    const receiptDraftFields ="), source.indexOf("    // --- 장부 ---"));
 const categories = source.slice(source.indexOf('    window.setCategories ='), source.indexOf('    // =========================', source.indexOf('    window.setCategories =')));
 const receiptLookup = source.slice(source.indexOf('function getReceiptForTransaction('), source.indexOf('function receiptImportError'));
@@ -15,7 +15,7 @@ const read = source.slice(source.indexOf("function receiptImportError"), source.
 const mainSave = source.slice(source.indexOf('window.addTrans ='), source.indexOf('    function createFilterChips'));
 const html = '<meta charset=utf-8><button id=entryFab onclick=showLedgerEntryChoices()>+</button>'+composer+review+
 '<script type=module>import {parseReceiptText} from "./receipt-draft.mjs"; '+
-'window.isAdmin=true; window.goTab=()=>{}; window.showRecentLedgerHistory=()=>{}; window.onDescInput=()=>{}; window.applyExactLedgerCategory=()=>{}; window.onDescKeydown=()=>{}; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
+'window.isAdmin=true; window.canEditLedger=true; window.goTab=()=>{}; window.showRecentLedgerHistory=()=>{}; window.onDescInput=()=>{}; window.applyExactLedgerCategory=()=>{}; window.onDescKeydown=()=>{}; window.trans=[]; window.receipts=[]; window.writes=[]; window.alerts=[]; window.alert=s=>window.alerts.push(s); window.ensureAccountingMonthEditable=async ()=>!window.locked; window.appendAccountingChangeHistory=async()=>{}; '+
 'const CATS={income:["월회비"],expense:["식대","간식","비품"]}; window.members=[]; const resetSelectedDuesMonths=()=>{}; const CLUB_ROOT="clubData", SAFETY_ROOT="accountingSafety", db={}; const ref=obj=>obj, update=async (_,data)=>{if(window.rejectNext){window.rejectNext=false;throw new Error("mock");} window.writes.push(data)};'+
 'const formatKoreaISODate=()=>"2026-12-08", getKoreaTimestampISO=()=>new Date().toISOString(), compactTransForHistory=x=>x,compactReceiptForHistory=x=>x,scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{},renderLedger=()=>{},renderReceipts=()=>{},confirmPossibleDuplicate=()=>true,confirmAmountAnomaly=()=>true;'+[flow,categories,receiptLookup,read,mainSave].join('\n')+'\n'+
 'window.goTab=()=>{};window.viewLinkedReceipt=id=>{window.lastViewedReceipt=getReceiptForTransaction(id)?.id||null;}; formEl("tDate").value=formatKoreaISODate();window.setCategories();</script>';

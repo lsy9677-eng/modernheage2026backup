@@ -12,9 +12,41 @@ const rowPath = proof => `root.child('clubData/members_acc').child(${proof}.chil
 const active = row => '(' + ['남성','여성','부부(남)','부부(여)'].map(status=>`${row}.child('status').val() == '${status}'`).join(' || ') + ')';
 const bind = (row, proof) => [ 'id','phone','name' ].map(k=>`${row}.child('${k}').val() == ${proof}.child('${k}').val()`).join(' && ');
 const autoReader = `(${ownerAuto} && ${autoGrant}.child('slot').isString() && ${bind(rowPath(autoGrant),autoGrant)} && ${active(rowPath(autoGrant))})`;
-const reader = '(' + [owner, ...['treasurer','director','auditor','viewer'].map(hasRole), autoReader].map(x => '('+x+')').join(' || ') + ')';
+const reader = '(' + [owner, ...['treasurer','director','auditor','viewer','ledgerEditor'].map(hasRole), autoReader].map(x => '('+x+')').join(' || ') + ')';
 const self = 'auth != null && auth.uid == $uid';
 const publicItems = () => ({ '.read': reader, '$id': { '.write': manager } });
+const ledgerEditor = hasRole('ledgerEditor');
+const pathId = "$id.matches(/^[0-9]{13}$/)";
+const oldTrans = "root.child('clubData/transItems').child($id)";
+const oldMirror = "root.child('accountingSafety/liveMirror/transItems').child($id)";
+const sameValue = (a,b,field) => `${a}.child('${field}').val() == ${b}.child('${field}').val()`;
+const guarded = ['receiptId','receiptLinkedAt','receiptOmitted'];
+const ledgerValues = ['id','date','type','cat','amt','desc','memberId','memberNameSnapshot','ledgerMonth','ledgerPreviousMonth',...guarded];
+const sameLedger = (a,b) => ledgerValues.map(k=>sameValue(a,b,k)).join(' && ');
+const monthPattern = "/^20[0-9]{2}-(0[1-9]|1[0-2])$/";
+const datePattern = "/^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/";
+const openMonth = field => `newData.child('${field}').isString() && newData.child('${field}').val().matches(${monthPattern}) && !root.child('accountingSafety/meta/monthLocks').child(newData.child('${field}').val()).exists()`;
+const editorLedgerFields = [
+    ledgerEditor, pathId, 'newData.exists()', "newData.child('id').isNumber()", "newData.child('id').val() + '' == $id",
+    "!root.child('clubData/deletedTrans').child($id).exists()",
+    "newData.child('date').isString()", `newData.child('date').val().matches(${datePattern})`,
+    `newData.child('date').val().beginsWith(newData.child('ledgerMonth').val() + '-')`,
+    openMonth('ledgerMonth'), openMonth('ledgerPreviousMonth'),
+    "(newData.child('type').val() == 'income' || newData.child('type').val() == 'expense')",
+    "newData.child('cat').isString() && newData.child('cat').val().length > 0 && newData.child('cat').val().length <= 100 && !newData.child('cat').val().matches(/.*[<>].*/)",
+    "newData.child('amt').isNumber() && newData.child('amt').val() > 0 && newData.child('amt').val() <= 100000000000 && newData.child('amt').val() % 1 == 0",
+    "newData.child('desc').isString() && newData.child('desc').val().length <= 500 && !newData.child('desc').val().matches(/.*[<>].*/)",
+    ...['memberId','memberNameSnapshot'].map(k=>`(!newData.child('${k}').exists() || (newData.child('${k}').isString() && newData.child('${k}').val().length <= 100 && !newData.child('${k}').val().matches(/.*[<>].*/)))`),
+    ...[oldTrans,oldMirror].map(prior=>`(!${prior}.exists() || (${prior}.child('date').isString() && ${prior}.child('date').val().beginsWith(newData.child('ledgerPreviousMonth').val() + '-')))`),
+    `(${oldTrans}.exists() ? (${guarded.map(k=>sameValue('newData',oldTrans,k)).join(' && ')}) : (${oldMirror}.exists() ? (${guarded.map(k=>sameValue('newData',oldMirror,k)).join(' && ')}) : (!newData.hasChild('receiptId') && !newData.hasChild('receiptLinkedAt') && !newData.hasChild('receiptOmitted') && newData.child('id').val() >= now - 300000 && newData.child('id').val() <= now + 300000)))`
+].join(' && ');
+const mainAfter = "newData.parent().parent().parent().parent().child('clubData/transItems').child($id)";
+const mirrorAfter = "newData.parent().parent().parent().child('accountingSafety/liveMirror/transItems').child($id)";
+const ledgerRecord = companion => ({
+    '.write': `(${manager}) || (${editorLedgerFields} && ${companion}.exists() && ${sameLedger('newData',companion)})`,
+    ...Object.fromEntries(ledgerValues.map(k=>[k,{'.validate':true}])),
+    '$unsupported': {'.validate':`(${manager}) || (data.isString() && newData.val() == data.val()) || (data.isNumber() && newData.val() == data.val()) || (data.isBoolean() && newData.val() == data.val())`}
+});
 const internalId = "newData.isString() && newData.val().beginsWith('m')";
 const rules = {
     '.read': false, '.write': false,
@@ -22,7 +54,7 @@ const rules = {
         trans: { '.read': reader, '.write': false },
         receipts: { '.read': reader, '.write': false },
         members: { '.read': manager, '.write': false },
-        transItems: publicItems(), receiptItems: publicItems(), deletedTrans: publicItems(), deletedReceipts: publicItems(),
+        transItems: { '.read': reader, '$id': ledgerRecord(mirrorAfter) }, receiptItems: publicItems(), deletedTrans: publicItems(), deletedReceipts: publicItems(),
         members_acc: {
             '.read': `(${manager}) || (${verifier} && query.orderByChild == 'phone' && query.equalTo != null && query.limitToFirst == 4)`,
             '.write': manager, '.indexOn': ['phone'],
@@ -36,20 +68,23 @@ const rules = {
         auditState: { '.read': reader, '.write': manager }
     },
     accountingSafety: {
-        liveMirror: { '.read': reader, transItems: { '$id': { '.write': manager } }, receiptItems: { '$id': { '.write': manager } } },
+        liveMirror: { '.read': reader, transItems: { '$id': ledgerRecord(mainAfter) }, receiptItems: { '$id': { '.write': manager } } },
         archive: {
             '.read': reader,
-            transItems: { '$id': { '$version': { '.write': manager } } },
+            transItems: { '$id': { '$version': { '.write': `(${manager}) || (${ledgerEditor} && ${pathId} && !data.exists() && newData.exists() && ${oldTrans}.exists() && ${sameLedger('newData',oldTrans)})` } } },
             receiptItems: { '$id': { '$version': { '.write': manager } } }
         },
         restorePoints: { '.read': manager, '$pointId': { '.write': manager } },
         meta: { '$key': {
             '.read': `($key != 'changeHistory' && ${reader}) || (${manager})`,
             '.write': `(${manager}) && (($key != 'lastRestore' && $key != 'lastImport') || (${owner}))`
-        } }
+        }, changeHistory: { '.read': manager, '.write': manager, '$entry': {
+            '.write': `(${ledgerEditor}) && !data.exists() && newData.exists() && newData.child('id').val() == $entry && newData.child('target').val() == 'trans' && newData.child('user').val() == ((auth.token.email == null || auth.token.email == '') ? auth.uid : auth.token.email) && (newData.child('action').val() == '장부 수정' || newData.child('action').val() == '장부 입력')`
+        } } }
     },
     matchData: {
         '.read': true, '.write': matchManager,
+        ...require("./match-score-rules.cjs")(autoReader,rowPath(autoGrant)),
         clubData: {
             members: { '$index': { phone: { '.validate': internalId } } },
             attendanceData: { phones: { '$index': { '.validate': internalId } } }
@@ -140,7 +175,7 @@ const rules = {
             '$uid': {
                 '.read': self, '.write': owner,
                 '.validate': "newData.hasChildren(['role','email','name','grantedAt','grantedBy'])",
-                role: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer' || newData.val() == 'revoked'" },
+                role: { '.validate': "newData.val() == 'treasurer' || newData.val() == 'director' || newData.val() == 'auditor' || newData.val() == 'viewer' || newData.val() == 'ledgerEditor' || newData.val() == 'revoked'" },
                 email: { '.validate': 'newData.isString() && newData.val().length <= 254' },
                 name: { '.validate': 'newData.isString() && newData.val().length > 0 && newData.val().length <= 80' },
                 grantedAt: { '.validate': 'newData.isNumber() && newData.val() <= now' },

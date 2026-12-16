@@ -99,7 +99,7 @@ export function createSettingsPage({ preview = false } = {}) {
             <form id="staffCreateForm">
                 <label for="staffName">이름</label><input id="staffName" maxlength="80" required autocomplete="off">
                 <label for="staffEmail">이메일</label><input id="staffEmail" type="email" required autocomplete="off">
-                <label for="staffRole">역할</label><select id="staffRole"><option value="treasurer">총무 (회계 관리)</option><option value="director">경기이사 (월례대회 관리)</option><option value="auditor">감사 (보고서 확인·서명)</option><option value="viewer">열람 회원 (회계 보기)</option></select>
+                <label for="staffRole">역할</label><select id="staffRole"><option value="ledgerEditor">회계 입력·수정 (부총무·재무이사)</option><option value="treasurer">총무 (회계 관리)</option><option value="director">경기이사 (월례대회 관리)</option><option value="auditor">감사 (보고서 확인·서명)</option><option value="viewer">열람 회원 (회계 보기)</option></select>
                 <button class="btn-main" type="submit">계정 만들기</button>
             </form>
             </details>

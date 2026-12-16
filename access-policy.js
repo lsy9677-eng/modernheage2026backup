@@ -1,7 +1,7 @@
 export const OWNER_EMAIL = 'canyone2@naver.com';
 export const OWNER_UID = 'KiGSLePv2NXMuQqBponbsOv88u13';
 export const ACCESS_ROOT = 'accountAccess';
-export const STAFF_ROLES = ['treasurer', 'director', 'auditor', 'viewer'];
+export const STAFF_ROLES = ['treasurer', 'director', 'auditor', 'viewer', 'ledgerEditor'];
 
 export function resolveRole(user, grant) {
     if (!user) return 'visitor';
@@ -12,6 +12,10 @@ export function resolveRole(user, grant) {
 
 export function canManage(role) {
     return role === 'owner' || role === 'treasurer';
+}
+
+export function canEditLedger(role) {
+    return canManage(role) || role === 'ledgerEditor';
 }
 
 export function canManageMatch(role) {

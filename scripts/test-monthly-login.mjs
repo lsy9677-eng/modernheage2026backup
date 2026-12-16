@@ -24,8 +24,10 @@ test('Match and accounting entry points share the login return and use existing 
  assert.match(monthly,/rememberMonthlyReturn\(window\.sessionStorage\)/);
  assert.match(monthly,/location\.assign\('\/\?login=1'\)/);
  assert.match(monthly,/canManageMatch\(role\)/);
+ assert.match(monthly,/mayRecordMatchScores\(/);
+ assert.match(monthly,/임원진 · 경기 기록 입력/);
  assert.match(monthly,/clubData\/membersPublic/);
  assert.doesNotMatch(monthly,/이메일 로그인 방식만 사용/);
  assert.match(access,/popMonthlyReturn\(window\.sessionStorage\)/);
- assert.match(home,/account-access\.js\?v=20261215_match_account/);
+ assert.match(home,/account-access\.js\?v=[^"']+/);
 });
