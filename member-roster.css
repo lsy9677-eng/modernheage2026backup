@@ -103,3 +103,9 @@
 :is(#memTable,#myDuesBody,#memberReadCard) .mem-month--waived b { background:#e5f4ed; color:#145a40; border-color:#9ac0b0; }
 #duesExemptionEditor select { width:100%; max-width:12em; display:block; padding:.34em .48em; }
 #duesExemptionEditor button { margin-bottom:.45em; }
+
+.mem-lifecycle-line { display:block; margin:.25rem 0 0; color:#465b76; font-size:.72rem; line-height:1.35; font-weight:650; overflow-wrap:anywhere; }
+.member-withdrawal-review { width:fit-content; max-width:100%; font-size:.77rem; color:#415470; font-weight:750; margin:.45rem 0; }
+.member-withdrawal-review select { display:inline-block; width:auto; max-width:100%; margin:0 .28rem; padding:.35rem .5rem; font-size:.82rem; }
+#legacyPausePeriods summary { font-size:.78rem; color:#3d5680; cursor:pointer; margin-top:.5rem; }
+#memberPauseDateRows input { font-size:.82rem; }

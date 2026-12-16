@@ -1,4 +1,5 @@
-import { normalizePausePeriods } from './member-months.mjs?v=20261216_months2';
+import { normalizePausePeriods } from './member-months.mjs?v=20261217_lifecycle';
+import { memberDate, exactPausePeriods } from './member-lifecycle.mjs?v=20261217_lifecycle';
 
 // 공개 경로에 저장해도 되는 회원 정보만 남기는 변환 함수 모음입니다.
 const PHONE_VALUE = /^0\d{1,2}[-\s.]?\d{3,4}[-\s.]?\d{4}$/;
@@ -25,6 +26,10 @@ export function toPublicAccountMember(member) {
     // Only month bounds are shared with existing authenticated roster readers.
     const pausePeriods = normalizePausePeriods(member?.pausePeriods);
     if (pausePeriods.length) result.pausePeriods = pausePeriods;
+    const pauseDatePeriods = exactPausePeriods(member?.pauseDatePeriods);
+    if (pauseDatePeriods.length) result.pauseDatePeriods = pauseDatePeriods;
+    const withdrawalDate=memberDate(member?.withdrawalDate);
+    if (member?.status==='탈회' && withdrawalDate) result.withdrawalDate=withdrawalDate;
     // 달력의 생일 표시는 월·일만 사용하므로 출생연도는 공개하지 않습니다.
     if (typeof member?.birthday === 'string' && member.birthday.length >= 10) result.birthday = '0000' + member.birthday.slice(4);
     return result;

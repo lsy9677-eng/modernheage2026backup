@@ -1,3 +1,5 @@
+import { pauseMonthsFromDates } from './member-lifecycle.mjs?v=20261217_lifecycle';
+
 // Calendar display only: this does not redefine amounts or the existing annual completion rule.
 export function monthKey(value) {
     return /^(\d{4})[-.](0[1-9]|1[0-2])(?:[-.]\d{1,2})?$/.test(String(value||'').trim())
@@ -21,7 +23,8 @@ export const monthLabels = Object.freeze({
 
 export function memberYearMonths(member, {year,month,joinTransaction,unpaidMonths=[],waived=false}) {
     const join = monthKey(member.joinDate) || monthKey(joinTransaction?.date);
-    const periods = normalizePausePeriods(member.pausePeriods);
+    const dated = pauseMonthsFromDates(member.pauseDatePeriods);
+    const periods = [...dated,...normalizePausePeriods(member.pausePeriods).filter(p=>!dated.some(d=>d.start===p.start))];
     return Array.from({length:12}, (_,i) => {
         const num = i+1;
         const key = `${year}-${String(num).padStart(2,'0')}`;
