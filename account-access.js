@@ -1,5 +1,5 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
-import {directoryRows, directoryCategory, sessionLogin, recommendedAppRole, hasRoleReview, isAccessException} from './account-directory.mjs?v=20261217_role_exceptions';
+import {directoryRows, directoryCategory, sessionLogin, recommendedAppRole, hasRoleReview, isAccessException} from './account-directory.mjs?v=20261217_private_history';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_role_exceptions';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
@@ -489,6 +489,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         for(const item of shown) {
             const identity=item.uid===OWNER_UID, actions=[];
             if(!identity){
+                if (window.canOpenRosterHistory?.(item.rosterMemberId)) actions.push(actionButton('이전 회원 이력 보기',()=>{
+                    if(auth.currentUser?.uid===OWNER_UID) window.openRosterHistory?.(item.rosterMemberId);
+                }));
                 const rolePicker=document.createElement('select');
                 rolePicker.setAttribute('aria-label',`${item.name} 권한 변경`);
                 rolePicker.append(new Option('권한 선택',''));

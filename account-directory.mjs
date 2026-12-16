@@ -37,7 +37,8 @@ export function directoryRows({roles={},requests={},logins={},members={},roster=
   const auto=!!member&&person?.name===member.name&&ACTIVE.has(person?.status);
   const state=uid===ownerUid?'owner':grant?.role==='revoked'?'revoked':STAFF.has(grant?.role)?grant.role:auto?'auto':member?'inactive':request?.status==='pending'?'requested':'pending';
   const rosterRole=auto && typeof person.role==='string' ? person.role.trim() : '';
-  return {uid,rosterRole,name:member?.name||grant?.name||request?.name||(uid===ownerUid?ownerName:`미확인 계정 (…${uid.slice(-6)})`),email,emailKnown,methods:[...names],lastMethod:last&&PROVIDERS[last[0]],lastAt:last?.[1].at||0,memberStatus:person?.status||'',state,auto};
+  const rosterMemberId=member && person?.name===member.name ? String(member.id) : "";
+  return {uid,rosterMemberId,rosterRole,name:member?.name||grant?.name||request?.name||(uid===ownerUid?ownerName:`미확인 계정 (…${uid.slice(-6)})`),email,emailKnown,methods:[...names],lastMethod:last&&PROVIDERS[last[0]],lastAt:last?.[1].at||0,memberStatus:person?.status||'',state,auto};
  }).sort((a,b)=>Number(b.state==='owner')-Number(a.state==='owner')||a.name.localeCompare(b.name,'ko')||a.uid.localeCompare(b.uid));
 }
 

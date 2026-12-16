@@ -109,3 +109,8 @@
 .member-withdrawal-review select { display:inline-block; width:auto; max-width:100%; margin:0 .28rem; padding:.35rem .5rem; font-size:.82rem; }
 #legacyPausePeriods summary { font-size:.78rem; color:#3d5680; cursor:pointer; margin-top:.5rem; }
 #memberPauseDateRows input { font-size:.82rem; }
+.member-private-note { margin:.5rem 0 .8rem; padding:.6em .8em; border:1px solid #d3ddea; border-radius:8px; background:#f6f8fd; font-size:.82rem; color:#314867; }
+.member-private-note p { margin:.45em 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.member-private-note summary { font-weight:750; cursor:pointer; }
+.mem-pause-row .mem-pause-reason { grid-column:1 / -1; }
+.member-private-text { display:block; box-sizing:border-box; width:100%; min-height:3rem; margin:.2em 0 .5em; padding:.45em .55em; border:1px solid #bdcbe0; border-radius:8px; font:inherit; resize:vertical; }

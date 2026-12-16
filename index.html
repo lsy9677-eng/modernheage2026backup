@@ -741,7 +741,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261217_lifecycle">
+    <link rel="stylesheet" href="./member-roster.css?v=20261217_private_history">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
@@ -1355,7 +1355,7 @@ th:first-child, td:first-child {
             </div>
             <div id="memberEditFields">
             <input type="hidden" id="editId">
-            <input type="text" id="editName" placeholder="이름">
+            <input type="text" id="editName" placeholder="이름" oninput="refreshRejoinHistoryLookup()">
             <select id="editRole" style="margin-bottom:10px;">
     <option value="">직책 없음 (일반 회원)</option>
 
@@ -1382,7 +1382,11 @@ th:first-child, td:first-child {
         <option value="감사">감사</option>
     </optgroup>
 </select>
-            <input type="text" id="editPhone" placeholder="연락처 (예: 010-1234-5678)">
+            <input type="text" id="editPhone" placeholder="연락처 (예: 010-1234-5678)" oninput="refreshRejoinHistoryLookup()">
+            <div id="memberRejoinLookup" class="member-private-note" hidden>
+                <p id="memberRejoinStatus" aria-live="polite"></p>
+                <button id="memberRejoinOpen" type="button" class="btn-sub">기존 회원 이력 열기</button>
+            </div>
             <label style="font-size:0.75rem; color:#888;">회비구분(상태)</label>
             <select id="editStatus" onchange="refreshMemberLifecycleEditor()">
                 <option value="남성">남성</option>
@@ -1409,11 +1413,24 @@ th:first-child, td:first-child {
                 </details>
             </fieldset>
             <fieldset id="memberWithdrawalEditor" class="mem-pause-editor" hidden>
-                <legend>탈회일</legend>
+                <legend>탈회 정보 <small>유형·사유는 관리자·총무만</small></legend>
+                <label for="memberWithdrawalKind">탈회 유형</label>
+                <select id="memberWithdrawalKind">
+                    <option value="">유형 미기록 (기존 기록)</option>
+                    <option value="ordinary">일반 탈회</option>
+                    <option value="expelled">제명</option>
+                </select>
+                <label for="memberWithdrawalReason">탈회·제명 사유</label>
+                <textarea id="memberWithdrawalReason" class="member-private-text" rows="2" maxlength="400" placeholder="제명으로 등록할 때는 사유를 입력해 주세요."></textarea>
                 <label for="memberWithdrawalDate">탈회 날짜</label>
                 <input id="memberWithdrawalDate" type="date" min="1900-01-01" max="2199-12-31">
                 <p>날짜를 기록하면 탈회 연도별로 조회할 수 있어요. 기록은 자동 삭제되지 않습니다.</p>
             </fieldset>
+            <details id="memberPrivateHistory" class="member-private-note" hidden>
+                <summary id="memberPrivateHistoryHeading">이전 휴회·탈회 이력</summary>
+                <div id="memberPrivateHistoryList"></div>
+                <p>관리자·총무만 볼 수 있어요. 재가입은 삭제 후 새로 추가하지 말고 기존 회원의 상태를 바꿔 주세요.</p>
+            </details>
             </div>
             <fieldset id="duesExemptionEditor" class="mem-pause-editor" hidden>
                 <legend>연회비 면제 <small>관리자 전용</small></legend>
@@ -1675,13 +1692,14 @@ th:first-child, td:first-child {
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261217_role_exceptions';
+    import { installAccountAccess } from './account-access.js?v=20261217_private_history';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
     import { memberYearMonths, memberYearFullyPaid, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261217_lifecycle';
+    import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261217_private_history";
     import { memberDate, exactPausePeriods, validateDatedPauses, memberLifecycleLines, withdrawalYear } from './member-lifecycle.mjs?v=20261217_lifecycle';
     import { isDuesYear, isDuesMemberId, hasDuesExemption, duesExemptionKind } from './dues-exemption.mjs?v=20261217_exemption';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
@@ -2095,7 +2113,7 @@ function cacheCurrentData() {
     try {
         localStorage.setItem('modernAccountSafetyCacheV2', JSON.stringify({
             savedAt: getKoreaTimestampISO(), trans: window.trans, receipts: window.receipts,
-            members: window.members, events: window.events, settings: window.settings
+            members: window.members.map(redactRosterReasons), events: window.events, settings: window.settings
         }));
     } catch(e) { console.warn('안전 캐시 저장 실패:', e); }
 }
@@ -4545,6 +4563,8 @@ function checkRoleMatch(memberRole, groupKey) {
             const memberId = escapeHtmlText(m.id ?? '');
             const phone = escapeHtmlText(m.phone || '');
             const badge = duesPaymentBadge(row);
+            const exit=window.isAdmin && m.status==='탈회' ? withdrawalHistory(m).at(-1)?.kind : '';
+            const statusText=exit ? withdrawalKindLabel(exit) : m.status;
             return `<tr class="${row.fullPaid ? 'mem-row-fullpaid' : ''}"><td class="mem-person">
                 <div class="m-cell">
                     ${window.isAdmin && phone && !archive ? `<input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(JSON.stringify([String(m.id ?? ''),m.name])) ? 'checked' : ''}>` : ''}
@@ -4552,7 +4572,7 @@ function checkRoleMatch(memberRole, groupKey) {
                     <div class="m-name-box"><div class="mem-name-line"><button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" aria-label="${name} 회원 정보와 연락">${name}</button>${badge}</div>
                         ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
                     </div>
-                    <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(m.status)}</span>
+                    <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(statusText)}</span>
                 </div>
                 ${lifecycleInfoHtml(m,today)}
                 </td><td class="mem-month-column"><div class="mem-progress">${memberPaymentMeter(m,row,calendar)}</div></td>
@@ -7163,6 +7183,7 @@ window.uploadReceipt = async () => {
         row.innerHTML = '<label>시작월<input type="month" class="mem-pause-start" min="1900-01" max="2199-12"></label><label>종료월<input type="month" class="mem-pause-end" min="1900-01" max="2199-12"></label><button type="button" class="btn-sub" aria-label="이 휴회 기간 삭제">삭제</button>';
         row.querySelector('.mem-pause-start').value = period.start || '';
         row.querySelector('.mem-pause-end').value = period.end || '';
+        addPauseReasonField(row,period.reason);
         row.querySelector('button').addEventListener('click',()=>row.remove());
         rows.append(row);
     };
@@ -7170,11 +7191,12 @@ window.uploadReceipt = async () => {
         const rows = [...document.querySelectorAll('#memberPauseRows .mem-pause-row')];
         const periods = rows.flatMap(row=>{
             const a = row.querySelector('.mem-pause-start'), b = row.querySelector('.mem-pause-end');
-            if (!a.value && !b.value && a.validity.valid && b.validity.valid) return [];
+            const reason=privateReason(row.querySelector('textarea')?.value);
+            if (!a.value && !b.value && !reason && a.validity.valid && b.validity.valid) return [];
             if (!a.validity.valid || !b.validity.valid || !monthKey(a.value) ||
                 (b.value && (!monthKey(b.value) || b.value<a.value))) throw new Error('휴회 시작월과 종료월을 확인해 주세요.');
             if (!b.value && status!=='휴회') throw new Error('복귀한 회원은 휴회 종료월을 입력해 주세요.');
-            return [{start:a.value,end:b.value}];
+            return [{start:a.value,end:b.value,...(reason?{reason}:{})}];
         }).sort((a,b)=>a.start.localeCompare(b.start));
         if(periods.some((p,i)=>i>0 && (!periods[i-1].end || p.start<=periods[i-1].end))) throw new Error('휴회 기간이 겹칩니다. 시작월과 종료월을 확인해 주세요.');
         return periods;
@@ -7206,7 +7228,7 @@ window.uploadReceipt = async () => {
     document.getElementById('memModal').style.display = 'flex';
 
     const phone = normalizePhone(m?.phone);
-    const validPhone = /^0[0-9]{8,10}$/.test(phone);
+    const validPhone = !!window.isAdmin && /^0[0-9]{8,10}$/.test(phone);
     document.getElementById('memberContactActions').hidden = !validPhone;
     const readCard = document.getElementById('memberReadCard');
     readCard.hidden = window.isAdmin || !m;
@@ -7226,12 +7248,20 @@ window.uploadReceipt = async () => {
     document.getElementById('memberPauseRows').replaceChildren();
     if (window.isAdmin) {
         const historic=normalizePausePeriods(m?.pausePeriods);
-        historic.forEach(period=>addMemberPauseRow(period));
+        const archivedReasons=privatePauseReasons(m?.pausePeriods,'start');
+        historic.forEach(period=>addMemberPauseRow({...period,reason:archivedReasons.get(period.start)}));
         document.getElementById('legacyPausePeriods').hidden=!historic.length;
         document.getElementById('legacyPausePeriods').open=false;
         resetDatedPauseRows(m);
         document.getElementById('memberWithdrawalDate').value=memberDate(m?.withdrawalDate);
+        const currentExit=m?.status==='탈회' ? withdrawalHistory(m).at(-1) : null;
+        document.getElementById('memberWithdrawalKind').value=currentExit ? currentExit.kind : 'ordinary';
+        document.getElementById('memberWithdrawalReason').value=currentExit?.reason || '';
+    } else {
+        document.getElementById('memberWithdrawalReason').value='';
+        document.getElementById('memberPauseDateRows').replaceChildren();
     }
+    showPrivateMemberHistory(m);
     for (const [id,scheme] of [['memberCallAction','tel'],['memberSmsAction','sms']]) {
         const action = document.getElementById(id);
         if (validPhone) action.href = scheme+':'+phone;
@@ -7243,7 +7273,7 @@ window.uploadReceipt = async () => {
         document.getElementById('editId').value = m.id || '';
         document.getElementById('editName').value = m.name;
         document.getElementById('editRole').value = m.role || '';
-        document.getElementById('editPhone').value = m.phone || '';
+        document.getElementById('editPhone').value = window.isAdmin ? m.phone || '' : '';
         document.getElementById('editStatus').value = m.status || '남성';
         document.getElementById('editSpouse').value = m.spouse || '';
 
@@ -7270,11 +7300,17 @@ window.uploadReceipt = async () => {
         document.getElementById('editJoinDate').value = ''; // ✅ 신규 추가 시 빈칸으로
     }
     refreshMemberLifecycleEditor();
+    refreshRejoinHistoryLookup();
     resetDuesExemptionYear();
     refreshDuesExemptionEditor();
 }
 
-    window.closeModal = () => document.getElementById('memModal').style.display='none';
+    window.closeModal = () => {
+        document.getElementById('memModal').style.display='none';
+        document.getElementById('memberPrivateHistoryList').replaceChildren();
+        document.getElementById('memberWithdrawalReason').value='';
+        for(const field of document.querySelectorAll('#memberPauseEditor textarea'))field.value='';
+    };
     
     function selectedExemptionMember() {
         const id = document.getElementById('editId').value;
@@ -7345,9 +7381,81 @@ window.uploadReceipt = async () => {
         }
     };
 
+    function privatePauseReasons(records,key) {
+        const rows=Array.isArray(records)?records:Object.values(records||{});
+        return new Map(rows.filter(Boolean).map(p=>[p[key],privateReason(p.reason)]));
+    }
+    function addPauseReasonField(row,value) {
+        const label=document.createElement('label');
+        label.className='mem-pause-reason';
+        label.textContent='휴회 사유 (관리자·총무만)';
+        const input=document.createElement('textarea');
+        input.className='member-private-text';
+        input.rows=2;input.maxLength=400;input.value=privateReason(value);
+        label.append(input);row.append(label);
+    }
+    function showPrivateMemberHistory(member) {
+        const box=document.getElementById('memberPrivateHistory');
+        const target=document.getElementById('memberPrivateHistoryList');
+        target.replaceChildren();
+        box.hidden=true;box.open=false;
+        if(!window.isAdmin || !member) return;
+        const periods=exactPausePeriods(member.pauseDatePeriods);
+        const datedReasons=privatePauseReasons(member.pauseDatePeriods,'startDate');
+        const monthlyReasons=privatePauseReasons(member.pausePeriods,'start');
+        const rows=[
+            ...withdrawalHistory(member).slice().reverse().map(e=>[withdrawalKindLabel(e.kind),e.date || (e.year?e.year+'년':'날짜 미등록'),e.reason]),
+            ...periods.slice().reverse().map(e=>['휴회',e.startDate+' ~ '+(e.returnDate || '복귀 미정'),datedReasons.get(e.startDate)]),
+            ...normalizePausePeriods(member.pausePeriods).map(e=>['휴회 (월 단위)',e.start+' ~ '+(e.end || '종료월 미정'),monthlyReasons.get(e.start)])
+        ];
+        if(!rows.length)return;
+        box.hidden=false;box.open=rows.some(row=>row[0]==='제명');
+        document.getElementById('memberPrivateHistoryHeading').textContent='이전 휴회·탈회 이력 ('+rows.length+'건)';
+        for(const [type,date,note] of rows) {
+            const entry=document.createElement('p'), title=document.createElement('strong');
+            title.textContent=type+' · '+date;
+            entry.append(title,document.createElement('br'),document.createTextNode(note || '사유 미기록'));
+            target.append(entry);
+        }
+    }
+    function lookupRosterHistory(id) {
+        if(!window.isAdmin || !window.accountMembersLoaded || !id) return null;
+        const rows=window.members.filter(m=>String(m.id)===String(id));
+        if(rows.length!==1) return null;
+        const m=rows[0];
+        return (withdrawalHistory(m).length || exactPausePeriods(m.pauseDatePeriods).length || normalizePausePeriods(m.pausePeriods).length) ? m : null;
+    }
+    window.canOpenRosterHistory = id => !!lookupRosterHistory(id);
+    window.openRosterHistory = id => {
+        const member=lookupRosterHistory(id);
+        if(!member) return;
+        window.closeAccountPopups?.();
+        window.openModal(String(member.id),member.name);
+        document.getElementById('memberPrivateHistory').open=true;
+    };
+    window.refreshRejoinHistoryLookup = () => {
+        const box=document.getElementById('memberRejoinLookup'), button=document.getElementById('memberRejoinOpen');
+        box.hidden=true;button.hidden=true;button.onclick=null;
+        if(!window.isAdmin || !window.accountMembersLoaded || document.getElementById('editId').value) return;
+        const name=document.getElementById('editName').value, phone=document.getElementById('editPhone').value;
+        const matches=rosterIdentityMatches(window.members,name,phone);
+        if(!matches.length)return;
+        const result=document.getElementById('memberRejoinStatus');
+        box.hidden=false;
+        if(matches.length!==1 || !matches[0].id) {
+            result.textContent='이름과 번호가 같은 기록이 여러 개이거나 회원 ID가 없어요. 명부에서 직접 확인해 주세요.';
+            return;
+        }
+        const m=matches[0];
+        const last=withdrawalHistory(m).at(-1);
+        result.textContent=(last?.kind==='expelled'?'이전 제명 기록이 있습니다. ':'기존 명부에 같은 회원이 있습니다. ')+'새로 추가하지 말고 기존 이력을 열어 확인하세요.';
+        button.hidden=false;
+        button.onclick=()=>{if(window.isAdmin) window.openModal(String(m.id),m.name);};
+    };
     function resetDatedPauseRows(member) {
         document.getElementById('memberPauseDateRows').replaceChildren();
-        exactPausePeriods(member?.pauseDatePeriods).forEach(period=>window.addMemberDatedPauseRow(period));
+        const reasons=privatePauseReasons(member?.pauseDatePeriods,'startDate');
+        exactPausePeriods(member?.pauseDatePeriods).forEach(period=>window.addMemberDatedPauseRow({...period,reason:reasons.get(period.startDate)}));
     }
     window.addMemberDatedPauseRow = (period={}) => {
         if (!window.isAdmin) return;
@@ -7358,6 +7466,7 @@ window.uploadReceipt = async () => {
         row.innerHTML='<label>휴회 시작일<input type="date" class="mem-date-start" min="1900-01-01" max="2199-12-31"></label><label>복귀일<input type="date" class="mem-date-return" min="1900-01-01" max="2199-12-31"></label><button type="button" class="btn-sub" aria-label="이 날짜 기록 삭제">삭제</button>';
         row.querySelector('.mem-date-start').value=period.startDate || '';
         row.querySelector('.mem-date-return').value=period.returnDate || '';
+        addPauseReasonField(row,period.reason);
         row.querySelector('button').addEventListener('click',()=>row.remove());
         rows.append(row);
     };
@@ -7371,11 +7480,13 @@ window.uploadReceipt = async () => {
     };
     function readDatedPauseRows(status,today) {
         const records=[...document.querySelectorAll('#memberPauseDateRows .mem-pause-row')].flatMap(row=>{
-            const a=row.querySelector('.mem-date-start'), b=row.querySelector('.mem-date-return');
-            if(!a.validity.valid || !b.validity.valid || (!a.value && b.value)) throw Error('휴회 시작일과 복귀일을 확인해 주세요.');
-            return a.value ? [{startDate:a.value,returnDate:b.value}] : [];
+            const a=row.querySelector('.mem-date-start'), b=row.querySelector('.mem-date-return'), reason=privateReason(row.querySelector('textarea')?.value);
+            if(!a.validity.valid || !b.validity.valid || (!a.value && (b.value || reason))) throw Error('휴회 시작일과 복귀일을 확인해 주세요.');
+            return a.value ? [{startDate:a.value,returnDate:b.value,reason}] : [];
         });
-        return validateDatedPauses(records,{status,today});
+        const validated=validateDatedPauses(records,{status,today});
+        const reasons=new Map(records.map(r=>[r.startDate,r.reason]));
+        return validated.map(p=>reasons.get(p.startDate)?{...p,reason:reasons.get(p.startDate)}:p);
     }
 
     // --- 회원 저장 (수정/추가 공용) ---
@@ -7397,25 +7508,34 @@ window.uploadReceipt = async () => {
         const existing=window.members.find(x => id && String(x.id)===String(id));
         const field=document.getElementById('memberWithdrawalDate');
         const retirement = status==='탈회' ? memberDate(field.value) : '';
+        const kind=withdrawalKind(document.getElementById('memberWithdrawalKind').value);
+        const reason=privateReason(document.getElementById('memberWithdrawalReason').value);
         let pausePeriods, pauseDatePeriods;
         try {
             pauseDatePeriods=readDatedPauseRows(status,today);
             pausePeriods=readMemberPauseRows((status==='탈회'||pauseDatePeriods.length) ? '휴회' : status);
             if(status==='탈회' && (field.value && (!retirement || retirement>today) || !retirement && (existing?.status!=='탈회' || memberDate(existing?.withdrawalDate))))
                 throw Error('탈회일은 오늘 또는 이전 날짜로 입력해 주세요.');
+            if(status==='탈회' && (!kind && (existing?.status!=='탈회' || reason))) throw Error('일반 탈회 또는 제명을 선택해 주세요.');
+            if(status==='탈회' && kind==='expelled' && !reason) throw Error('제명 사유를 입력해 주세요.');
             if(status==='휴회' && existing?.status!=='휴회' && !pauseDatePeriods.some(p=>!p.returnDate || p.returnDate>=today))
                 throw Error('휴회 시작일을 입력해 주세요.');
         } catch (error) { alert(error.message); return; }
 
         if(id && !existing) return alert('선택한 회원을 찾을 수 없습니다. 명부에서 다시 열어 주세요.');
-        if(!existing && window.members.some(x=>x.name===name && normalizePhone(x.phone)===normalizePhone(phone)))
-            return alert('이름과 번호가 같은 회원이 이미 있어요. 기존 명부에서 해당 회원을 수정해 주세요.');
+        if(!existing && (rosterIdentityMatches(window.members,name,rawPhone).length ||
+            window.members.some(x=>x.name===name && normalizePhone(x.phone)===normalizePhone(phone)))) {
+            refreshRejoinHistoryLookup();
+            return alert('이름과 번호가 같은 회원이 이미 있어요. 기존 회원 이력을 열어 확인해 주세요.');
+        }
 
         const next=applyMemberLifecycle({
             ...(existing || {id:Date.now(),paid:Array(12).fill(false)}),
             name, role, phone, status, spouse, birthday, joinDate
         },existing);
         if (!next.id) next.id=Date.now();
+        const history=nextWithdrawalHistory(existing,{status,date:retirement,year:next.withdrawnYear,kind,reason});
+        if (history.length) next.withdrawalHistory=history;
         if (retirement) { next.withdrawalDate=retirement; next.withdrawnYear=withdrawalYear(next); }
         else delete next.withdrawalDate;
         if (pausePeriods.length) next.pausePeriods=pausePeriods; else delete next.pausePeriods;
@@ -7447,13 +7567,11 @@ window.uploadReceipt = async () => {
         const name = document.getElementById('editName').value;
         const id = document.getElementById('editId').value;
 
-        if(confirm(`[${name}] 회원을 정말 삭제하시겠습니까?`)){
-            // ID가 일치하거나, 이름이 일치하는 회원을 목록에서 제거
-            window.members = window.members.filter(x => {
-                const idMatch = id && String(x.id) === String(id);
-                const nameMatch = x.name === name;
-                return !(idMatch || nameMatch);
-            });
+        if(confirm(`[${name}] 회원을 정말 삭제하시겠습니까? 삭제하면 휴회·탈회 사유를 나중에 조회할 수 없습니다. 이력을 남기려면 삭제 대신 상태를 탈회로 저장하세요.`)){
+            // A matching name alone must never delete a different person or their history.
+            if (!id || window.members.filter(x=>String(x.id)===String(id)).length!==1)
+                return alert('삭제할 회원을 명부에서 다시 선택해 주세요.');
+            window.members = window.members.filter(x => String(x.id)!==String(id));
             saveToFirebase().then(() => { renderAll(); closeModal(); });
         } 
     }
