@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import * as monthApi from '../member-months.mjs';
+import * as exclusion from '../dues-exemption.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const src=readFileSync('index.html','utf8');
 function take(a,b) {
@@ -19,6 +20,16 @@ try{
  await page.goto('https://fixture.invalid/');
  await page.addScriptTag({content:`
     const auth={currentUser:{uid:'self'}};
+    const isDuesYear=${exclusion.isDuesYear}, isDuesMemberId=${exclusion.isDuesMemberId},
+        hasDuesExemption=${exclusion.hasDuesExemption}, duesExemptionKind=${exclusion.duesExemptionKind};
+    let duesExemptions={},duesExemptionBusy=false,duesExemptionsReady=true;
+    const db={}, DUES_EXEMPTION_PATH='clubData/duesExemptions', writes=[];
+    const values={};
+    const ref=(db,path)=>path;
+    const set=async(path,value)=>{writes.push({path,value});values[path]=value;};
+    const get=async(path)=>({val:()=>values[path]});
+    window.renderAll=()=>{}; window.addMemberPauseRow=()=>{};
+    window.confirm=()=>true;
     window.accountRole='viewer'; window.isAdmin=false;
     window.members=[
         {id:1,name:'테스트 하나',status:'남성',joinDate:'2026-12-01'},
@@ -44,7 +55,7 @@ try{
     window.closeAccountPopups=()=>document.getElementById('accountDialog').close();
  `+take('    function normalizeMemberName(', '    function fillTemplate(')+take('    function buildMemberViewMetrics(', '    function sortMemberView(')+take('    function memberPaymentMeter(', '    window.renderMembers =')+
      take('    window.getUnpaidInfo =', '    window.openFeeSettings')+take('    window.openModal = (id, name)', '    // --- 회원 저장')+
-    `window.fixture={setMyDuesMembership,refreshMyDues,auth,loaded(){myDuesDataUid=auth.currentUser?.uid;refreshMyDues();}};`});
+    `window.fixture={setMyDuesMembership,refreshMyDues,auth,writes,loaded(){myDuesDataUid=auth.currentUser?.uid;refreshMyDues();}};`});
  const dialog=page.getByRole('dialog',{name:'내 회비 납부 현황'});
  const button=page.getByRole('button',{name:'내 회비 보기'});
  await page.evaluate(()=>{
@@ -71,6 +82,31 @@ try{
  assert.match(await page.locator('#memberReadCard').innerText(),/테스트 둘.*홍보이사/);
  assert.equal(await page.locator('#editPhone').isVisible(),false);
  assert.equal(await page.locator('#memberContactActions').isVisible(),false);
+ assert.equal(await page.locator('#duesExemptionEditor').isVisible(),false);
+ await page.evaluate(()=>{window.accountRole='treasurer';window.isAdmin=true;window.openModal('2','테스트 둘');});
+ assert.equal(await page.locator('#duesExemptionEditor').isVisible(),false);
+ await page.evaluate(()=>{window.accountRole='owner';window.isOwner=true;window.openModal('2','테스트 둘');});
+ const editor=page.locator('#duesExemptionEditor');
+ assert.equal(await editor.isVisible(),true);
+ await editor.getByRole('button',{name:'연회비 면제 등록'}).click();
+ assert.match(await editor.innerText(),/연회비 면제를 등록했습니다/);
+ assert.deepEqual(await page.evaluate(()=>window.fixture.writes),[{path:'clubData/duesExemptions/2026/2',value:true}]);
+ await editor.locator('select').selectOption('2027');
+ assert.match(await editor.innerText(),/2027년 별도 면제 없음/);
+ await editor.locator('select').selectOption('2026');
+ await page.evaluate(()=>{window.accountRole='viewer';window.isOwner=false;window.isAdmin=false;window.openModal('2','테스트 둘');});
+ assert.equal(await page.locator('#duesExemptionEditor').isVisible(),false);
+ assert.match(await page.locator('#memberReadCard').innerText(),/회비 면제/);
+ assert.match(await page.locator('#memberReadCard').innerText(),/44,400원/);
+ assert.equal(await page.locator('#memberReadCard').getByText('✓ 완납',{exact:true}).count(),0);
+ await page.evaluate(()=>{window.accountRole='owner';window.isOwner=true;window.isAdmin=true;window.openModal('2','테스트 둘');});
+ await editor.getByRole('button',{name:'등록된 면제 해제'}).click();
+ assert.match(await editor.innerText(),/별도 면제를 해제했습니다/);
+ assert.deepEqual(await page.evaluate(()=>window.fixture.writes[1]),{path:'clubData/duesExemptions/2026/2',value:null});
+ await page.evaluate(()=>{window.members[1].role='총무';window.openModal('2','테스트 둘');});
+ assert.match(await editor.innerText(),/총무는 직책에 따라 연회비가 자동 면제됩니다/);
+ assert.equal(await editor.getByRole('button',{name:'연회비 면제 등록'}).isDisabled(),true);
+ await page.evaluate(()=>{window.isOwner=false;window.isAdmin=false;window.accountRole='viewer';});
  await page.evaluate(()=>{window.closeModal();window.fixture.setMyDuesMembership(null,true);});
  assert.equal(await button.isVisible(),false);
  assert.equal(await page.locator('#myDuesBody').textContent(),'');

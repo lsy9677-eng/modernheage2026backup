@@ -16,10 +16,10 @@ export function normalizePausePeriods(value) {
 export const monthLabels = Object.freeze({
     paid:['✓','납부'], unpaid:['!','미납'], pause:['∕','휴회'], outside:['–','가입·복귀 전'],
     future:['·','기한 전'], unknown:['?','기간 미기록'], exempt:['–','회비 대상 아님'],
-    pausedPaid:['✓','휴회 (납부 기록 있음)']
+    pausedPaid:['✓','휴회 (납부 기록 있음)'], waived:['면','회비 면제']
 });
 
-export function memberYearMonths(member, {year,month,joinTransaction,unpaidMonths=[]}) {
+export function memberYearMonths(member, {year,month,joinTransaction,unpaidMonths=[],waived=false}) {
     const join = monthKey(member.joinDate) || monthKey(joinTransaction?.date);
     const periods = normalizePausePeriods(member.pausePeriods);
     return Array.from({length:12}, (_,i) => {
@@ -31,7 +31,8 @@ export function memberYearMonths(member, {year,month,joinTransaction,unpaidMonth
         if (paused) state = paid ? 'pausedPaid' : 'pause';
         else if (paid) state = 'paid';
         else if (join && key < join) state = 'outside';
-        else if (member.role === '총무' || member.status === '탈회') state = 'exempt';
+        else if (member.status === '탈회') state = 'exempt';
+        else if (waived || member.role === '총무') state = 'waived';
         else if (member.status === '휴회') state = num <= month ? 'unknown' : 'future';
         else if (num >= month) state = 'future';
         else state = unpaidMonths.includes(num+'월') ? 'unpaid' : 'exempt';
@@ -39,8 +40,8 @@ export function memberYearMonths(member, {year,month,joinTransaction,unpaidMonth
     });
 }
 
-export function memberYearFullyPaid(member, {year,joinTransaction}={}) {
-    if (['휴회','탈회'].includes(member.status) || member.role === '총무') return false;
+export function memberYearFullyPaid(member, {year,joinTransaction,waived=false}={}) {
+    if (waived || ['휴회','탈회'].includes(member.status) || member.role === '총무') return false;
     const join = monthKey(member.joinDate) || monthKey(joinTransaction?.date);
     if (join && Number(join.slice(0,4)) > year) return false;
     const start = join && Number(join.slice(0,4)) === year ? Number(join.slice(5,7))-1 : 0;

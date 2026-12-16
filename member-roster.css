@@ -98,3 +98,8 @@
 #myDuesBody .mem-months,#memberReadCard .mem-months { width:100%; }
 #myDuesBody .mem-month,#memberReadCard .mem-month { min-width:0; }
 .my-dues-dialog form { margin-top:.8rem; }
+
+.dues-exemption-badge { display:inline-block; flex:none; padding:.15em .4em; border-radius:5px; background:#e5f4ed; color:#145a40; font-size:.75rem; font-weight:800; white-space:nowrap; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--waived b { background:#e5f4ed; color:#145a40; border-color:#9ac0b0; }
+#duesExemptionEditor select { width:100%; max-width:12em; display:block; padding:.34em .48em; }
+#duesExemptionEditor button { margin-bottom:.45em; }

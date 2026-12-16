@@ -62,6 +62,7 @@ const rules = {
                 status: {'.read': `(${ownerAuto} && ${autoGrant}.child('slot').val() == $slot && ${bind(rowPath(autoGrant),autoGrant)})`}
             }
         },
+        duesExemptions: require("./dues-exemption-rules.cjs")(owner,reader),
         membersPublic: { '.read': reader, '.write': manager },
         events: { '.read': reader, '.write': manager },
         settings: { '.read': reader, '.write': manager, '.validate': "!newData.hasChild('adminPwd')" },
