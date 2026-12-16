@@ -741,7 +741,8 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261216_months2">
+    <link rel="stylesheet" href="./member-roster.css?v=20261216_pc_receipts">
+    <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts1">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -909,6 +910,7 @@ th:first-child, td:first-child {
                 <button class="filter-chip active" onclick="toggleReceiptStatus(this, 'all')">전체</button>
                 <button class="filter-chip" id="receiptMissingChip" onclick="toggleReceiptStatus(this, 'missing')">🧾 미등록</button>
                 <button class="filter-chip" id="receiptDoneChip" onclick="toggleReceiptStatus(this, 'done')">✅ 등록완료</button>
+                <button class="filter-chip" id="receiptOmittedChip" onclick="toggleReceiptStatus(this, 'omitted')">첨부 생략</button>
             </div>
             <label class="filter-label">월 선택</label>
             <div class="chip-group" id="monthChips">
@@ -1193,6 +1195,7 @@ th:first-child, td:first-child {
                 <thead>
                     <tr>
                         <th scope="col" onclick="if (matchMedia('(min-width:621px)').matches) toggleMemSort('name')"><label class="mem-sms-all" onclick="event.stopPropagation()"><input id="memAllCheck" type="checkbox" onchange="toggleAllMemCheck(this)" aria-label="현재 명부 전체 문자 선택">SMS<span class="mem-mobile-only"> 전체 선택</span></label> <span class="mem-desktop-only">이름</span> <span id="sort_name"></span></th>
+                        <th class="mem-month-heading" scope="col">월별 납부 (1~12월)</th>
                         <th style="color:var(--income);" onclick="toggleMemSort('dues')">납부 <span id="sort_dues"></span></th>
                         <th style="color:red;" onclick="toggleMemSort('unpaid')">미납 <span id="sort_unpaid"></span></th>
                         <th style="color:var(--accent);" onclick="toggleMemSort('don')">찬조 <span id="sort_don"></span></th>
@@ -1538,6 +1541,15 @@ th:first-child, td:first-child {
             <h3 style="margin-top:0;">🧾 지출 영수증 등록</h3>
             <input type="hidden" id="linkedReceiptTransId">
             <div id="linkedReceiptTransInfo" style="background:#f8f9fa; border:1px solid #eee; border-radius:12px; padding:12px; margin-bottom:12px; font-size:0.85rem; line-height:1.6;"></div>
+            <details id="existingReceiptPicker" class="existing-receipt-picker">
+                <summary>기존 영수증 연결</summary>
+                <p>다른 장부에 연결되지 않은 영수증만 표시합니다. 저장 전에 사진을 확인해 주세요.</p>
+                <input id="existingReceiptSearch" type="search" aria-label="기존 영수증 검색" placeholder="영수증 날짜·설명 검색" oninput="renderExistingReceiptChoices()">
+                <select id="existingReceiptChoice" aria-label="연결할 기존 영수증" onchange="previewExistingReceiptChoice()"></select>
+                <img id="existingReceiptPreview" alt="선택한 기존 영수증" hidden>
+                <button id="existingReceiptSave" type="button" class="btn-sub" onclick="saveExistingReceiptLink()" disabled>선택한 영수증 연결</button>
+                <p id="existingReceiptResult" role="status"></p>
+            </details>
             <label style="font-size:0.8rem; color:#666;">영수증 사진</label>
             <input type="file" id="linkedReceiptCamera" accept="image/*" capture="environment" style="display:none" onchange="handleLinkedReceiptFile(this)">
             <input type="file" id="linkedReceiptLocal" multiple hidden onchange="handleLinkedReceiptFile(this)">
@@ -1683,7 +1695,7 @@ function accountingMonthKey(dateOrKey) {
 }
 function compactTransForHistory(t) {
     if(!t) return null;
-    return { id:t.id, date:t.date||'', type:t.type||'', cat:t.cat||'', amt:Number(t.amt||0), desc:String(t.desc||'').slice(0,120) };
+    return { id:t.id, date:t.date||'', type:t.type||'', cat:t.cat||'', amt:Number(t.amt||0), desc:String(t.desc||'').slice(0,120), ...(t.receiptOmitted === true ? {receiptOmitted:true} : {}) };
 }
 function compactReceiptForHistory(r) {
     if(!r) return null;
@@ -3476,17 +3488,21 @@ window.renderLedger = () => {
     });
 
     // 영수증 상태 필터: 현재 검색/월/항목 조건 안에서 미등록·등록완료 건수를 바로 확인
-    const receiptMissingCount = filtered.filter(t => t.type === 'expense' && !getReceiptForTransaction(t.id)).length;
+    const receiptMissingCount = filtered.filter(t => t.type === 'expense' && t.receiptOmitted !== true && !getReceiptForTransaction(t.id)).length;
     const receiptDoneCount = filtered.filter(t => t.type === 'expense' && !!getReceiptForTransaction(t.id)).length;
     const missingChip = document.getElementById('receiptMissingChip');
     const doneChip = document.getElementById('receiptDoneChip');
+    const omittedChip = document.getElementById('receiptOmittedChip');
     if (missingChip) missingChip.innerText = `🧾 미등록 ${receiptMissingCount}`;
     if (doneChip) doneChip.innerText = `✅ 등록완료 ${receiptDoneCount}`;
+    if (omittedChip) omittedChip.innerText = `첨부 생략 ${filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id)).length}`;
 
     if (window.receiptStatusFilter === 'missing') {
-        filtered = filtered.filter(t => t.type === 'expense' && !getReceiptForTransaction(t.id));
+        filtered = filtered.filter(t => t.type === 'expense' && t.receiptOmitted !== true && !getReceiptForTransaction(t.id));
     } else if (window.receiptStatusFilter === 'done') {
         filtered = filtered.filter(t => t.type === 'expense' && !!getReceiptForTransaction(t.id));
+    } else if (window.receiptStatusFilter === 'omitted') {
+        filtered = filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id));
     }
 
     // 2. [추가] 날짜순 정렬 (최신 날짜가 위로 오게 정렬)
@@ -3523,8 +3539,14 @@ window.renderLedger = () => {
             const div = document.createElement('div');
             const linkedReceipt = getReceiptForTransaction(t.id);
             const balance = balances?.get(t);
-            const receiptButton = t.type === 'expense'
-                ? `<button class="ledger-receipt-btn ${linkedReceipt ? 'view' : 'add'}" onclick="event.stopPropagation(); ${linkedReceipt ? `viewLinkedReceipt(${t.id})` : `openLinkedReceiptModal(${t.id})`}">${linkedReceipt ? '🧾 영수증 보기' : '➕ 영수증 등록'}</button>`
+            const omitted = t.type === 'expense' && t.receiptOmitted === true && !linkedReceipt;
+            const receiptButton = t.type !== 'expense' ? '' : linkedReceipt
+                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 보기</button>`
+                : omitted
+                    ? '<span class="ledger-receipt-skipped">첨부 생략</span>'
+                    : `<button type="button" class="ledger-receipt-btn add" onclick="event.stopPropagation();openLinkedReceiptModal(${t.id})">➕ 영수증 등록</button>`;
+            const omitButton = t.type === 'expense' && !linkedReceipt && window.isAdmin
+                ? `<button type="button" class="receipt-omit-action" onclick="event.stopPropagation();setReceiptOmitted(${t.id},${!omitted},this)">${omitted ? '생략 취소' : '첨부 생략'}</button>`
                 : '';
             div.className='trans-item';
             if(t.type === 'income' || t.type === 'expense') div.dataset.ledgerType = t.type;
@@ -3562,7 +3584,7 @@ window.renderLedger = () => {
                         <span class="ledger-amount-value ${balance === undefined ? 'empty' : 'balance'}">${balance === undefined ? '—' : (balance < 0 ? '−' : '') + formatStandard(Math.abs(balance))}</span>
                     </div>
                 </div>
-                ${t.type === 'expense' ? `<div class="ledger-receipt-row">${receiptButton}</div>` : ''}`;
+                ${t.type === 'expense' ? `<div class="ledger-receipt-row">${receiptButton}${omitButton}</div>` : ''}`;
             list.appendChild(div);
         });
     }
@@ -4347,15 +4369,15 @@ function checkRoleMatch(memberRole, groupKey) {
                     </div>
                     <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(m.status)}</span>
                 </div>
-                <div class="mem-progress">${memberPaymentMeter(m,row,calendar)}</div></td>
+                </td><td class="mem-month-column"><div class="mem-progress">${memberPaymentMeter(m,row,calendar)}</div></td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
                 ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
                 ${cell('최종 납부',row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '—','mem-last-paid')}
             </tr>`;
         }).join('');
-        if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="5">조건에 맞는 회원이 없습니다.</td></tr>';
-        tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td>
+        if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="6">조건에 맞는 회원이 없습니다.</td></tr>';
+        tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td><td class="mem-desktop-only"></td>
             ${cell('납부',formatShort(sumDues),'money-cell mem-dues')}
             ${cell('미납',formatShort(sumUnpaid),'money-cell mem-unpaid')}
             ${cell('찬조',formatShort(sumDon),'money-cell mem-donation')}
@@ -5672,6 +5694,141 @@ function getReceiptForTransaction(transId) {
 // 월말점검 등 일반 script에서도 사용할 수 있도록 전역 공개
 window.getReceiptForTransaction = getReceiptForTransaction;
 
+async function freshReceiptLinkRecord(kind, id, fallback) {
+    if (!/^\d+$/.test(String(id))) throw new Error('거래 또는 영수증 번호가 올바르지 않습니다.');
+    const removedKey = kind === 'transItems' ? 'deletedTrans' : 'deletedReceipts';
+    const paths = [`${CLUB_ROOT}/${removedKey}/${id}`, `${CLUB_ROOT}/${kind}/${id}`, `${SAFETY_ROOT}/liveMirror/${kind}/${id}`];
+    const [removed,main,mirror] = await Promise.all(paths.map(path=>get(ref(db,path))));
+    if (removed.val()) throw new Error('다른 화면에서 항목이 삭제되었습니다.');
+    const item = main.val() || mirror.val() || fallback;
+    if (!item || String(item.id) !== String(id)) throw new Error('저장된 항목을 찾을 수 없습니다.');
+    return item;
+}
+
+function sameReceiptTarget(a,b) {
+    return ['id','type','date','amt','cat','desc'].every(k => String(a[k] ?? '') === String(b[k] ?? ''));
+}
+
+window.setReceiptOmitted = async (transId, omit, button) => {
+    if (!window.isAdmin) return;
+    const t = window.trans.find(x=>String(x.id)===String(transId));
+    if (!t || t.type!=='expense' || getReceiptForTransaction(transId) || t.receiptId) return alert('이미 연결된 영수증이 있는지 먼저 확인해 주세요.');
+    button.disabled = true;
+    try {
+        const current = await freshReceiptLinkRecord('transItems',transId,t);
+        if (!sameReceiptTarget(current,t) || current.receiptId || getReceiptForTransaction(transId)) throw new Error('다른 화면에서 거래가 바뀌었습니다. 새로고침 후 확인해 주세요.');
+        if (!(await window.ensureAccountingMonthEditable(current.date,'영수증 상태 변경')) || !window.isAdmin) return;
+        const next = {...current};
+        if (omit) next.receiptOmitted = true;
+        else delete next.receiptOmitted;
+        const id = String(transId), path = `${CLUB_ROOT}/transItems/${id}`, stamp = safetyStamp();
+        await update(ref(db),{
+            [path]:next,
+            [`${SAFETY_ROOT}/liveMirror/transItems/${id}`]:next,
+            [`${SAFETY_ROOT}/archive/transItems/${id}/${stamp}`]:current,
+            [`${SAFETY_ROOT}/meta/lastWrite`]:{at:getKoreaTimestampISO(),type:'trans',id,action:'update'}
+        });
+        window.trans = window.trans.map(row=>String(row.id)===id?next:row);
+        cacheCurrentData();
+        window.appendAccountingChangeHistory({action:omit?'영수증 첨부 생략':'영수증 첨부 생략 취소',target:'trans',targetId:id,before:compactTransForHistory(current),after:compactTransForHistory(next)});
+        scheduleAutoRestorePoint('영수증 첨부 상태 변경 후');
+        renderLedger();
+    } catch (error) { alert('영수증 상태를 저장하지 못했어요. '+error.message); }
+    finally { button.disabled = false; }
+};
+
+const receiptTextKey = text => String(text || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
+function unlinkedExistingReceipts(trans) {
+    const linkedIds = new Set(window.trans.map(t=>String(t.receiptId||'')).filter(Boolean));
+    const key = receiptTextKey(document.getElementById('existingReceiptSearch')?.value);
+    const title = receiptTextKey(trans.desc);
+    const exact = r => r.date === trans.date && title && receiptTextKey(r.desc) === title;
+    return window.receipts.filter(r=>r?.img && /^\d+$/.test(String(r.id)) && !r.transactionId && !linkedIds.has(String(r.id))
+        && (!key || receiptTextKey(`${r.date} ${r.desc}`).includes(key)))
+        .sort((a,b)=>Number(!!exact(b))-Number(!!exact(a)) || Number(b.date===trans.date)-Number(a.date===trans.date) ||
+            String(b.date||'').localeCompare(String(a.date||'')) || Number(b.id)-Number(a.id));
+}
+
+window.renderExistingReceiptChoices = () => {
+    const target = document.getElementById('linkedReceiptTransId').value;
+    const t = window.trans.find(x=>String(x.id)===target);
+    const select = document.getElementById('existingReceiptChoice');
+    const result = document.getElementById('existingReceiptResult');
+    const rows = t && window.isAdmin ? unlinkedExistingReceipts(t) : [];
+    select.replaceChildren(new Option(rows.length ? '연결할 영수증을 선택하세요' : '조건에 맞는 미연결 영수증 없음',''));
+    for (const r of rows.slice(0,100)) {
+        const match = r.date===t.date && receiptTextKey(t.desc) && receiptTextKey(r.desc)===receiptTextKey(t.desc);
+        select.add(new Option(`${match ? '날짜·설명 일치 · ' : ''}${r.date||'날짜 없음'} · ${String(r.desc||'설명 없음').slice(0,110)}`,String(r.id)));
+    }
+    result.textContent = rows.length > 100 ? '처음 100건을 표시합니다. 찾는 영수증은 날짜나 설명으로 검색해 주세요.' : '';
+    previewExistingReceiptChoice();
+};
+
+window.previewExistingReceiptChoice = () => {
+    const value = document.getElementById('existingReceiptChoice').value;
+    const image = document.getElementById('existingReceiptPreview');
+    const chosen = value && window.receipts.find(r=>String(r.id)===value);
+    image.hidden = true;
+    image.removeAttribute('src');
+    if (chosen && /^data:image\/(jpeg|png|webp|gif);base64,/i.test(chosen.img)) {
+        image.src = chosen.img;
+        image.hidden = false;
+    }
+    document.getElementById('existingReceiptSave').disabled = !chosen;
+};
+
+window.saveExistingReceiptLink = async () => {
+    if (!window.isAdmin) return;
+    const tid = document.getElementById('linkedReceiptTransId').value;
+    const rid = document.getElementById('existingReceiptChoice').value;
+    const t = window.trans.find(x=>String(x.id)===tid);
+    const r = t && unlinkedExistingReceipts(t).find(x=>String(x.id)===rid);
+    const button = document.getElementById('existingReceiptSave');
+    if (!r || !t || t.type!=='expense' || t.receiptOmitted===true || getReceiptForTransaction(tid) || t.receiptId) return;
+    if (!confirm('선택한 기존 영수증을 이 장부 지출에 연결할까요? 사진과 금액은 수정하지 않습니다.')) return;
+    button.disabled = true;
+    const result = document.getElementById('existingReceiptResult');
+    result.textContent = '연결 저장 중…';
+    try {
+        const [current,currentReceipt] = await Promise.all([
+            freshReceiptLinkRecord('transItems',tid,t),
+            freshReceiptLinkRecord('receiptItems',rid,r)
+        ]);
+        if (!sameReceiptTarget(current,t) || current.receiptOmitted===true || current.receiptId ||
+            getReceiptForTransaction(tid) || !currentReceipt.img || currentReceipt.transactionId ||
+            window.trans.some(x=>String(x.receiptId||'')===rid) ||
+            currentReceipt.img!==r.img || currentReceipt.desc!==r.desc || currentReceipt.date!==r.date) {
+            throw new Error('다른 화면에서 바뀌었어요. 새로고침 후 다시 확인해 주세요.');
+        }
+        if (!(await window.ensureAccountingMonthEditable(current.date,'기존 영수증 연결')) ||
+            (currentReceipt.date && currentReceipt.date!==current.date && !(await window.ensureAccountingMonthEditable(currentReceipt.date,'기존 영수증 연결'))) ||
+            !window.isAdmin) { result.textContent='연결하지 않았습니다.'; return; }
+        const linkedAt = getKoreaTimestampISO();
+        const stamp = safetyStamp();
+        const next = {...current,receiptId:currentReceipt.id,receiptLinkedAt:linkedAt};
+        const nextReceipt = {...currentReceipt,transactionId:current.id,transactionAmount:Number(current.amt||0),transactionCategory:current.cat||'',linkedAt};
+        // Atomic link: no duplicate photo or transaction; both original IDs remain.
+        await update(ref(db),{
+            [`${CLUB_ROOT}/transItems/${tid}`]:next,
+            [`${CLUB_ROOT}/receiptItems/${rid}`]:nextReceipt,
+            [`${SAFETY_ROOT}/liveMirror/transItems/${tid}`]:next,
+            [`${SAFETY_ROOT}/liveMirror/receiptItems/${rid}`]:nextReceipt,
+            [`${SAFETY_ROOT}/archive/transItems/${tid}/${stamp}`]:current,
+            [`${SAFETY_ROOT}/archive/receiptItems/${rid}/${stamp}`]:currentReceipt,
+            [`${SAFETY_ROOT}/meta/lastWrite`]:{at:linkedAt,type:'receipt',id:rid,action:'update'}
+        });
+        window.trans = window.trans.map(x=>String(x.id)===tid?next:x);
+        window.receipts = window.receipts.map(x=>String(x.id)===rid?nextReceipt:x);
+        cacheCurrentData();
+        window.appendAccountingChangeHistory({action:'기존 영수증 장부 연결',target:'receipt',targetId:rid,before:compactReceiptForHistory(currentReceipt),after:compactReceiptForHistory(nextReceipt)});
+        scheduleAutoRestorePoint('기존 영수증 장부 연결 후');
+        closeLinkedReceiptModal();
+        renderLedger();renderReceipts();
+        alert('기존 영수증을 장부에 연결했어요.');
+    } catch (error) { result.textContent = '연결하지 못했습니다. '+error.message; }
+    finally { button.disabled = false; }
+};
+
 function receiptImportError(code) {
     const error = new Error(code);
     error.receiptCode = code;
@@ -5988,6 +6145,10 @@ window.openLinkedReceiptModal = async (transId) => {
         <b>${t.date}</b><br>
         ${t.desc || '(내용 없음)'} <span class="ti-cat">${t.cat}</span><br>
         <b style="color:var(--expense);">-${formatStandard(t.amt)}</b>`;
+    document.getElementById('existingReceiptSearch').value = '';
+    document.getElementById('existingReceiptPicker').open = false;
+    document.getElementById('existingReceiptResult').textContent = '';
+    renderExistingReceiptChoices();
     document.getElementById('linkedReceiptModal').style.display = 'flex';
 };
 
@@ -6003,7 +6164,7 @@ window.saveLinkedReceipt = async () => {
     const t = window.trans.find(x => String(x.id) === String(transId));
     const image = window.pendingLinkedReceiptImage;
     const desc = document.getElementById('linkedReceiptDesc').value.trim();
-    if(!t) return alert('연결할 장부 내역이 없습니다.');
+    if(!t || t.receiptOmitted === true || getReceiptForTransaction(transId)) return alert('이미 처리했거나 연결할 장부 내역이 없습니다.');
     if(!image) return alert('사진 처리가 완료된 뒤 저장해주세요. 사진을 다시 선택해야 할 수도 있습니다.');
 
     const overlay = document.getElementById('loadingOverlay');
@@ -6078,7 +6239,9 @@ window.updateMonthlyOverviewCards = function(){
             if(String(t.cat || '').trim() === '찬조금') don += amt;
         } else if(t.type === 'expense') {
             exp += amt;
-            try { if(!window.getReceiptForTransaction || !window.getReceiptForTransaction(t.id)) missing++; } catch(e) { missing++; }
+            if (t.receiptOmitted !== true) {
+                try { if(!window.getReceiptForTransaction || !window.getReceiptForTransaction(t.id)) missing++; } catch(e) { missing++; }
+            }
         }
     });
     const setText = (id, text) => { const el=document.getElementById(id); if(el) el.textContent=text; };
@@ -6098,7 +6261,7 @@ function batchReceiptEditableRows() {
     const month = document.getElementById('batchReceiptMonth')?.value || 'all';
     return (window.trans || [])
         .filter(t => t && t.type === 'expense')
-        .filter(t => !window.getReceiptForTransaction(t.id))
+        .filter(t => t.receiptOmitted !== true && !window.getReceiptForTransaction(t.id))
         .filter(t => month === 'all' || String(t.date || '').substring(5,7) === month)
         .filter(t => !(window.isAccountingMonthLockedSync && window.isAccountingMonthLockedSync(t.date)))
         .sort((a,b) => String(a.date||'').localeCompare(String(b.date||'')) || Number(a.id||0)-Number(b.id||0));
@@ -6169,7 +6332,7 @@ window.saveBatchReceiptAndNext = async () => {
     const t = q[window.batchReceiptIndex];
     if(!t) return alert('처리할 미등록 지출이 없습니다.');
     if(!(await window.ensureAccountingMonthEditable(t.date, '영수증 등록'))) return;
-    if(window.getReceiptForTransaction(t.id)) {
+    if(t.receiptOmitted === true || window.getReceiptForTransaction(t.id)) {
         window.batchReceiptIndex++;
         renderBatchReceiptCurrent();
         return;
@@ -6980,7 +7143,7 @@ window.runMonthEndCheck = () => {
     if(!result || !y || !m) return;
     const prefix = `${y}-${m}`;
     const rows = (window.trans || []).filter(t => String(t.date||'').startsWith(prefix));
-    const receiptMissing = rows.filter(t => t.type === 'expense' && !window.getReceiptForTransaction(t.id));
+    const receiptMissing = rows.filter(t => t.type === 'expense' && t.receiptOmitted !== true && !window.getReceiptForTransaction(t.id));
     const emptyDesc = rows.filter(t => !String(t.desc||'').trim());
     const invalidAmount = rows.filter(t => !Number(t.amt||0) || Number(t.amt||0) < 0);
     const dupRows = monthEndDuplicateRecords(rows);
@@ -7089,7 +7252,7 @@ window.toggleMonthEndLock = async () => {
     const locked=!!(window.accountingMonthLocks && window.accountingMonthLocks[key]);
     const rows=(window.trans||[]).filter(t=>String(t.date||'').startsWith(key));
     if(!locked) {
-        const receiptMissing=rows.filter(t=>t.type==='expense'&&!window.getReceiptForTransaction(t.id));
+        const receiptMissing=rows.filter(t=>t.type==='expense'&&t.receiptOmitted!==true&&!window.getReceiptForTransaction(t.id));
         const emptyDesc=rows.filter(t=>!String(t.desc||'').trim());
         const invalidAmount=rows.filter(t=>!Number(t.amt||0)||Number(t.amt||0)<0);
         const dupRows=monthEndDuplicateRecords(rows);

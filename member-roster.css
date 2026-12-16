@@ -71,3 +71,16 @@
     #memTable .mem-month { font-size:.72rem; }
     #memTable .mem-progress { margin-bottom:.38rem; }
 }
+
+/* Use a dedicated, wider month column on desktop and one full-width strip on mobile. */
+#memTable .mem-month-heading, #memTable .mem-month-column { width:30%; min-width:216px; }
+#memTable .mem-month-heading { cursor:default; }
+#memTable .mem-person { min-width:139px; }
+#memTable .mem-person .m-idx { width:.95rem; }
+#memTable .mem-month-column .mem-progress { margin:0; }
+#memTable .mem-month-column .mem-month { font-size:.71rem; }
+@media screen and (max-width:620px) {
+    #memTable .mem-person { min-width:0; }
+    #memTable .mem-month-column { grid-column:1 / -1; min-width:0; width:auto; }
+    #memTable .mem-month-column .mem-progress { margin:.15rem 0 .37rem; }
+}

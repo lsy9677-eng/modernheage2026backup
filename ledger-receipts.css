@@ -1,0 +1,12 @@
+#ledgerList .ledger-receipt-row { flex-wrap:wrap; gap:.3rem .45rem; align-items:center; }
+#ledgerList .ledger-receipt-skipped, #ledgerList .receipt-omit-action {
+    display:inline-flex; align-items:center; min-height:36px; padding:0 .65em; border-radius:999px; font:inherit;
+    font-size:.78rem; font-weight:750; color:#425571; background:#f2f5fa; border:1px solid #cbd6e5;
+}
+#ledgerList .receipt-omit-action { cursor:pointer; background:#fff; }
+#ledgerList .receipt-omit-action:disabled { opacity:.55; cursor:wait; }
+.existing-receipt-picker { margin:0 0 12px; padding:9px 11px; border:1px solid #becde1; border-radius:10px; }
+.existing-receipt-picker summary { font-weight:800; cursor:pointer; min-height:32px; color:#173e77; }
+.existing-receipt-picker p { font-size:.78rem; color:#455873; line-height:1.5; margin:4px 0 8px; }
+.existing-receipt-picker p:empty { display:none; }
+#existingReceiptPreview:not([hidden]) { display:block; max-width:100%; max-height:210px; object-fit:contain; margin:4px 0 8px; border:1px solid #cbd6e5; }
