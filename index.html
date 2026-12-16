@@ -290,6 +290,8 @@ th:first-child, td:first-child {
         .fab { border:0; padding:0; cursor:pointer; }
         .ledger-entry-main { display:flex; align-items:center; width:100%; gap:10px; }
         .ledger-entry-info { flex:1; min-width:0; }
+        .ledger-type-badge { display:inline-flex; align-items:center; gap:.24em; margin-inline-end:.42em; padding:.08em .46em; border:1px solid currentColor; border-radius:.38em; background:#fff; color:#172238; font-size:.82em; font-weight:800; line-height:1.4; white-space:nowrap; vertical-align:baseline; }
+        [data-ledger-type="expense"] .ledger-type-badge { background:#172238; color:#fff; }
         .ledger-entry-side { display:flex; align-items:center; gap:8px; flex-shrink:0; }
         .ledger-amount-grid { box-sizing:border-box; width:100%; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr); gap:clamp(4px,2vw,12px); margin-top:4px; padding:7px 8px; border:1px solid rgba(128,140,165,.20); border-radius:9px; background:rgba(128,140,165,.06); }
         .ledger-amount-cell { min-width:0; text-align:right; }
@@ -3499,13 +3501,18 @@ window.renderLedger = () => {
                 ? `<button class="ledger-receipt-btn ${linkedReceipt ? 'view' : 'add'}" onclick="event.stopPropagation(); ${linkedReceipt ? `viewLinkedReceipt(${t.id})` : `openLinkedReceiptModal(${t.id})`}">${linkedReceipt ? '🧾 영수증 보기' : '➕ 영수증 등록'}</button>`
                 : '';
             div.className='trans-item';
-            if(t.type === 'income' || t.type === 'expense') div.dataset.ledgerType = t.type; 
+            if(t.type === 'income' || t.type === 'expense') div.dataset.ledgerType = t.type;
+            const typeBadge = t.type === 'income'
+                ? '<span class="ledger-type-badge"><span aria-hidden="true">+</span>수입</span>'
+                : t.type === 'expense'
+                    ? '<span class="ledger-type-badge"><span aria-hidden="true">−</span>지출</span>'
+                    : '';
             div.style.flexWrap = 'wrap';
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
                         <div class="ti-date">${t.date}</div>
-                        <div class="ti-desc">${t.desc} <span class="ti-cat">${t.cat}</span></div>
+                        <div class="ti-desc">${typeBadge}${t.desc} <span class="ti-cat">${t.cat}</span></div>
                     </div>
                     <div class="ledger-entry-side">
                         <div class="item-actions">
