@@ -13,7 +13,7 @@ import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canRequest
 
 const STAFF_APP_NAME = 'staff-provisioning';
 
-export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange }) {
+export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady, onManagerChange, onAuditIdentityChange, onVerifiedMemberChange }) {
     const page = createSettingsPage();
     const el = id => document.getElementById(id);
     if(el('ledgerSocialButtons')) el('ledgerSocialButtons').innerHTML = socialButtonsMarkup('front');
@@ -21,6 +21,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
     let kakaoEnabled = false, naverEnabled = false;
     let role = 'visitor', request = null, grant = null;
     let generation = 0, subscriptions = [], busy = false, requestReady = false, mode = 'login';
+    let autoProof = null;
     let autoActive = false, autoReady = false, stopAutoStatus = null;
     let directoryData={roles:{},requests:{},logins:{},members:{},roster:{}},directoryPhase='idle',directorySequence=0;
     const loginSessions=new Set();
@@ -131,6 +132,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         const manual = resolveRole(user, grant);
         const next = manual === 'pending' && autoActive && grant?.role !== 'revoked' ? 'viewer' : manual;
         if (role !== next) applyRole(next); else render();
+        const id = String(autoProof?.id ?? '');
+        onVerifiedMemberChange?.(autoActive && grant?.role !== 'revoked' && user && /^[A-Za-z0-9_-]{1,60}$/.test(id) &&
+            typeof autoProof.name === 'string' ? {uid:user.uid,id,name:autoProof.name} : null);
     }
     const requestRoleFor = () => role === 'viewer' && autoActive && !grant ? 'pending' : role;
     function requestStatusText(user) {
@@ -571,7 +575,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         directoryGroup='all';directorySequence++;directoryPhase='idle';directoryData={roles:{},requests:{},logins:{},members:{},roster:{}};renderDirectory();
         subscriptions.forEach(stop => stop()); subscriptions = [];
         stopAutoStatus?.(); stopAutoStatus = null;
-        autoActive = false; autoReady = false;
+        autoActive = false; autoReady = false; autoProof = null;
+        onVerifiedMemberChange?.(null, !user);
         grant = null; request = null; requestReady = false;
         applyRole(resolveRole(user, null));
         if (!user) return;
@@ -600,7 +605,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/memberAutoRoles/${user.uid}`), snap => {
                 if (currentGeneration !== generation) return;
                 stopAutoStatus?.(); stopAutoStatus = null;
-                const proof = snap.val();
+                const proof = autoProof = snap.val();
                 autoActive = false; autoReady = true;
                 if (/^\d{1,12}$/.test(proof?.slot || '')) {
                     stopAutoStatus = onValue(ref(db, `clubData/members_acc/${proof.slot}/status`), status => {

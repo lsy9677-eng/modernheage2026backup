@@ -49,15 +49,15 @@
 .mem-month-legend span { white-space:nowrap; }
 #memTable .mem-person { min-width:185px; padding-inline:.38rem; }
 #memTable .mem-progress { display:block; margin:.35rem 0 .12rem; }
-#memTable .mem-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px; }
-#memTable .mem-month { display:grid; justify-items:center; min-width:0; font-size:.65rem; line-height:1.25; font-variant-numeric:tabular-nums; color:#364962; }
-#memTable .mem-month b { display:grid; place-items:center; width:100%; box-sizing:border-box; min-height:1.25em; border:1px solid #a8b5c6; border-radius:3px; font-size:1.06em; line-height:1.12; background:#fff; }
-#memTable .mem-month--paid b { background:#233653; color:#fff; border-color:#233653; }
-#memTable .mem-month--unpaid b { border-color:#882338; color:#882338; }
-#memTable .mem-month--pause b, #memTable .mem-month--pausedPaid b { background:repeating-linear-gradient(135deg,#fff 0 3px,#dbe1eb 3px 5px); border-color:#65748a; color:#233653; }
-#memTable .mem-month--outside b, #memTable .mem-month--exempt b { background:#eef2f6; border-color:transparent; }
-#memTable .mem-month--future b, #memTable .mem-month--unknown b { border-style:dashed; }
-#memTable .mem-pay-note { display:block; margin-top:.2rem; color:#4c5c75; font-size:.68rem; white-space:normal; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month { display:grid; justify-items:center; min-width:0; font-size:.65rem; line-height:1.25; font-variant-numeric:tabular-nums; color:#364962; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month b { display:grid; place-items:center; width:100%; box-sizing:border-box; min-height:1.25em; border:1px solid #a8b5c6; border-radius:3px; font-size:1.06em; line-height:1.12; background:#fff; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--paid b { background:#233653; color:#fff; border-color:#233653; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--unpaid b { border-color:#882338; color:#882338; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--pause b, :is(#memTable,#myDuesBody,#memberReadCard) .mem-month--pausedPaid b { background:repeating-linear-gradient(135deg,#fff 0 3px,#dbe1eb 3px 5px); border-color:#65748a; color:#233653; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--outside b, :is(#memTable,#myDuesBody,#memberReadCard) .mem-month--exempt b { background:#eef2f6; border-color:transparent; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-month--future b, :is(#memTable,#myDuesBody,#memberReadCard) .mem-month--unknown b { border-style:dashed; }
+:is(#memTable,#myDuesBody,#memberReadCard) .mem-pay-note { display:block; margin-top:.2rem; color:#4c5c75; font-size:.68rem; white-space:normal; }
 .mem-pause-editor { margin:0 0 12px; padding:9px; min-width:0; border:1px solid #cbd5e4; border-radius:9px; }
 .mem-pause-editor[hidden] { display:none; }
 .mem-pause-editor legend { font-size:.83rem; font-weight:800; }
@@ -84,3 +84,17 @@
     #memTable .mem-month-column { grid-column:1 / -1; min-width:0; width:auto; }
     #memTable .mem-month-column .mem-progress { margin:.15rem 0 .37rem; }
 }
+
+#myDuesOpen:not([hidden]) { display:block; margin:.55rem 0 0 auto; padding:.48rem .85rem; border:1px solid #c7dbff; border-radius:999px; background:#eef5ff; color:#142d60; font:inherit; font-weight:800; cursor:pointer; }
+.my-dues-dialog { box-sizing:border-box; width:min(calc(100% - 24px),460px); max-height:calc(100dvh - 24px); color:#1e3153; padding:clamp(12px,4vw,24px); border:1px solid #c9d6ea; border-radius:18px; overflow:auto; }
+.my-dues-dialog::backdrop { background:#13223b99; }
+.my-dues-dialog h2 { font-size:1.22rem; margin:0; }
+.member-summary-meta { color:#425573; font-size:.88rem; margin:.45rem 0 .8rem; }
+.member-summary-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.35rem; margin:0 0 .55rem; }
+.member-summary-totals>div { background:#f1f6ff; border-radius:10px; padding:.5em; overflow-wrap:anywhere; }
+.member-summary-totals dt { font-size:.75rem; font-weight:650; color:#3b5074; }
+.member-summary-totals dd { margin:.25em 0 0; font-weight:800; color:#172e5d; }
+.member-summary-note,.member-summary-subtitle { font-size:.79rem; line-height:1.5; margin:.55rem 0 .32rem; color:#435470; }
+#myDuesBody .mem-months,#memberReadCard .mem-months { width:100%; }
+#myDuesBody .mem-month,#memberReadCard .mem-month { min-width:0; }
+.my-dues-dialog form { margin-top:.8rem; }

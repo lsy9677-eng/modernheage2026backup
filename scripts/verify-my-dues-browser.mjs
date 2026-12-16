@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import * as monthApi from '../member-months.mjs';
+const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
+const src=readFileSync('index.html','utf8');
+function take(a,b) {
+ const i=src.indexOf(a),j=src.indexOf(b,i+a.length);
+ assert.ok(i>=0&&j>i);return src.slice(i,j);
+}
+const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM || undefined,headless:true,args:['--no-sandbox']});
+try{
+ const page=await browser.newPage({viewport:{width:320,height:640}});
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('https://fixture.invalid/',r=>r.fulfill({status:200,contentType:'text/html',body:'<meta charset=utf-8><meta name=viewport content="width=device-width"><style>.modal-wrap{display:none}'+readFileSync('member-roster.css','utf8')+'</style>'+
+    take('<button id="myDuesOpen"','<div class="total-asset-box">')+take('<dialog id="myDuesDialog"','<div class="modal-wrap" id="feeSettingsModal">')+
+    '<dialog id=settingsDialog></dialog><dialog id=accountDialog></dialog>'}));
+ await page.goto('https://fixture.invalid/');
+ await page.addScriptTag({content:`
+    const auth={currentUser:{uid:'self'}};
+    window.accountRole='viewer'; window.isAdmin=false;
+    window.members=[
+        {id:1,name:'테스트 하나',status:'남성',joinDate:'2026-12-01'},
+        {id:2,name:'테스트 둘',status:'여성',role:'홍보이사',joinDate:'2026-12-01'}
+    ];
+    window.trans=[
+        {memberId:'1',type:'income',cat:'월회비',desc:'테스트 하나 12월',date:'2026-12-03',amt:30000},
+        {memberId:'2',type:'income',cat:'월회비',desc:'테스트 둘 12월',date:'2026-12-04',amt:44400},
+        {memberId:'1',type:'income',cat:'월회비',desc:'테스트 하나 12월',date:'2025-12-03',amt:30000},
+        {memberId:'999',type:'income',cat:'월회비',desc:'테스트 하나 12월',date:'2026-12-03',amt:20900}
+    ];
+    const EXCLUDED_STATUSES=['휴회','탈회']; const currentFees={'남성':30000,'여성':44400};
+    const getKoreaParts=()=>({year:2026,month:12,day:17});
+    const getLastPaidIndex=m=>m.paid.lastIndexOf(true);
+    const normalizePhone=x=>String(x||'').replace(/[^0-9]/g,'');
+    const formatStandard=n=>new Intl.NumberFormat('ko-KR').format(n)+'원';
+    const escapeHtmlText=n=>String(n).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const monthKey=${monthApi.monthKey};
+    const normalizePausePeriods=${monthApi.normalizePausePeriods};
+    const monthLabels=${JSON.stringify(monthApi.monthLabels)};
+    const memberYearMonths=${monthApi.memberYearMonths};
+    const memberYearFullyPaid=${monthApi.memberYearFullyPaid};
+    window.closeAccountPopups=()=>document.getElementById('accountDialog').close();
+ `+take('    function normalizeMemberName(', '    function fillTemplate(')+take('    function buildMemberViewMetrics(', '    function sortMemberView(')+take('    function memberPaymentMeter(', '    window.renderMembers =')+
+     take('    window.getUnpaidInfo =', '    window.openFeeSettings')+take('    window.openModal = (id, name)', '    // --- 회원 저장')+
+    `window.fixture={setMyDuesMembership,refreshMyDues,auth,loaded(){myDuesDataUid=auth.currentUser?.uid;refreshMyDues();}};`});
+ const dialog=page.getByRole('dialog',{name:'내 회비 납부 현황'});
+ const button=page.getByRole('button',{name:'내 회비 보기'});
+ await page.evaluate(()=>{
+    document.getElementById('accountDialog').showModal();
+    window.fixture.setMyDuesMembership({uid:'self',id:'1',name:'테스트 하나'},false);
+ });
+ assert.equal(await dialog.isVisible(),false);
+ assert.equal(await button.isVisible(),false);
+ await page.evaluate(()=>window.fixture.loaded());
+ assert.equal(await dialog.isVisible(),true);
+ assert.match(await dialog.innerText(),/테스트 하나/);
+ assert.match(await dialog.innerText(),/30,000원/);
+ assert.match(await dialog.innerText(),/완납/);
+ assert.equal(await dialog.getByRole('listitem').count(),12);
+ assert.doesNotMatch(await dialog.innerText(),/테스트 둘|44,400|60,000|50,900/);
+ assert.equal(await dialog.evaluate(e=>e.scrollWidth<=e.clientWidth),true);
+ await dialog.getByRole('button',{name:'확인'}).click();
+ await page.evaluate(()=>window.fixture.refreshMyDues());
+ assert.equal(await dialog.isVisible(),false);
+ await button.click();
+ assert.equal(await dialog.isVisible(),true);
+ await dialog.getByRole('button',{name:'확인'}).click();
+ await page.evaluate(()=>window.openModal('2','테스트 둘'));
+ assert.match(await page.locator('#memberReadCard').innerText(),/테스트 둘.*홍보이사/);
+ assert.equal(await page.locator('#editPhone').isVisible(),false);
+ assert.equal(await page.locator('#memberContactActions').isVisible(),false);
+ await page.evaluate(()=>{window.closeModal();window.fixture.setMyDuesMembership(null,true);});
+ assert.equal(await button.isVisible(),false);
+ assert.equal(await page.locator('#myDuesBody').textContent(),'');
+ await page.evaluate(()=>{window.fixture.auth.currentUser={uid:'other'};window.fixture.loaded();window.fixture.setMyDuesMembership({uid:'self',id:'1',name:'테스트 하나'},false);});
+ assert.equal(await dialog.isVisible(),false);
+ assert.deepEqual(errors,[]);
+ console.log('Verified member card waits for ledger, shows only matching current-year dues, opens once, reopens, and clears on sign-out; read-only member card hides private fields.');
+} finally { await browser.close(); }
