@@ -35,7 +35,12 @@ body:has(#page-ledger:not(.active)) header .total-asset-box .balance-amount{
 body:has(#page-ledger:not(.active)) header .total-asset-box .balance-label{ margin:0 !important; }
 
 /* ---------- 2. 제목: 이모지 큰 제목 → 앱 톤에 맞게 작게, 왼쪽 정렬 ---------- */
-.page .section-header{
+html body #page-ledger > .section-header,
+html body #page-report > .section-header,
+html body #page-members > .section-header,
+html body #page-analysis > .section-header,
+html body #page-receipts > .section-header,
+html body #page-calendar > .section-header{
   display:flex !important;
   flex-wrap:wrap;
   align-items:center;
@@ -43,7 +48,12 @@ body:has(#page-ledger:not(.active)) header .total-asset-box .balance-label{ marg
   gap:8px;
   text-align:left !important;
 }
-.page .section-title, .page .section-title span{
+html body #page-ledger .section-title, html body #page-ledger .section-title > span,
+html body #page-report .section-title, html body #page-report .section-title > span,
+html body #page-members .section-title, html body #page-members .section-title > span,
+html body #page-analysis .section-title, html body #page-analysis .section-title > span,
+html body #page-receipts .section-title, html body #page-receipts .section-title > span,
+html body #page-calendar .section-title, html body #page-calendar .section-title > span{
   font-size:20px !important;
   line-height:1.3;
   text-align:left !important;
