@@ -1,7 +1,7 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
-import {directoryRows, directoryCategory, sessionLogin} from './account-directory.mjs?v=20261217_ledger_roles';
+import {directoryRows, directoryCategory, sessionLogin, recommendedAppRole, hasRoleReview, isAccessException} from './account-directory.mjs?v=20261217_role_exceptions';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_ledger_roles';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_role_exceptions';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
@@ -138,11 +138,10 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         onVerifiedMemberChange?.(autoActive && grant?.role !== 'revoked' && user && /^[A-Za-z0-9_-]{1,60}$/.test(id) &&
             typeof autoProof.name === 'string' ? {uid:user.uid,id,name:autoProof.name} : null);
     }
-    const requestRoleFor = () => role === 'viewer' && autoActive && !grant ? 'pending' : role;
     function requestStatusText(user) {
         if (!requestReady) return '서버에 저장된 신청 상태를 확인하고 있습니다.';
         if (grant?.role === 'revoked') return '권한이 회수되었습니다. 필요하면 관리자에게 문의해주세요.';
-        if (!request) return '접수된 신청이 없습니다. 아래에서 신청해주세요.';
+        if (!request) return '먼저 위에서 회원을 확인해 주세요. 명부와 연결되지 않는 경우에만 열람 예외를 신청하세요.';
         const wanted = roleLabels[request.requestedRole];
         const date = request.requestedAt ? new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(request.requestedAt)) : '';
         const state = request.status === 'pending' ? '접수 완료 · 승인 대기' : statuses[request.status] || request.status;
@@ -183,9 +182,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         el('linkGoogle').hidden = !googleEnabled || providers.includes('google.com');
         el('accountDescription').textContent = grant?.role==='revoked'?'관리자가 이 계정의 모던 회계 접근을 차단했습니다.':roleDescriptions[role] || '';
         el('autoMembershipCard').hidden = !user || role !== 'pending' || !autoReady || grant?.role === 'revoked';
-        const showRequest = !!user && requestRoleFor() === 'pending';
+        const showRequest = !!user && autoReady && !autoActive && role === 'pending' && grant?.role !== 'revoked';
         el('roleRequestCard').hidden = !showRequest;
-        el('roleRequestForm').hidden = !requestReady || grant?.role === 'revoked' || !canRequest(user, request, requestRoleFor());
+        el('roleRequestForm').hidden = !showRequest || !requestReady || !canRequest(user, request, role);
         if (user) el('myRequestStatus').textContent = requestStatusText(user);
         el('accessApprovalCard').hidden = !window.isOwner;
         el('auditorReportShortcut').hidden = !window.auditIdentity;
@@ -307,10 +306,11 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         event.preventDefault();
         perform(async () => {
             const user = auth.currentUser;
-            if (!canRequest(user, request, requestRoleFor())) return tell('이미 접수되었거나 승인된 신청인지 확인해주세요.', true);
-            const name = el('requestName').value.trim(), requestedRole = el('requestRole').value;
-            if (!name || !STAFF_ROLES.includes(requestedRole)) return tell('이름과 신청 역할을 확인해주세요.', true);
-            if (await saveRequest(user, name, requestedRole)) tell('신청을 접수했습니다. 관리자가 승인하면 바로 사용할 수 있습니다.');
+            if (!autoReady || autoActive || grant?.role === 'revoked' || !canRequest(user, request, role))
+                return tell('명부 확인 회원은 별도 신청이 필요 없습니다.', true);
+            const name = el('requestName').value.trim();
+            if (!name) return tell('이름을 입력해 주세요.', true);
+            if (await saveRequest(user, name, 'viewer')) tell('예외 열람 신청을 접수했습니다.');
         });
     });
     el('resetAccountPassword').addEventListener('click', () => perform(async () => {
@@ -433,6 +433,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         const title=directoryNode('span','member-directory-name-line');
         const label=card.dataset.group==='other'?(directoryLabels[item.state]||'권한 없음'):directoryGroups[card.dataset.group];
         title.append(directoryNode('strong','member-directory-name',item.name),directoryNode('span','member-directory-badge',label));
+        const suggested = recommendedAppRole(item);
+        if (hasRoleReview(item)) title.append(directoryNode('span','member-directory-position','직책 권한 확인'));
         const staffTitle=item.rosterRole||(item.state==='owner'?'관리자':['treasurer','director','ledgerEditor'].includes(item.state)?directoryLabels[item.state]:'');
         if(staffTitle&&staffTitle!==label)title.append(directoryNode('span','member-directory-position',staffTitle));
         top.append(title);
@@ -449,6 +451,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         const access=item.state==='auto'?'일반회원 · 명부 자동 열람':item.state==='viewer'?'일반회원 · 수동 승인':directoryLabels[item.state]||'권한 없음';
         pane.append(directoryNode('p','member-directory-fact','앱 권한: '+access),
             directoryNode('p','member-directory-fact',item.email?'이메일: '+item.email:'이메일: 미제공'));
+        if(hasRoleReview(item)) pane.append(directoryNode('p','member-directory-fact','명부 직책에 맞는 권한: '+directoryLabels[suggested]+' (관리자 확인 후 적용)'));
         if(item.memberStatus)pane.append(directoryNode('p','member-directory-fact','명부 상태: '+item.memberStatus));
         if(actions.length) {
             const tools=directoryNode('div','member-directory-actions');
@@ -464,9 +467,10 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         list.replaceChildren();
         if (auth.currentUser?.uid!==OWNER_UID) { info.textContent='';return; }
         const rows=directoryRows({...directoryData,ownerUid:OWNER_UID,ownerName:auth.currentUser.displayName||'관리자'});
+        renderRequests(rows);
         const key=el('memberDirectorySearch').value.trim().toLocaleLowerCase('ko');
         const filter=el('memberDirectoryFilter').value;
-        const filtered=rows.filter(item=>(filter==='every'||(filter==='all'&&item.state!=='revoked')||(filter==='requested'&&['requested','pending','inactive'].includes(item.state))||(filter==='revoked'&&item.state==='revoked'))&&
+        const filtered=rows.filter(item=>(filter==='every'||(filter==='all'&&item.state!=='revoked')||(filter==='position'&&hasRoleReview(item))||(filter==='requested'&&['requested','pending','inactive'].includes(item.state))||(filter==='revoked'&&item.state==='revoked'))&&
             (!key||[item.name,item.email,item.rosterRole,directoryLabels[item.state],directoryGroups[directoryCategory(item)],...item.methods].join(' ').toLocaleLowerCase('ko').includes(key)));
         const counts={all:filtered.length,member:0,audit:0,executive:0,other:0};
         for(const item of filtered) counts[directoryCategory(item)]++;
@@ -479,6 +483,8 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
             .sort((a,b)=>Number(b.state==='owner')-Number(a.state==='owner')||order[directoryCategory(a)]-order[directoryCategory(b)]);
         const readNote=({idle:'기존 회원까지 확인하려면 새로고침하세요.',loading:'명부 확인 계정을 불러오는 중…',partial:'일부 명부 확인 계정만 불러왔습니다.',error:'명부 확인 목록 전체를 불러오지 못했습니다. 다시 시도해 주세요.'})[directoryPhase]||'';
         info.textContent=`계정 ${shown.length}개 표시`+(readNote?' · '+readNote:'');
+        const reviewCount=rows.filter(hasRoleReview).length;
+        if(reviewCount) info.textContent+=' · 직책 권한 확인 '+reviewCount+'개';
         if(!shown.length){list.append(directoryNode('p','member-directory-empty','조건에 맞는 계정이 없습니다.'));return;}
         for(const item of shown) {
             const identity=item.uid===OWNER_UID, actions=[];
@@ -487,7 +493,9 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                 rolePicker.setAttribute('aria-label',`${item.name} 권한 변경`);
                 rolePicker.append(new Option('권한 선택',''));
                 if(item.auto)rolePicker.append(new Option('명부 자동 열람','auto'));
-                if(item.emailKnown)for(const next of STAFF_ROLES)rolePicker.append(new Option(directoryLabels[next],next));
+                const suggested=recommendedAppRole(item);
+                if(item.emailKnown)for(const next of STAFF_ROLES)
+                    rolePicker.append(new Option(directoryLabels[next]+(next===suggested?' (직책 기준)':''),next));
                 if([...rolePicker.options].some(o=>o.value===item.state))rolePicker.value=item.state;
                 actions.push(rolePicker,actionButton('권한 저장',async()=>{
                     if(auth.currentUser?.uid!==OWNER_UID)return;
@@ -544,24 +552,35 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if(el('settingsDialog').open&&auth.currentUser?.uid===OWNER_UID&&directoryPhase==='idle')void refreshDirectory();
     });
     settingsWatch.observe(el('settingsDialog'),{attributes:true,attributeFilter:['open']});
-    function renderRequests(requests) {
+    function renderRequests(rows) {
         const list = el('accessRequestsList');
         list.replaceChildren();
-        for (const [uid, item] of Object.entries(requests).filter(([, value]) => value.status === 'pending')) {
-            const decide = (status, nextRole, label) => async () => {
-                if (!confirm(`${item.name} (${item.email})님의 신청을 ${label}하시겠습니까?`)) return;
-                const changes = { [`${ACCESS_ROOT}/requests/${uid}`]: { ...item, status, reviewedAt: serverTimestamp(), reviewedBy: auth.currentUser.uid } };
-                if (nextRole) Object.assign(changes, roleRecord(uid, nextRole, item.email, item.name));
+        if (directoryPhase !== 'ready') {
+            list.textContent = '명부 연결을 확인하면 예외 신청을 표시합니다.';
+            return;
+        }
+        const exceptions = rows.filter(isAccessException);
+        if (!exceptions.length) { list.textContent = '별도 확인이 필요한 신청이 없습니다.'; return; }
+        for (const row of exceptions) {
+            const item = directoryData.requests[row.uid];
+            const decide = (status, label) => async () => {
+                if (auth.currentUser?.uid !== OWNER_UID || !confirm(`${item.name}님의 예외 열람 신청을 ${label}할까요?`)) return;
+                // Recheck against live proofs and account grants before approving.
+                await refreshDirectory();
+                const current = directoryRows(directoryData).find(x=>x.uid===row.uid);
+                const fresh = directoryData.requests[row.uid];
+                if (directoryPhase!=='ready' || !isAccessException(current) || fresh?.status!=='pending' ||
+                    fresh.requestedAt!==item.requestedAt || auth.currentUser?.uid!==OWNER_UID)
+                    return tell('회원 확인 또는 신청 상태가 바뀌었습니다.',true);
+                const changes = { [`${ACCESS_ROOT}/requests/${row.uid}`]: { ...fresh, status, reviewedAt: serverTimestamp(), reviewedBy: auth.currentUser.uid } };
+                if (status==='approved') Object.assign(changes,roleRecord(row.uid,'viewer',fresh.email,fresh.name));
                 await update(ref(db), changes);
-                tell(`${item.name}님의 신청을 ${label}했습니다.`);
+                tell(`${item.name}님의 예외 신청을 ${label}했습니다.`);
             };
-            const wanted = roleLabels[item.requestedRole] ? `${roleLabels[item.requestedRole]} 신청` : '권한 신청';
-            list.append(accountRow(item, `${wanted} · 승인 대기`, [
-                actionButton('총무로 승인', decide('approved', 'treasurer', '총무로 승인')),
-                actionButton('경기이사로 승인', decide('approved', 'director', '경기이사로 승인')),
-                actionButton('감사로 승인', decide('approved', 'auditor', '감사로 승인')),
-                actionButton('열람 회원으로 승인', decide('approved', 'viewer', '열람 회원으로 승인')),
-                actionButton('반려', decide('rejected', null, '반려'))
+            const oldRole = item.requestedRole && item.requestedRole!=='viewer' ? ' · 이전 신청: '+(roleLabels[item.requestedRole]||'별도 권한') : '';
+            list.append(accountRow(item, '명부 미확인 · 예외 열람 검토'+oldRole, [
+                actionButton('열람만 승인', decide('approved','승인')),
+                actionButton('반려', decide('rejected','반려'))
             ]));
         }
     }
@@ -597,7 +616,7 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
                 if (currentGeneration === generation) {directoryData.roles=snapshot.val()||{};renderDirectory();}
             }, fail));
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/requests`), snapshot => {
-                if (currentGeneration === generation) {directoryData.requests=snapshot.val()||{};renderRequests(directoryData.requests);renderDirectory();}
+                if (currentGeneration === generation) {directoryData.requests=snapshot.val()||{};renderDirectory();}
             }, fail));
         } else {
             subscriptions.push(onValue(ref(db, `${ACCESS_ROOT}/roles/${user.uid}`), snapshot => {

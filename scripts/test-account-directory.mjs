@@ -54,3 +54,20 @@ test('Role badges distinguish app privileges from confirmed positions in the ros
  assert.equal(directoryCategory({state:'auditor'}),'audit');
  assert.equal(directoryCategory({state:'director'}),'executive');
 });
+
+test('Roster-confirmed accounts leave the pending queue and get only role suggestions',async()=>{
+ const {recommendedAppRole,hasRoleReview,isAccessException}=await import('../account-directory.mjs');
+ const pending={status:'pending',requestedRole:'treasurer',email:''};
+ const items=directoryRows({roles:{auditor:{role:'auditor',email:'audit@example.invalid'}},
+  requests:{normal:pending,auditor:pending,deputy:pending,outsider:pending},
+  members:{normal:{id:1,name:'회원'},auditor:{id:2,name:'감사'},deputy:{id:3,name:'부총무'}},
+  roster:[{id:1,name:'회원',status:'남성'},{id:2,name:'감사',status:'여성',role:'감사'},{id:3,name:'부총무',status:'남성',role:'(부)총무'}]});
+ assert.deepEqual(items.filter(isAccessException).map(m=>m.uid),['outsider']);
+ const deputy=items.find(x=>x.uid==='deputy');
+ assert.equal(deputy.state,'auto');
+ assert.equal(recommendedAppRole(deputy),'ledgerEditor');
+ assert.equal(hasRoleReview(deputy),true);
+ assert.equal(hasRoleReview(items.find(x=>x.uid==='auditor')),false);
+ assert.equal(recommendedAppRole({...deputy,state:'revoked'}),'');
+ assert.equal(recommendedAppRole({...deputy,rosterRole:'전임총무'}),'');
+});

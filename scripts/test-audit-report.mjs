@@ -46,8 +46,9 @@ test('Signature pointer coordinates scale for phone and report viewport', () => 
 test('Settings supply auditor role and UI sends signatures only to the separate path', () => {
     const settings = readFileSync(new URL('../settings-view.js', import.meta.url), 'utf8');
     const source = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-    assert.equal([...settings.matchAll(/<option value="auditor">/g)].length, 2);
-    assert.match(settings, /id="roleRequestForm"[^\n]*<option value="auditor">/);
+    assert.equal([...settings.matchAll(/<option value="auditor">/g)].length, 1);
+    assert.match(settings, /id="staffRole"[^\n]*<option value="auditor">/);
+    assert.doesNotMatch(settings, /id="roleRequestForm"[^\n]*<option value="auditor">/);
     assert.match(settings, /id="auditorReportShortcut"/);
     const save = source.split('window.saveAuditData = async () => {')[1].split('window.setUnpaidSort')[0];
     assert.match(save, /!auditCanEdit\(\)/);

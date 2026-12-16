@@ -11,23 +11,28 @@ const end=source.indexOf('    async function refreshDirectory()',start);
 const actions=source.slice(source.indexOf('    function actionButton('),source.indexOf('    function accountRow('));
 const labels=source.slice(source.indexOf('    const directoryLabels='),source.indexOf('    async function recordLogin('));
 const filter=source.slice(source.indexOf("    el('memberDirectorySearch').addEventListener"),source.indexOf('    const settingsWatch='));
+const renderRequests=source.slice(source.indexOf('    function renderRequests('),source.indexOf('    function watchUser('));
+const requestRow=source.slice(source.indexOf('    function accountRow('),source.indexOf('    const directoryLabels='));
 const html=`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${baseStyles}</style><link rel=stylesheet href=/finance.css><nav class="nav-bar"></nav><script type=module>
 import {createSettingsPage} from './settings-view.js';
-import {directoryRows,directoryCategory} from './account-directory.mjs';
+import {directoryRows,directoryCategory,recommendedAppRole,hasRoleReview,isAccessException} from './account-directory.mjs';
+const roleLabels={treasurer:'총무'};
 const el=id=>document.getElementById(id), OWNER_UID='owner', ACCESS_ROOT='test';
-const STAFF_ROLES=['treasurer','director','auditor','viewer'], auth={currentUser:{uid:'owner',displayName:'운영자'}};
+const STAFF_ROLES=['treasurer','director','auditor','viewer','ledgerEditor'], auth={currentUser:{uid:'owner',displayName:'운영자'}};
 const db={}, ref=(_,x)=>x, set=async(...x)=>window.writes.push(x), update=async(...x)=>window.writes.push(x), roleRecord=(...x)=>x, tell=()=>{}, perform=f=>f();
 window.writes=[];
 const directoryPhase='ready', directoryData={
+ requests:{member:{name:'김회원',status:'pending',requestedRole:'treasurer',email:''},
+ outsider:{name:'확인 필요 계정',status:'pending',requestedRole:'treasurer',email:''}},
  roles:{audit:{role:'auditor',name:'정감사',email:'audit@example.invalid'},blocked:{role:'revoked',name:'차단 계정'}},
  members:{head:{id:1,name:'최회장'},member:{id:2,name:'김회원'}},
- roster:[{id:1,name:'최회장',role:'회장',status:'남성'},{id:2,name:'김회원',status:'여성'}],
+ roster:[{id:1,name:'최회장',role:'부총무',status:'남성'},{id:2,name:'김회원',status:'여성'}],
  logins:{head:{kakao:{at:1760000000000,email:''}},member:{google:{at:1760000000000,email:'sample@example.invalid'}}}
 };
 createSettingsPage();
 const panel=el('accessApprovalCard');panel.hidden=false;panel.classList.remove('owner-only');
 el('settingsDialog').showModal();
-`+actions+labels+source.slice(start,end)+filter+'\nrenderDirectory();</script>';
+`+actions+labels+requestRow+renderRequests+source.slice(start,end)+filter+'\nrenderDirectory();</script>';
 const files=new Set(['/finance.css','/settings-view.js','/account-directory.mjs']);
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://localhost');
@@ -45,15 +50,26 @@ try {
  await page.goto('http://127.0.0.1:'+server.address().port);
  const cards=page.locator('#staffList details');
  await cards.first().waitFor();
- assert.equal(await cards.count(),4);
+ assert.equal(await cards.count(),5);
  assert.equal(await page.getByRole('button',{name:'권한 저장',exact:true}).count(),0);
  await page.getByRole('button',{name:'임원진 2'}).click();
  assert.equal(await cards.count(),2);
  const head=cards.filter({hasText:'최회장'});
- assert.match(await head.locator('summary').innerText(),/회장[\s\S]*카카오/);
+ assert.match(await head.locator('summary').innerText(),/부총무[\s\S]*카카오/);
  await head.locator('summary').click();
  assert.match(await head.locator('.member-directory-pane').innerText(),/일반회원 · 명부 자동 열람/);
  assert.equal(await head.getByRole('button',{name:'권한 저장',exact:true}).isVisible(),true);
+ assert.match(await head.locator('.member-directory-pane').innerText(),/명부 직책에 맞는 권한: 회계 입력·수정/);
+ await page.locator('#memberDirectoryFilter').selectOption('position');
+ assert.equal(await cards.count(),1);
+ assert.match(await cards.first().innerText(),/최회장/);
+ await page.locator('#memberDirectoryFilter').selectOption('all');
+ const details=page.getByText('예외 열람 신청',{exact:true}).last();
+ await details.click();
+ const pending=page.locator('#accessRequestsList');
+ assert.match(await pending.innerText(),/확인 필요 계정/);
+ assert.doesNotMatch(await pending.innerText(),/김회원|총무로 승인/);
+ await details.click();
  await page.getByRole('button',{name:'감사 1'}).click();
  assert.equal(await cards.count(),1);
  assert.match(await cards.first().innerText(),/정감사/);

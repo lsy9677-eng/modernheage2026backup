@@ -1,4 +1,15 @@
 const STAFF=new Set(['treasurer','director','auditor','viewer','ledgerEditor']);
+const TITLE_ROLE=new Map([
+ ['총무','treasurer'], ['부총무','ledgerEditor'], ['(부)총무','ledgerEditor'], ['재무이사','ledgerEditor'],
+ ['경기이사','director'], ['부경기이사','director'], ['(부)경기이사','director'], ['감사','auditor']
+]);
+export const recommendedAppRole = item => item?.auto && !['owner','revoked'].includes(item.state)
+    ? TITLE_ROLE.get(String(item.rosterRole||'').replace(/\s/g,'')) || '' : '';
+export const hasRoleReview = item => {
+ const suggested = recommendedAppRole(item);
+ return !!suggested && suggested!==item.state;
+};
+export const isAccessException = item => item?.state==='requested' && !item.auto;
 const ACTIVE=new Set(['남성','여성','부부(남)','부부(여)']);
 const PROVIDERS={google:'Google',kakao:'카카오',naver:'네이버',email:'이메일'};
 const prefix=uid=>/^mk_[a-zA-Z0-9_-]{43}$/.test(uid)?'kakao':/^mn_[a-zA-Z0-9_-]{43}$/.test(uid)?'naver':'';

@@ -67,8 +67,8 @@ export function createSettingsPage({ preview = false } = {}) {
             </form>
         </div>
         <div id="roleRequestCard" class="request-status-card" hidden>
-            <div class="settings-heading">운영 권한 신청</div><p id="myRequestStatus" class="settings-description" aria-live="polite"></p>
-            <form id="roleRequestForm"><label for="requestRole">신청 역할</label><select id="requestRole"><option value="treasurer">총무 (회계 관리)</option><option value="director">경기이사 (월례대회 관리)</option><option value="auditor">감사 (보고서 확인·서명)</option><option value="viewer">열람 회원 (회계 보기)</option></select><label for="requestName">이름</label><input id="requestName" maxlength="80" required autocomplete="name" placeholder="관리자가 확인할 이름"><button class="btn-main" type="submit">권한 신청하기</button></form>
+            <div class="settings-heading">명부 확인이 안 될 때만 신청</div><p id="myRequestStatus" class="settings-description" aria-live="polite"></p>
+            <form id="roleRequestForm"><label for="requestName">이름</label><input id="requestName" maxlength="80" required autocomplete="name" placeholder="관리자가 확인할 이름"><button class="btn-main" type="submit">예외 열람 신청</button></form>
         </div>
     </dialog>
     <dialog id="settingsDialog" class="account-dialog settings-dialog" aria-labelledby="settingsDialogTitle">
@@ -78,7 +78,7 @@ export function createSettingsPage({ preview = false } = {}) {
         <div class="card"><div class="settings-heading">휴대폰 일정 알림</div><p class="settings-description">휴대폰 캘린더에 일정을 저장하고 전날·당일 알림을 받으세요. 별도 서버 요금제 없이 사용할 수 있습니다.</p><button class="btn-sub" type="button" data-dismiss-settings onclick="openCalendarReminders()">캘린더에 저장·알림 설정</button></div>
         <div class="card owner-only" id="accessApprovalCard" hidden>
             <div class="member-directory-head">
-                <div><h3 class="settings-heading">회원 관리</h3><p class="settings-description">직책과 앱 권한을 각각 확인하세요.</p></div>
+                <div><h3 class="settings-heading">회원 관리</h3><p class="settings-description">명부 확인 회원은 자동 열람합니다. 별도 권한이 필요한 직책만 확인하세요.</p></div>
                 <button class="btn-sub" type="button" id="memberDirectoryRefresh">↻ 새로고침</button>
             </div>
             <div id="memberDirectoryGroups" class="member-directory-groups" role="group" aria-label="회원 구분">
@@ -89,13 +89,16 @@ export function createSettingsPage({ preview = false } = {}) {
             </div>
             <div class="member-directory-filters">
                 <label for="memberDirectorySearch">검색<input id="memberDirectorySearch" type="search" placeholder="이름·이메일·직책·로그인 방식" autocomplete="off"></label>
-                <label for="memberDirectoryFilter">계정 상태<select id="memberDirectoryFilter"><option value="all">차단 제외</option><option value="requested">승인·확인 대기</option><option value="revoked">삭제·차단</option><option value="every">전체 계정</option></select></label>
+                <label for="memberDirectoryFilter">계정 상태<select id="memberDirectoryFilter"><option value="all">차단 제외</option><option value="position">직책 권한 확인</option><option value="requested">명부 미확인·예외</option><option value="revoked">삭제·차단</option><option value="every">전체 계정</option></select></label>
             </div>
             <p id="memberDirectoryHint" class="settings-description" role="status"></p>
             <div id="staffList">회원 목록을 불러오고 있습니다.</div>
-            <details class="member-directory-extra"><summary>권한 신청 및 이메일 계정 만들기</summary>
-            <p class="settings-description">직접 만든 계정은 본인 이메일에서 비밀번호를 설정합니다.</p>
+            <details class="member-directory-extra"><summary>예외 열람 신청</summary>
+            <p class="settings-description">아직 명부와 연결되지 않고 별도 열람 신청이 있는 계정만 표시합니다.</p>
             <div id="accessRequestsList" aria-live="polite"></div>
+            </details>
+            <details class="member-directory-extra"><summary>이메일 계정 직접 만들기</summary>
+            <p class="settings-description">직접 만든 계정은 본인 이메일에서 비밀번호를 설정합니다.</p>
             <form id="staffCreateForm">
                 <label for="staffName">이름</label><input id="staffName" maxlength="80" required autocomplete="off">
                 <label for="staffEmail">이메일</label><input id="staffEmail" type="email" required autocomplete="off">
