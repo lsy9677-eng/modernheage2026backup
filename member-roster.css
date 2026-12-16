@@ -1,0 +1,49 @@
+/* Keep desktop columns; reflow the same rows on phones without duplicating SMS inputs. */
+.mem-mobile-controls, .mem-mobile-only { display:none; }
+#memTable .mem-sms-all { display:inline-flex; gap:.35em; align-items:center; cursor:pointer; }
+#memTable .mem-chk, #memTable #memAllCheck { width:18px; height:18px; flex:none; margin:0; accent-color:#2058c7; }
+#memTable .mem-name-line { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem .45rem; }
+#memTable .m-name { background:none; border:0; padding:.3em 0; margin:0; font:inherit; font-weight:800; color:#203755; text-align:left; white-space:normal; overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:.17em; }
+#memTable .m-role { align-self:flex-start; white-space:normal; }
+#memTable .full-paid-badge { display:inline-block; flex:none; padding:.16em .52em; border:2px solid #233653; border-radius:.45em; background:#233653; color:white; font-size:.77em; font-weight:900; letter-spacing:.025em; line-height:1.3; }
+#memTable .mem-row-fullpaid .m-name { color:#203755 !important; text-decoration-color:currentColor; }
+#memTable .mem-dues { color:var(--income); }
+#memTable .mem-unpaid { color:#a41e36; }
+#memTable .mem-donation { color:var(--accent); }
+#memTable .mem-last-paid { color:#405470; font-weight:750; }
+#memTable .mem-empty td { text-align:center; width:auto; }
+.mem-contact-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 14px; }
+.mem-contact-actions[hidden] { display:none; }
+.mem-contact-actions a { min-height:44px; display:grid; place-items:center; border:1px solid #9cafcd; border-radius:10px; color:#173c79; background:#eef4ff; font-weight:800; text-decoration:none; padding:6px; }
+@media screen and (max-width:620px) {
+    .mem-mobile-controls { display:flex; flex-wrap:wrap; gap:6px 8px; align-items:center; margin:-2px 0 8px; }
+    .mem-mobile-controls label { font-size:.83rem; font-weight:800; }
+    #memSortKey, #memSortOrder { min-height:44px; margin:0; border:1px solid #adbbd0; border-radius:9px; background:#fff; color:#233653; font-weight:750; }
+    #memSortKey { flex:1 0 7em; width:auto; padding:4px 8px; }
+    #memSortOrder { flex:1 0 auto; padding:4px 9px; font-size:.82rem; }
+    #memTableArea { background:transparent; border:0; border-radius:0; box-shadow:none; overflow:visible; }
+    #memTable, #memTable thead, #memTable tbody, #memTable tfoot { display:block; width:100%; min-width:0; }
+    #memTable .mem-mobile-only { display:inline; }
+    #memTable .mem-desktop-only, #memTable thead th:not(:first-child), #memTable #sort_name { display:none; }
+    #memTable thead tr { display:block; }
+    #memTable thead th:first-child { position:static; display:block; width:auto; border:0; border-radius:8px; background:transparent; box-shadow:none; padding:0; cursor:default; }
+    #memTable .mem-sms-all { min-height:44px; gap:6px; padding:0 8px; }
+    #memTable tbody tr, #memTable tfoot tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.18rem .55rem; padding:.6rem .68rem; margin:0 0 8px; background:white; border:1px solid #dce4ef; border-radius:12px; }
+    #memTable tfoot { border:0 !important; background:none !important; }
+    #memTable tr > td { display:block; min-width:0; width:auto; position:static; box-shadow:none; padding:0; text-align:left; white-space:normal; overflow-wrap:anywhere; border:0; background:transparent; }
+    #memTable tr > td:first-child { grid-column:1 / -1; border:0; }
+    #memTable tr.mem-row-fullpaid { border-left:4px solid #233653; }
+    #memTable .m-cell { gap:6px; align-items:center; }
+    #memTable .m-idx { display:none; }
+    #memTable .m-name { min-height:38px; }
+    #memTable .m-role { margin-top:0; }
+    #memTable .mem-progress { display:block; margin:.25rem 0 .45rem; }
+    #memTable .mem-payment-meter { display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); gap:.3rem .55rem; align-items:center; font-size:.76rem; color:#364962; }
+    #memTable .mem-pay-note { font-size:.76rem; color:#475771; }
+    #memTable .mem-meter-track { display:flex; gap:2px; min-width:0; }
+    #memTable .mem-meter-track i { flex:1; min-width:0; height:.53rem; border:1px solid #586a87; background:white; border-radius:2px; }
+    #memTable .mem-meter-track i.filled { background:#233653; }
+    #memTable .mem-value { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 .3rem; font-variant-numeric:tabular-nums; }
+    #memTable .mem-value-label { color:#465772; font-size:.75rem; font-weight:650; letter-spacing:0; }
+    #memTable .mem-total-label { padding-bottom:.2rem; font-weight:800; }
+}

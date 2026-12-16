@@ -741,6 +741,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_01">
+    <link rel="stylesheet" href="./member-roster.css?v=20261216_roster1">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -1174,12 +1175,21 @@ th:first-child, td:first-child {
     <div class="chip-group" id="statusChips" style="flex-wrap:nowrap; overflow-x:auto; padding-bottom:5px;">
         </div>
 </div>
-        <input type="text" id="searchMem" placeholder="이름 검색..." onkeyup="renderMembers()">
+        <input type="search" id="searchMem" placeholder="이름 검색..." aria-label="회원 이름 검색" oninput="renderMembers()">
+        <div class="mem-mobile-controls">
+            <label for="memSortKey">정렬</label>
+            <select id="memSortKey" onchange="setMemSort(this.value)">
+                <option value="name">이름</option><option value="dues">납부 금액</option>
+                <option value="unpaid">미납 금액</option><option value="don">찬조 금액</option>
+                <option value="lastPaid">최종 납부월</option>
+            </select>
+            <button id="memSortOrder" type="button" onclick="toggleMemSort(window.sortState.key)">가나다순 ↑</button>
+        </div>
         <div class="member-table-wrap" id="memTableArea">
-            <table id="memTable">
+            <table id="memTable" role="table" aria-label="회원별 회비 납부 현황">
                 <thead>
                     <tr>
-                        <th onclick="toggleMemSort('name')"><input type="checkbox" onchange="toggleAllMemCheck(this)" style="width:auto; margin:0 4px 0 0; vertical-align: middle;">SMS <span id="sort_name"></span></th>
+                        <th scope="col" onclick="if (matchMedia('(min-width:621px)').matches) toggleMemSort('name')"><label class="mem-sms-all" onclick="event.stopPropagation()"><input id="memAllCheck" type="checkbox" onchange="toggleAllMemCheck(this)" aria-label="현재 명부 전체 문자 선택">SMS<span class="mem-mobile-only"> 전체 선택</span></label> <span class="mem-desktop-only">이름</span> <span id="sort_name"></span></th>
                         <th style="color:var(--income);" onclick="toggleMemSort('dues')">납부 <span id="sort_dues"></span></th>
                         <th style="color:red;" onclick="toggleMemSort('unpaid')">미납 <span id="sort_unpaid"></span></th>
                         <th style="color:var(--accent);" onclick="toggleMemSort('don')">찬조 <span id="sort_don"></span></th>
@@ -1323,6 +1333,10 @@ th:first-child, td:first-child {
         <div class="modal">
             <button class="modal-close-x" onclick="closeModal()">×</button>
             <h3 id="modalTitle">회원 정보</h3>
+            <div id="memberContactActions" class="mem-contact-actions" hidden>
+                <a id="memberCallAction">전화 걸기</a>
+                <a id="memberSmsAction">문자 보내기</a>
+            </div>
             <input type="hidden" id="editId">
             <input type="text" id="editName" placeholder="이름">
             <select id="editRole" style="margin-bottom:10px;">
@@ -3644,14 +3658,35 @@ function checkRoleMatch(memberRole, groupKey) {
     return ROLE_GROUPS_DEF[groupKey].some(keyword => memberRole.includes(keyword));
 }
     
-    window.toggleMemSort = (key) => {
-        if(window.sortState.key === key) window.sortState.order = window.sortState.order==='asc'?'desc':'asc';
-        else { window.sortState.key = key; window.sortState.order = 'asc'; }
-        ['name','dues','unpaid','don','lastPaid'].forEach(k => document.getElementById('sort_'+k).innerText = '');
-        document.getElementById('sort_'+key).innerText = window.sortState.order==='asc'?'▲':'▼';
-        renderMembers();
+    const MEMBER_SORT_KEYS = ['name','dues','unpaid','don','lastPaid'];
+    function syncMemberSortControls() {
+        const {key,order} = window.sortState;
+        const ascending = order === 'asc';
+        for (const col of MEMBER_SORT_KEYS) {
+            const indicator = document.getElementById('sort_'+col);
+            if (!indicator) continue;
+            indicator.textContent = col === key ? (ascending ? '▲' : '▼') : '';
+            indicator.closest('th').setAttribute('aria-sort', col === key ? (ascending ? 'ascending' : 'descending') : 'none');
+        }
+        document.getElementById('memSortKey').value = key;
+        document.getElementById('memSortOrder').textContent = key === 'name'
+            ? (ascending ? '가나다순 ↑' : '역순 ↓')
+            : key === 'lastPaid'
+                ? (ascending ? '오래된 순 ↑' : '최근 순 ↓')
+                : (ascending ? '작은 금액부터 ↑' : '큰 금액부터 ↓');
     }
-    
+    window.setMemSort = key => {
+        if (!MEMBER_SORT_KEYS.includes(key) || window.sortState.key === key) return;
+        window.sortState = {key, order:key === 'name' ? 'asc' : 'desc'};
+        renderMembers();
+    };
+    window.toggleMemSort = key => {
+        if (!MEMBER_SORT_KEYS.includes(key)) return;
+        if (window.sortState.key === key) window.sortState.order = window.sortState.order === 'asc' ? 'desc' : 'asc';
+        else window.sortState = {key, order:'asc'};
+        renderMembers();
+    };
+
    function getRoleRank(roleName) {
         if(!roleName) return 999;
         let bestIndex = -1;
@@ -4207,125 +4242,123 @@ function checkRoleMatch(memberRole, groupKey) {
         return list;
     }
 
-    // [1] 회원 명부 렌더링 (합계 포함)
-    // [수정됨] 회원 명부 렌더링 함수
-    window.renderMembers = () => {
-        syncPaymentsFromLedger(); 
-        updateChipCounts(); 
-        const tb = document.getElementById('memBody'); tb.innerHTML = '';
-        const tf = document.getElementById('memFoot'); tf.innerHTML = '';
-
-        const key = document.getElementById('searchMem').value;
-        let list = visibleRoster(window.members);
-
-        // 1. 이름 검색
-        if(key) list = list.filter(m => m.name.includes(key));
-        
-        // 2. 상태(남성/여성/휴회 등) 필터
-        if (!window.memFilters.statuses.has('all')) list = list.filter(m => window.memFilters.statuses.has(m.status));
-        
-        // 3. (기존) 직책만 보기 필터
-        if (window.memFilters.onlyRole) list = list.filter(m => m.role && m.role.trim() !== "");
-
-        // [추가됨] 4. 직책 그룹(집행부/고문/감사) 필터
-        if (window.selectedRoleGroups.size > 0) {
-            list = list.filter(m => {
-                let isMatch = false;
-                if (window.selectedRoleGroups.has('executive') && checkRoleMatch(m.role, 'executive')) isMatch = true;
-                if (window.selectedRoleGroups.has('advisor') && checkRoleMatch(m.role, 'advisor')) isMatch = true;
-                if (window.selectedRoleGroups.has('auditor') && checkRoleMatch(m.role, 'auditor')) isMatch = true;
-                return isMatch;
-            });
-        }
-if (window.excludeInactive) {
-            list = list.filter(m => m.status !== '휴회' && m.status !== '탈회');
-        }
-        
-        // 정렬 로직
-// [수정된 정렬 로직]
-        list.sort((a,b) => {
-            let vA, vB; const k = window.sortState.key;
-            
-            // 1. "직책만 보기"가 켜져 있거나 OR "직책 그룹 버튼(집행부 등)"이 하나라도 눌려있다면
-            //    AND 정렬 기준이 '이름(name)'이라면 -> 이름을 무시하고 '직책 순서'로 우선 정렬
-            if ((window.memFilters.onlyRole || window.selectedRoleGroups.size > 0) && k === 'name') { 
-                vA = getRoleRank(a.role); 
-                vB = getRoleRank(b.role); 
-                // 직책 순위가 다르면 직책 순서대로, 같으면 아래 이름 정렬로 넘어감
-                if (vA !== vB) return vA - vB; 
+    // Resolve each relevant transaction once per render, rather than once for
+    // each member and again inside the sort comparator.
+    function buildMemberViewMetrics() {
+        const members = window.members || [];
+        const stats = new Map(members.map(m => [m, {dues:0,donation:0,join:null}]));
+        const resolved = new Map();
+        const today = new Date();
+        for (const m of members) m.paid = Array(12).fill(false);
+        for (const t of window.trans || []) {
+            if (t.type !== 'income' || !['월회비','가입비','찬조금'].includes(t.cat)) continue;
+            const txKey = JSON.stringify([t.memberId || '',t.desc || '']);
+            if (!resolved.has(txKey)) resolved.set(txKey,resolveMemberFromTrans(t));
+            const matched = resolved.get(txKey);
+            if (!matched) continue;
+            for (const i of extractPaidMonthIndexes(t)) matched.paid[i] = true;
+            const matchedName = normalizeMemberName(matched.name);
+            for (const m of members) {
+                if (m !== matched && (m.id != null && matched.id != null
+                    ? String(m.id) !== String(matched.id)
+                    : normalizeMemberName(m.name) !== matchedName)) continue;
+                const row = stats.get(m);
+                if (t.cat === '찬조금') row.donation += Number(t.amt || 0);
+                else row.dues += Number(t.amt || 0);
+                if (t.cat === '가입비' && !row.join) row.join = t;
             }
-
-            // 2. 기존 정렬 로직 (이름, 납부액, 미납액 등)
-            if(k === 'name') {
-                const aInactive = (a.status === '휴회' || a.status === '탈회');
-                const bInactive = (b.status === '휴회' || b.status === '탈회');
-                if (window.memFilters.statuses.has('all') && !window.excludeInactive && aInactive !== bInactive) {
-                    return aInactive ? 1 : -1;
-                }
-                return window.sortState.order==='asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-            }
-            if(k === 'dues') { vA=getMemberSums(a).dues; vB=getMemberSums(b).dues; }
-            if(k === 'unpaid') { vA=getUnpaidInfo(a).amount; vB=getUnpaidInfo(b).amount; }
-            if(k === 'don') { vA=getMemberSums(a).donation; vB=getMemberSums(b).donation; }
-            if(k === 'lastPaid') { vA=getLastPaidIndex(a); vB=getLastPaidIndex(b); }
-            return window.sortState.order==='asc' ? vA-vB : vB-vA;
-        });
-        
-        let sumDues = 0, sumUnpaid = 0, sumDon = 0;
-
-        list.forEach((m, idx) => {
-            const sums = getMemberSums(m);
-            const unpaidInfo = getUnpaidInfo(m);
-            const lpIdx = getLastPaidIndex(m);
-            const fullPaid = isFullyPaid(m); // ✅ 완납 여부
-            
-            sumDues += sums.dues;
-            sumUnpaid += unpaidInfo.amount;
-            sumDon += sums.donation;
-
-            const tr = document.createElement('tr');
-            if (fullPaid) tr.classList.add('mem-row-fullpaid');
-
-            // 최종납부: 12월이어도 단순 월 표기, 완납은 배지로 따로 표시
-            let lastPaidText = lpIdx !== -1 ? (lpIdx+1)+'월' : '-';
-            let lpClass = 'last-paid-cell';
-
-// [수정 시작] 따옴표(')가 이름에 있을 경우 오류 방지 처리
-            const safeId = String(m.id || '').replace(/'/g, "\\'");
-            const safeName = String(m.name || '').replace(/'/g, "\\'");
-
-            let nameHtml = `
-            <div class="m-cell">
-                <input type="checkbox" class="mem-chk" value="${m.phone || ''}" style="width:auto; margin-right:2px; vertical-align:middle;" onclick="checkBulkBtnVisibility()">
-                <span class="m-idx">${idx + 1}</span>
-                <div class="m-name-box">
-                    <span class="m-name" onclick="openModal('${safeId}', '${safeName}')">${m.name}</span>
-                    ${fullPaid ? '<span class="full-paid-badge">✓ 완납</span>' : ''}
-                    ${m.role ? `<span class="m-role">${m.role}</span>` : ''}
-                </div>
-                ${m.phone ? `<a href="tel:${m.phone}" class="act-btn">📞</a>` : ''}
-                <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${m.status}</span>
-            </div>`;
-            // [수정 끝]
-            
-            tr.innerHTML = `<td>${nameHtml}</td>
-                <td class="money-cell" style="color:var(--income);">${sums.dues > 0 ? formatShort(sums.dues) : '-'}</td>
-                <td class="money-cell" style="color:red;">${unpaidInfo.amount > 0 ? formatShort(unpaidInfo.amount) : '-'}</td>
-                <td class="money-cell" style="color:var(--accent);">${sums.donation > 0 ? formatShort(sums.donation) : '-'}</td>
-                <td><span class="${lpClass}">${lastPaidText}</span></td>`;
-            tb.appendChild(tr);
-        });
-
-        tf.innerHTML = `<tr>
-            <td style="text-align:center; font-size:0.9rem;">총 ${list.length}명 합계</td>
-            <td class="money-cell" style="color:blue;">${formatShort(sumDues)}</td>
-            <td class="money-cell" style="color:red;">${formatShort(sumUnpaid)}</td>
-            <td class="money-cell" style="color:green;">${formatShort(sumDon)}</td>
-            <td></td>
-        </tr>`;
-
-        checkBulkBtnVisibility();
+        }
+        for (const [m,row] of stats) {
+            row.unpaid = getUnpaidInfo(m,{today, join:row.join});
+            row.lastPaid = getLastPaidIndex(m);
+            row.fullPaid = isFullyPaid(m);
+        }
+        return stats;
     }
+
+    function sortMemberView(list, metrics) {
+        const {key,order} = window.sortState;
+        const factor = order === 'asc' ? 1 : -1;
+        const priorityRoles = window.memFilters.onlyRole || window.selectedRoleGroups.size > 0;
+        const inactiveLast = window.memFilters.statuses.has('all') && !window.excludeInactive;
+        const value = m => {
+            const r = metrics.get(m);
+            if (key === 'dues') return r.dues;
+            if (key === 'unpaid') return r.unpaid.amount;
+            if (key === 'don') return r.donation;
+            return r.lastPaid;
+        };
+        return list.sort((a,b) => {
+            if (key !== 'name') return factor*(value(a)-value(b));
+            if (priorityRoles) {
+                const result = getRoleRank(a.role)-getRoleRank(b.role);
+                if (result) return result;
+            }
+            if (inactiveLast) {
+                const result = Number(EXCLUDED_STATUSES.includes(a.status))-Number(EXCLUDED_STATUSES.includes(b.status));
+                if (result) return result;
+            }
+            return factor*a.name.localeCompare(b.name);
+        });
+    }
+
+    function memberPaymentMeter(row) {
+        const due = row.fullPaid ? 12 : row.unpaid.dueCount || 0;
+        const paid = row.fullPaid ? 12 : due-row.unpaid.months.length;
+        if (!due) return '<span class="mem-pay-note">기한 도래 회비 없음</span>';
+        const segments = Array.from({length:due}, (_, i) => i < paid ? '<i class="filled"></i>' : '<i></i>').join('');
+        return `<div class="mem-payment-meter"><span>${row.fullPaid ? '연간 납부' : '기한 도래 회비'} <strong>${paid}/${due}개월</strong></span><span class="mem-meter-track" aria-hidden="true">${segments}</span></div>`;
+    }
+
+    window.renderMembers = () => {
+        const metrics = buildMemberViewMetrics();
+        updateChipCounts();
+        syncMemberSortControls();
+        const tb = document.getElementById('memBody');
+        const tf = document.getElementById('memFoot');
+        const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
+        const checked = new Set([...tb.querySelectorAll('.mem-chk:checked')].map(c=>c.dataset.memberKey));
+        let sumDues=0, sumUnpaid=0, sumDon=0;
+        const cell = (label, value, cls='') => `<td class="mem-value ${cls}"><span class="mem-mobile-only mem-value-label">${label}</span><span>${value}</span></td>`;
+        tb.innerHTML = list.map((m, idx) => {
+            const row = metrics.get(m);
+            sumDues+=row.dues; sumUnpaid+=row.unpaid.amount; sumDon+=row.donation;
+            const name = escapeHtmlText(m.name);
+            const key = escapeHtmlText(JSON.stringify([String(m.id ?? ''),m.name]));
+            const memberId = escapeHtmlText(m.id ?? '');
+            const phone = escapeHtmlText(m.phone || '');
+            const badge = row.fullPaid ? '<span class="full-paid-badge">✓ 완납</span>' : '';
+            return `<tr class="${row.fullPaid ? 'mem-row-fullpaid' : ''}"><td class="mem-person">
+                <div class="m-cell">
+                    <input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(JSON.stringify([String(m.id ?? ''),m.name])) ? 'checked' : ''}>
+                    <span class="m-idx">${idx+1}</span>
+                    <div class="m-name-box"><div class="mem-name-line"><button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" aria-label="${name} 회원 정보와 연락">${name}</button>${badge}</div>
+                        ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
+                    </div>
+                    <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(m.status)}</span>
+                </div>
+                <div class="mem-mobile-only mem-progress">${memberPaymentMeter(row)}</div></td>
+                ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
+                ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
+                ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
+                ${cell('최종 납부',row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '—','mem-last-paid')}
+            </tr>`;
+        }).join('');
+        if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="5">조건에 맞는 회원이 없습니다.</td></tr>';
+        tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td>
+            ${cell('납부',formatShort(sumDues),'money-cell mem-dues')}
+            ${cell('미납',formatShort(sumUnpaid),'money-cell mem-unpaid')}
+            ${cell('찬조',formatShort(sumDon),'money-cell mem-donation')}
+            <td class="mem-desktop-only"></td></tr>`;
+        checkBulkBtnVisibility();
+    };
+    document.getElementById('memBody').addEventListener('click',e=>{
+        const name = e.target.closest('button[data-member-name]');
+        if (name) openModal(name.dataset.memberId,name.dataset.memberName);
+    });
+    document.getElementById('memBody').addEventListener('change',e=>{
+        if (e.target.matches('.mem-chk')) checkBulkBtnVisibility();
+    });
 
     // [2] 회원명부 저장 뷰어 (이미지/엑셀)
     window.openMemberReport = () => {
@@ -4335,32 +4368,12 @@ if (window.excludeInactive) {
         document.getElementById('memReportDate').innerText = `기준일: ${formatKoreaDateText()}`;
 
         let html = '';
-        let list = getFilteredMembersForDisplay();
-
-         list.sort((a,b) => {
-            let vA, vB; const k = window.sortState.key;
-            if ((window.memFilters.onlyRole || window.selectedRoleGroups.size > 0) && k === 'name') { 
-                vA = getRoleRank(a.role); vB = getRoleRank(b.role); 
-                if (vA !== vB) return vA - vB; 
-            }
-            if(k === 'name') {
-                const aInactive = (a.status === '휴회' || a.status === '탈회');
-                const bInactive = (b.status === '휴회' || b.status === '탈회');
-                if (window.memFilters.statuses.has('all') && !window.excludeInactive && aInactive !== bInactive) {
-                    return aInactive ? 1 : -1;
-                }
-                return window.sortState.order==='asc' ? a.name.localeCompare(b.name) : b.name.localeCompare(a.name);
-            }
-            if(k === 'dues') { vA=getMemberSums(a).dues; vB=getMemberSums(b).dues; }
-            if(k === 'unpaid') { vA=getUnpaidInfo(a).amount; vB=getUnpaidInfo(b).amount; }
-            if(k === 'don') { vA=getMemberSums(a).donation; vB=getMemberSums(b).donation; }
-            if(k === 'lastPaid') { vA=getLastPaidIndex(a); vB=getLastPaidIndex(b); }
-            return window.sortState.order==='asc' ? vA-vB : vB-vA;
-        });
+        const metrics = buildMemberViewMetrics();
+        const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
 
         let sumDues = 0, sumUnpaid = 0, sumDon = 0;
         list.forEach((m, i) => {
-            const sums = getMemberSums(m); const unpaidInfo = getUnpaidInfo(m); const lpIdx = getLastPaidIndex(m);
+            const sums = metrics.get(m); const unpaidInfo = sums.unpaid; const lpIdx = sums.lastPaid;
             sumDues += sums.dues; sumUnpaid += unpaidInfo.amount; sumDon += sums.donation;
             html += `<tr><td>${i+1}</td><td style="font-weight:bold;">${m.name}</td><td>${m.role || '-'}</td><td>${m.status}</td><td class="money" style="color:blue;">${formatStandard(sums.dues)}</td><td class="money" style="color:red;">${formatStandard(unpaidInfo.amount)}</td><td class="money" style="color:green;">${formatStandard(sums.donation)}</td><td>${lpIdx === -1 ? '-' : (lpIdx+1) + '월'}</td></tr>`;
         });
@@ -4381,6 +4394,11 @@ if (window.excludeInactive) {
     window.toggleAllMemCheck = (source) => { document.querySelectorAll('.mem-chk').forEach(chk => chk.checked = source.checked); checkBulkBtnVisibility(); }
     window.checkBulkBtnVisibility = () => {
         const checked = document.querySelectorAll('.mem-chk:checked').length;
+        const all = document.getElementById('memAllCheck');
+        const count = document.querySelectorAll('.mem-chk').length;
+        all.checked = count > 0 && checked === count;
+        all.indeterminate = checked > 0 && checked < count;
+        all.disabled = count === 0;
         const btn = document.getElementById('btnBulkSMS');
         if(checked > 0) { btn.style.display = 'block'; btn.innerText = `📩 선택 문자발송 (${checked}명)`; } else btn.style.display = 'none';
     }
@@ -4407,12 +4425,12 @@ if (window.excludeInactive) {
         return { dues, donation };
     }
 
-    window.getUnpaidInfo = (m) => {
+    window.getUnpaidInfo = (m, snapshot) => {
         if (!m) return { amount:0, months:[] };
         if (EXCLUDED_STATUSES.includes(m.status)) return { amount:0, months:[] };
         if (m.role === '총무') return { amount:0, months:[] };
 
-        const now = new Date();
+        const now = snapshot?.today || new Date();
         const currentYear = now.getFullYear();
         const currentMonthIdx = now.getMonth();
 
@@ -4428,7 +4446,7 @@ if (window.excludeInactive) {
                 startCheckMonth = Math.max(0, (joinMonth || 1) - 1);
             }
         } else {
-            const joinTrans = (window.trans || []).find(t => t.cat === '가입비' && t.type === 'income' && transMatchesMember(t, m));
+            const joinTrans = snapshot ? snapshot.join : (window.trans || []).find(t => t.cat === '가입비' && t.type === 'income' && transMatchesMember(t, m));
             if (joinTrans) {
                 const parts = String(joinTrans.date || '').split('-');
                 const joinYear = Number(parts[0]);
@@ -4444,7 +4462,7 @@ if (window.excludeInactive) {
         if (Number.isNaN(startCheckMonth) || startCheckMonth < 0) startCheckMonth = 0;
         if (startCheckMonth > 11) startCheckMonth = 11;
 
-        syncPaymentsFromLedger();
+        if (!snapshot) syncPaymentsFromLedger();
 
         let count = 0;
         let months = [];
@@ -4456,7 +4474,7 @@ if (window.excludeInactive) {
         }
 
         const monthlyFee = currentFees[m.status] || 0;
-        return { amount: count * monthlyFee, months };
+        return { amount: count * monthlyFee, months, dueCount:monthlyFee > 0 ? Math.max(0,currentMonthIdx-startCheckMonth) : 0 };
     }
 
     window.openFeeSettings = (section = 'fees') => {
@@ -6700,6 +6718,15 @@ window.uploadReceipt = async () => {
     let m = window.members.find(x => String(x.id) === String(id));
     // 2. 없으면 이름으로 찾기
     if (!m && name) m = window.members.find(x => x.name === name);
+
+    const phone = normalizePhone(m?.phone);
+    const validPhone = /^0[0-9]{8,10}$/.test(phone);
+    document.getElementById('memberContactActions').hidden = !validPhone;
+    for (const [id,scheme] of [['memberCallAction','tel'],['memberSmsAction','sms']]) {
+        const action = document.getElementById(id);
+        if (validPhone) action.href = scheme+':'+phone;
+        else action.removeAttribute('href');
+    }
 
     if (m) {
         document.getElementById('modalTitle').innerText = m.name + " 정보";
