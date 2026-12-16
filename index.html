@@ -842,7 +842,7 @@ th:first-child, td:first-child {
             </div>
             <div style="display:flex; gap:8px;">
                 <select id="tCat" style="flex:1;"></select>
-                <input type="number" id="tAmt" placeholder="금액" style="flex:1; font-weight:bold;">
+                <input type="number" id="tAmt" data-won-step placeholder="금액" style="flex:1; font-weight:bold;">
             </div>
             <div id="newReceiptBox" class="new-expense-receipt" hidden>
                 <div class="new-receipt-title">🧾 영수증 첨부</div>
@@ -1301,7 +1301,7 @@ th:first-child, td:first-child {
                 <input type="date" id="editTransDate">
                 <select id="editTransType" onchange="updateEditCategories()"><option value="income">수입</option><option value="expense">지출</option></select>
                 <select id="editTransCat"></select>
-                <input type="number" id="editTransAmt">
+                <input type="number" id="editTransAmt" data-won-step>
                 <input type="text" id="editTransDesc">
                 <div style="display:flex; gap:10px;">
                     <button class="btn-main" onclick="saveTransEdit()">수정</button>
@@ -1378,19 +1378,19 @@ th:first-child, td:first-child {
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
                     <div>
                         <label style="font-size:0.8rem; font-weight:700; color:#555;">남성</label>
-                        <input type="number" id="fee_reg" inputmode="numeric">
+                        <input type="number" id="fee_reg" data-won-step inputmode="numeric">
                     </div>
                     <div>
                         <label style="font-size:0.8rem; font-weight:700; color:#555;">여성</label>
-                        <input type="number" id="fee_fem" inputmode="numeric">
+                        <input type="number" id="fee_fem" data-won-step inputmode="numeric">
                     </div>
                     <div>
                         <label style="font-size:0.8rem; font-weight:700; color:#555;">부부(남)</label>
-                        <input type="number" id="fee_cpl_m" inputmode="numeric">
+                        <input type="number" id="fee_cpl_m" data-won-step inputmode="numeric">
                     </div>
                     <div>
                         <label style="font-size:0.8rem; font-weight:700; color:#555;">부부(여)</label>
-                        <input type="number" id="fee_cpl_f" inputmode="numeric">
+                        <input type="number" id="fee_cpl_f" data-won-step inputmode="numeric">
                     </div>
                 </div>
 
@@ -1565,7 +1565,7 @@ th:first-child, td:first-child {
     <label style="font-size:.74rem; color:#777;">입금일</label>
     <input type="date" id="bankAlertDate">
     <label style="font-size:.74rem; color:#777;">입금액</label>
-    <input type="number" id="bankAlertAmount">
+    <input type="number" id="bankAlertAmount" data-won-step>
     <label style="font-size:.74rem; color:#777;">장부 항목</label>
     <select id="bankAlertCategory">
       <option value="월회비" selected>월회비 (기본)</option>
@@ -7070,5 +7070,59 @@ window.toggleMonthEndLock = async () => {
     </div>
 </aside>
 
+<style>
+    .won-step { position:relative; min-width:0; margin-bottom:10px; }
+    .won-step--entry { flex:1 1 0; }
+    .won-step > input[data-won-step] {
+        display:block; width:100%; min-width:0; margin:0; padding-right:40px; appearance:textfield;
+    }
+    .won-step > input::-webkit-inner-spin-button,
+    .won-step > input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+    .won-step-buttons {
+        position:absolute; right:2px; top:2px; bottom:2px; width:32px;
+        display:grid; grid-template-rows:1fr 1fr; gap:1px;
+    }
+    .won-step-buttons > button {
+        display:grid; place-items:center; cursor:pointer; padding:0; border:0;
+        border-radius:5px; background:#edf2f8; color:#23354e; font-size:10px; line-height:1;
+    }
+    .won-step-buttons > button:hover { background:#dce8f7; }
+</style>
+<script id="won-amount-step">
+(() => {
+    const step = 10000;
+    for (const input of document.querySelectorAll("input[data-won-step]")) {
+        const wrap = document.createElement("div");
+        wrap.className = input.id === "tAmt" ? "won-step won-step--entry" : "won-step";
+        input.before(wrap);
+        wrap.append(input);
+        const buttons = document.createElement("span");
+        buttons.className = "won-step-buttons";
+        const adjust = (direction) => {
+            if (input.disabled || input.readOnly) return;
+            const current = input.valueAsNumber;
+            const next = Math.max(0, (Number.isFinite(current) ? current : 0) + direction * step);
+            if (next === current) return;
+            input.value = String(next);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        for (const [direction, symbol, label] of [[1, "▲", "1만 원 올리기"], [-1, "▼", "1만 원 내리기"]]) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = symbol;
+            button.title = label;
+            button.setAttribute("aria-label", label);
+            button.addEventListener("click", () => adjust(direction));
+            buttons.append(button);
+        }
+        wrap.append(buttons);
+        input.addEventListener("keydown", (event) => {
+            if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey || !["ArrowUp", "ArrowDown"].includes(event.key)) return;
+            event.preventDefault();
+            adjust(event.key === "ArrowUp" ? 1 : -1);
+        });
+    }
+})();
+</script>
 </body>
 </html>
