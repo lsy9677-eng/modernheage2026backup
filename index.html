@@ -740,7 +740,7 @@ th:first-child, td:first-child {
 </style>
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
-    <link rel="stylesheet" href="./ui-polish.css?v=20261216_01">
+    <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261216_roster1">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
@@ -3527,8 +3527,8 @@ window.renderLedger = () => {
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
-                        <div class="ti-date">${t.date}</div>
-                        <div class="ti-desc">${typeBadge}${t.desc} <span class="ti-cat">${t.cat}</span></div>
+                        <div class="ledger-entry-meta"><span class="ti-date">${t.date}</span><span class="ti-cat">${t.cat}</span></div>
+                        <div class="ti-desc">${typeBadge}${t.desc}</div>
                     </div>
                     <div class="ledger-entry-side">
                         <div class="item-actions">

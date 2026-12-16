@@ -6,8 +6,9 @@
 
 /* ---------- 1. 상단 요약: 숫자가 중간에서 줄바꿈되던 문제 ---------- */
 header .stats-row .stat-val{
-  white-space:nowrap !important;
-  font-size:clamp(14px,4.1vw,18px) !important;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  font-size:1rem;
   font-variant-numeric:tabular-nums;
   letter-spacing:-0.02em;
 }
@@ -95,11 +96,13 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
 
 /* ---------- 4. 장부 거래 한 건: 5줄 카드 → 2~3줄 ---------- */
 #ledgerList .trans-item{ padding:10px 0 !important; gap:6px !important; }
-#ledgerList .ti-date{ font-size:12px !important; margin:0 !important; }
-#ledgerList .ti-desc{ font-size:15px !important; line-height:1.35 !important; word-break:keep-all; }
+#ledgerList .ledger-entry-meta{ display:flex; flex-wrap:wrap; gap:.22rem .4rem; align-items:baseline; margin-bottom:.2rem; }
+#ledgerList .ledger-entry-meta .ti-date{ font-size:.75rem; margin:0; }
+#ledgerList .ledger-entry-meta .ti-cat{ margin:0; padding:.12em .48em; font-size:.71rem; overflow-wrap:anywhere; }
+#ledgerList .ti-desc{ font-size:.95rem; line-height:1.35; word-break:keep-all; overflow-wrap:anywhere; }
 #ledgerList .ledger-amount-grid{
   display:grid !important;
-  grid-template-columns:1fr 1fr !important;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
   gap:0 !important;
   padding:6px 10px !important;
   margin-top:4px !important;
@@ -107,10 +110,10 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
 }
 /* 수입 건엔 '지출 —', 지출 건엔 '수입 —' 칸이 매번 자리를 차지 → 빈 칸 숨김 */
 #ledgerList .ledger-amount-cell:has(.ledger-amount-value.empty):not(:last-child){ display:none !important; }
-#ledgerList .ledger-amount-cell{ padding:2px 0 !important; min-height:0 !important; }
-#ledgerList .ledger-amount-label{ font-size:11.5px !important; }
-#ledgerList .ledger-amount-value{ font-size:16px !important; font-variant-numeric:tabular-nums; }
-#ledgerList .ledger-amount-cell:last-child .ledger-amount-value{ font-size:14px !important; color:#4a5a7a !important; }
+#ledgerList .ledger-amount-cell{ display:block !important; padding:2px .48rem !important; min-height:0 !important; text-align:left; border:0 !important; }
+#ledgerList .ledger-amount-label{ font-size:.74rem; }
+#ledgerList .ledger-amount-value{ font-size:1rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#ledgerList .ledger-amount-cell:last-child .ledger-amount-value{ font-size:1rem; color:#31445f; }
 /* 영수증 버튼: 화면 가득 노란 띠 → 오른쪽 작은 버튼 */
 #ledgerList .ledger-receipt-row{ display:flex !important; justify-content:flex-end !important; margin-top:4px !important; }
 #ledgerList .ledger-receipt-btn{
@@ -118,8 +121,10 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
   padding:0 12px !important; font-size:13px !important; border-radius:999px !important;
 }
 
-#ledgerList .ledger-amount-cell{ border-left:0 !important; }
-#ledgerList .ledger-amount-cell:last-child{ border-left:1px solid rgba(128,140,165,.22) !important; padding-left:10px !important; }
+#ledgerList .ledger-amount-cell:last-child{
+  grid-column:2 !important; grid-row:1; border-inline-start:1px solid rgba(128,140,165,.22) !important; text-align:right;
+}
+#ledgerList .ledger-amount-cell .ledger-amount-label{ text-align:inherit; }
 
 /* 이번 달 요약 4칸: 2×2 큰 카드 → 한 줄 4칸 */
 #monthlyOverviewWrap .monthly-overview-grid{
@@ -128,10 +133,10 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
   gap:6px !important;
 }
 #monthlyOverviewWrap .monthly-overview-grid > *{ padding:8px 8px !important; min-height:0 !important; min-width:0; }
-#monthlyOverviewWrap .monthly-overview-grid > * > :last-child{ white-space:nowrap; }
-#monthlyOverviewWrap .monthly-overview-grid > * > :first-child{ word-break:keep-all; line-height:1.25; }
-#monthlyOverviewWrap .monthly-overview-grid > * > :first-child{ font-size:11.5px !important; }
-#monthlyOverviewWrap .monthly-overview-grid > * > :last-child{ font-size:clamp(12px,3.4vw,15px) !important; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+#monthlyOverviewWrap .monthly-overview-value{ white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip; }
+#monthlyOverviewWrap .monthly-overview-label{ white-space:normal; word-break:keep-all; line-height:1.25; }
+#monthlyOverviewWrap .monthly-overview-grid > * > :first-child{ font-size:.72rem; }
+#monthlyOverviewWrap .monthly-overview-grid > * > :last-child{ font-size:.94rem; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
 
 /* 필터 결과 합계: 3줄 상자 → 한 줄 */
 #ledgerSummary{
@@ -144,7 +149,7 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
   gap:2px; margin:0 !important; padding:0 !important; border:0 !important;
   font-size:clamp(12px,3.6vw,15px) !important; white-space:nowrap; font-variant-numeric:tabular-nums;
 }
-#ledgerSummary .summary-row > span:first-child{ font-size:11.5px !important; }
+#ledgerSummary .summary-row > span:first-child{ font-size:.72rem; }
 #ledgerSummary .summary-row.total{ border-left:1px solid rgba(128,140,165,.22) !important; padding-left:10px !important; }
 #ledgerBalanceHint{ font-size:12px !important; }
 
@@ -171,6 +176,11 @@ html body #page-calendar .section-title, html body #page-calendar .section-title
 .mp-filter-toggle:focus-visible, .mp-receipt-toggle:focus-visible{ outline:2px solid #3d63dd; outline-offset:2px; }
 
 @keyframes mpIn{ from{ opacity:0; transform:translateY(-4px); } to{ opacity:1; transform:none; } }
+@media screen and (max-width:560px){
+  #monthlyOverviewWrap .monthly-overview-grid{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  header .stats-row .stat-card{ padding-inline:5px; }
+  #ledgerList .ledger-amount-grid{ padding-inline:2px !important; }
+}
 @media (prefers-reduced-motion:reduce){
   .mp-filter-toggle, .mp-receipt-toggle, .filter-chip, .nav-item, .btn-sub, .btn-main{ transition:none !important; }
   .filter-container.mp-open > .chip-group, .mp-receipt-card.mp-open > *{ animation:none !important; }
