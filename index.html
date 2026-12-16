@@ -742,7 +742,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261216_pc_receipts">
-    <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts1">
+    <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -1543,11 +1543,16 @@ th:first-child, td:first-child {
             <div id="linkedReceiptTransInfo" style="background:#f8f9fa; border:1px solid #eee; border-radius:12px; padding:12px; margin-bottom:12px; font-size:0.85rem; line-height:1.6;"></div>
             <details id="existingReceiptPicker" class="existing-receipt-picker">
                 <summary>기존 영수증 연결</summary>
-                <p>다른 장부에 연결되지 않은 영수증만 표시합니다. 저장 전에 사진을 확인해 주세요.</p>
+                <p>미연결 영수증을 한 장 또는 두 장 골라 이 거래에 함께 연결하세요.</p>
                 <input id="existingReceiptSearch" type="search" aria-label="기존 영수증 검색" placeholder="영수증 날짜·설명 검색" oninput="renderExistingReceiptChoices()">
-                <select id="existingReceiptChoice" aria-label="연결할 기존 영수증" onchange="previewExistingReceiptChoice()"></select>
-                <img id="existingReceiptPreview" alt="선택한 기존 영수증" hidden>
+                <label for="existingReceiptChoice">첫 번째 영수증</label>
+                <select id="existingReceiptChoice" onchange="renderExistingReceiptChoices()"></select>
+                <img id="existingReceiptPreview" class="existing-receipt-preview" alt="첫 번째 영수증 미리보기" hidden>
+                <label for="existingReceiptChoice2">두 번째 영수증 (선택)</label>
+                <select id="existingReceiptChoice2" onchange="renderExistingReceiptChoices()"></select>
+                <img id="existingReceiptPreview2" class="existing-receipt-preview" alt="두 번째 영수증 미리보기" hidden>
                 <button id="existingReceiptSave" type="button" class="btn-sub" onclick="saveExistingReceiptLink()" disabled>선택한 영수증 연결</button>
+                <p id="existingReceiptSearchHint"></p>
                 <p id="existingReceiptResult" role="status"></p>
             </details>
             <label style="font-size:0.8rem; color:#666;">영수증 사진</label>
@@ -5692,6 +5697,14 @@ function getReceiptForTransaction(transId) {
     ) || null;
 }
 
+function getAllReceiptsForTransaction(transId) {
+    const id = String(transId);
+    const primary = String(window.trans.find(t=>String(t.id)===id)?.receiptId||'');
+    return window.receipts.filter(r=>String(r.transactionId||'')===id ||
+        (String(r.id)===primary && !r.transactionId))
+        .sort((a,b)=>Number(String(b.id)===primary)-Number(String(a.id)===primary));
+}
+
 // 월말점검 등 일반 script에서도 사용할 수 있도록 전역 공개
 window.getReceiptForTransaction = getReceiptForTransaction;
 
@@ -5741,106 +5754,126 @@ window.setReceiptOmitted = async (transId, omit, button) => {
 const receiptTextKey = text => String(text || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g,'');
 function unlinkedExistingReceipts(trans) {
     const linkedIds = new Set(window.trans.map(t=>String(t.receiptId||'')).filter(Boolean));
-    const key = receiptTextKey(document.getElementById('existingReceiptSearch')?.value);
     const title = receiptTextKey(trans.desc);
     const exact = r => r.date === trans.date && title && receiptTextKey(r.desc) === title;
-    return window.receipts.filter(r=>r?.img && /^\d+$/.test(String(r.id)) && !r.transactionId && !linkedIds.has(String(r.id))
-        && (!key || receiptTextKey(`${r.date} ${r.desc}`).includes(key)))
+    return window.receipts.filter(r=>r?.img && /^\d+$/.test(String(r.id)) && !r.transactionId && !linkedIds.has(String(r.id)))
         .sort((a,b)=>Number(!!exact(b))-Number(!!exact(a)) || Number(b.date===trans.date)-Number(a.date===trans.date) ||
             String(b.date||'').localeCompare(String(a.date||'')) || Number(b.id)-Number(a.id));
 }
 
+let savingExistingReceipts = false;
+const existingReceiptFields = () => ['existingReceiptChoice','existingReceiptChoice2'].map(id=>document.getElementById(id));
 window.renderExistingReceiptChoices = () => {
     const target = document.getElementById('linkedReceiptTransId').value;
     const t = window.trans.find(x=>String(x.id)===target);
-    const select = document.getElementById('existingReceiptChoice');
-    const result = document.getElementById('existingReceiptResult');
-    const rows = t && window.isAdmin ? unlinkedExistingReceipts(t) : [];
-    select.replaceChildren(new Option(rows.length ? '연결할 영수증을 선택하세요' : '조건에 맞는 미연결 영수증 없음',''));
-    for (const r of rows.slice(0,100)) {
+    const fields = existingReceiptFields();
+    const all = t && window.isAdmin ? unlinkedExistingReceipts(t) : [];
+    const byId = new Map(all.map(r=>[String(r.id),r]));
+    const chosen = fields.map(field=>byId.get(field.value));
+    const key = receiptTextKey(document.getElementById('existingReceiptSearch').value);
+    const found = all.filter(r=>!key || receiptTextKey(`${r.date} ${r.desc}`).includes(key));
+    const labelFor = r => {
         const match = r.date===t.date && receiptTextKey(t.desc) && receiptTextKey(r.desc)===receiptTextKey(t.desc);
-        select.add(new Option(`${match ? '날짜·설명 일치 · ' : ''}${r.date||'날짜 없음'} · ${String(r.desc||'설명 없음').slice(0,110)}`,String(r.id)));
-    }
-    result.textContent = rows.length > 100 ? '처음 100건을 표시합니다. 찾는 영수증은 날짜나 설명으로 검색해 주세요.' : '';
-    previewExistingReceiptChoice();
-};
-
-window.previewExistingReceiptChoice = () => {
-    const value = document.getElementById('existingReceiptChoice').value;
-    const image = document.getElementById('existingReceiptPreview');
-    const chosen = value && window.receipts.find(r=>String(r.id)===value);
-    image.hidden = true;
-    image.removeAttribute('src');
-    if (chosen && /^data:image\/(jpeg|png|webp|gif);base64,/i.test(chosen.img)) {
-        image.src = chosen.img;
-        image.hidden = false;
-    }
-    document.getElementById('existingReceiptSave').disabled = !chosen;
+        return `${match ? '날짜·설명 일치 · ' : ''}${r.date||'날짜 없음'} · ${String(r.desc||'설명 없음').slice(0,110)}`;
+    };
+    fields.forEach((field,i)=>{
+        const current = chosen[i], other = chosen[1-i];
+        const options = found.filter(r=>r!==other).slice(0,100);
+        field.replaceChildren(new Option(options.length || current ? '선택 안 함' : '조건에 맞는 미연결 영수증 없음',''));
+        if (current && !options.includes(current)) options.unshift(current);
+        for (const r of options) field.add(new Option(labelFor(r),String(r.id)));
+        field.value = current ? String(current.id) : '';
+        field.disabled = savingExistingReceipts || !options.length;
+        const image = document.getElementById(i ? 'existingReceiptPreview2' : 'existingReceiptPreview');
+        image.hidden = !current || !/^data:image\/(jpeg|png|webp|gif|avif);base64,/i.test(current.img);
+        if (image.hidden) image.removeAttribute('src'); else image.src = current.img;
+    });
+    document.getElementById('existingReceiptSearchHint').textContent = found.length > 100 ? '처음 100건을 표시합니다. 날짜나 설명으로 검색해 주세요.' : '';
+    const count = chosen.filter(Boolean).length;
+    const button = document.getElementById('existingReceiptSave');
+    button.disabled = savingExistingReceipts || !count;
+    button.textContent = savingExistingReceipts ? '연결 저장 중…' : count ? `선택한 영수증 ${count}장 연결` : '선택한 영수증 연결';
 };
 
 async function persistExistingReceiptPair(t,r,{automatic=false}={}) {
-        const tid=String(t.id), rid=String(r.id);
-        if (!window.isAdmin || t.type!=='expense' || t.receiptOmitted===true || getReceiptForTransaction(tid) || t.receiptId) return false;
-        const [current,currentReceipt] = await Promise.all([
-            freshReceiptLinkRecord('transItems',tid,t),
-            freshReceiptLinkRecord('receiptItems',rid,r)
-        ]);
-        if (!sameReceiptTarget(current,t) || current.receiptOmitted===true || current.receiptId ||
-            getReceiptForTransaction(tid) || !currentReceipt.img || currentReceipt.transactionId ||
-            window.trans.some(x=>String(x.receiptId||'')===rid) ||
-            currentReceipt.img!==r.img || currentReceipt.desc!==r.desc || currentReceipt.date!==r.date) {
-            throw new Error('다른 화면에서 바뀌었어요. 새로고침 후 다시 확인해 주세요.');
-        }
-        if (automatic) {
-            const lock = await get(ref(db, `${MONTH_LOCK_ROOT}/${accountingMonthKey(current.date)}`));
-            if (lock.val() || !window.isAdmin) return false;
-            const freshPlan = planReceiptLinks(window.trans.map(x=>String(x.id)===tid?current:x),
-                window.receipts.map(x=>String(x.id)===rid?currentReceipt:x),{month:current.date.slice(0,7)});
-            if (!freshPlan.matches.some(x=>String(x.t.id)===tid && String(x.r.id)===rid)) return false;
-        } else if (!(await window.ensureAccountingMonthEditable(current.date,'기존 영수증 연결')) ||
-            (currentReceipt.date && currentReceipt.date!==current.date && !(await window.ensureAccountingMonthEditable(currentReceipt.date,'기존 영수증 연결'))) ||
-            !window.isAdmin) return false;
-        const linkedAt = getKoreaTimestampISO();
-        const stamp = safetyStamp();
-        const next = {...current,receiptId:currentReceipt.id,receiptLinkedAt:linkedAt};
-        const nextReceipt = {...currentReceipt,transactionId:current.id,transactionAmount:Number(current.amt||0),transactionCategory:current.cat||'',linkedAt};
-        // Atomic link: no duplicate photo or transaction; both original IDs remain.
-        await update(ref(db),{
-            [`${CLUB_ROOT}/transItems/${tid}`]:next,
-            [`${CLUB_ROOT}/receiptItems/${rid}`]:nextReceipt,
-            [`${SAFETY_ROOT}/liveMirror/transItems/${tid}`]:next,
-            [`${SAFETY_ROOT}/liveMirror/receiptItems/${rid}`]:nextReceipt,
-            [`${SAFETY_ROOT}/archive/transItems/${tid}/${stamp}`]:current,
-            [`${SAFETY_ROOT}/archive/receiptItems/${rid}/${stamp}`]:currentReceipt,
-            [`${SAFETY_ROOT}/meta/lastWrite`]:{at:linkedAt,type:'receipt',id:rid,action:'update'}
-        });
-        window.trans = window.trans.map(x=>String(x.id)===tid?next:x);
-        window.receipts = window.receipts.map(x=>String(x.id)===rid?nextReceipt:x);
-        cacheCurrentData();
-        window.appendAccountingChangeHistory({action:'기존 영수증 장부 연결',target:'receipt',targetId:rid,before:compactReceiptForHistory(currentReceipt),after:compactReceiptForHistory(nextReceipt)});
-        scheduleAutoRestorePoint('기존 영수증 장부 연결 후');
-        return true;
+    return persistExistingReceipts(t,[r],{automatic});
+}
+
+async function persistExistingReceipts(t,receipts,{automatic=false}={}) {
+    const tid = String(t.id), ids = receipts.map(r=>String(r.id));
+    if (!ids.length || ids.length>2 || new Set(ids).size!==ids.length || (automatic && ids.length!==1) ||
+        !window.isAdmin || t.type!=='expense' || t.receiptOmitted===true || getReceiptForTransaction(tid) || t.receiptId) return false;
+    const [current,...fresh] = await Promise.all([
+        freshReceiptLinkRecord('transItems',tid,t),
+        ...receipts.map((r,i)=>freshReceiptLinkRecord('receiptItems',ids[i],r))
+    ]);
+    const conflict = () => getReceiptForTransaction(tid) || window.trans.some(x=>ids.includes(String(x.receiptId||''))) ||
+        window.receipts.some(r=>ids.includes(String(r.id)) && r.transactionId);
+    if (!sameReceiptTarget(current,t) || current.receiptOmitted===true || current.receiptId || conflict() ||
+        fresh.some((r,i)=>!r.img || r.transactionId ||
+            ['img','desc','date'].some(key=>r[key]!==receipts[i][key]) ||
+            JSON.stringify(r.extraPhotos??[])!==JSON.stringify(receipts[i].extraPhotos??[]))) {
+        throw new Error('다른 화면에서 바뀌었어요. 새로고침 후 다시 확인해 주세요.');
+    }
+    if (automatic) {
+        const lock = await get(ref(db, `${MONTH_LOCK_ROOT}/${accountingMonthKey(current.date)}`));
+        if (lock.val() || !window.isAdmin) return false;
+        const freshPlan = planReceiptLinks(window.trans.map(x=>String(x.id)===tid?current:x),
+            window.receipts.map(x=>String(x.id)===ids[0]?fresh[0]:x),{month:current.date.slice(0,7)});
+        if (!freshPlan.matches.some(x=>String(x.t.id)===tid && String(x.r.id)===ids[0])) return false;
+    } else {
+        const dates = new Set([current.date,...fresh.map(r=>r.date).filter(Boolean)]);
+        for (const date of dates) if (!(await window.ensureAccountingMonthEditable(date,'기존 영수증 연결'))) return false;
+    }
+    if (!window.isAdmin || conflict()) return false;
+    const linkedAt = getKoreaTimestampISO(), stamp = safetyStamp();
+    const next = {...current,receiptId:fresh[0].id,receiptLinkedAt:linkedAt};
+    const writes = {
+        [`${CLUB_ROOT}/transItems/${tid}`]:next,
+        [`${SAFETY_ROOT}/liveMirror/transItems/${tid}`]:next,
+        [`${SAFETY_ROOT}/archive/transItems/${tid}/${stamp}`]:current,
+        [`${SAFETY_ROOT}/meta/lastWrite`]:{at:linkedAt,type:'receipt',id:ids[0],action:'update'}
+    };
+    const changed = new Map(fresh.map((r,i)=>{
+        const rid = ids[i];
+        // Preserve each original record and every page, using its back-link to the shared expense.
+        const nextReceipt = {...r,transactionId:current.id,transactionAmount:Number(current.amt||0),transactionCategory:current.cat||'',linkedAt};
+        writes[`${CLUB_ROOT}/receiptItems/${rid}`] = nextReceipt;
+        writes[`${SAFETY_ROOT}/liveMirror/receiptItems/${rid}`] = nextReceipt;
+        writes[`${SAFETY_ROOT}/archive/receiptItems/${rid}/${stamp}`] = r;
+        return [rid,nextReceipt];
+    }));
+    await update(ref(db),writes);
+    window.trans = window.trans.map(x=>String(x.id)===tid?next:x);
+    window.receipts = window.receipts.map(x=>changed.get(String(x.id))||x);
+    cacheCurrentData();
+    fresh.forEach((r,i)=>window.appendAccountingChangeHistory({action:'기존 영수증 장부 연결',target:'receipt',targetId:ids[i],before:compactReceiptForHistory(r),after:compactReceiptForHistory(changed.get(ids[i]))}));
+    scheduleAutoRestorePoint('기존 영수증 장부 연결 후');
+    return true;
 }
 
 window.saveExistingReceiptLink = async () => {
-    if (!window.isAdmin) return;
+    if (!window.isAdmin || savingExistingReceipts) return;
     const tid = document.getElementById('linkedReceiptTransId').value;
-    const rid = document.getElementById('existingReceiptChoice').value;
+    const ids = existingReceiptFields().map(field=>field.value).filter(Boolean);
     const t = window.trans.find(x=>String(x.id)===tid);
-    const r = t && unlinkedExistingReceipts(t).find(x=>String(x.id)===rid);
-    const button = document.getElementById('existingReceiptSave');
-    if (!r || !t || t.type!=='expense' || t.receiptOmitted===true || getReceiptForTransaction(tid) || t.receiptId) return;
-    if (!confirm('선택한 기존 영수증을 이 장부 지출에 연결할까요? 사진과 금액은 수정하지 않습니다.')) return;
-    button.disabled = true;
+    if (!ids.length || !t || t.type!=='expense' || t.receiptOmitted===true || getReceiptForTransaction(tid) || t.receiptId) return;
+    const byId = new Map(unlinkedExistingReceipts(t).map(r=>[String(r.id),r]));
+    const rows = ids.map(id=>byId.get(id));
+    if (rows.some(r=>!r) || new Set(ids).size!==ids.length) return;
+    if (!confirm(`선택한 기존 영수증 ${rows.length}장을 이 장부 지출에 연결할까요? 사진과 금액은 수정하지 않습니다.`)) return;
+    savingExistingReceipts = true;
     const result = document.getElementById('existingReceiptResult');
     result.textContent = '연결 저장 중…';
+    renderExistingReceiptChoices();
     try {
-        if (!(await persistExistingReceiptPair(t,r))) { result.textContent='연결하지 않았습니다.'; return; }
-        const returned = closeLinkedReceiptModal('기존 영수증을 연결했어요.');
+        if (!(await persistExistingReceipts(t,rows))) { result.textContent='연결하지 않았습니다.'; return; }
+        const message = `기존 영수증 ${rows.length}장을 연결했어요.`;
+        const returned = closeLinkedReceiptModal(message);
         renderLedger();renderReceipts();
-        if (!returned) alert('기존 영수증을 장부에 연결했어요.');
+        if (!returned) alert(message);
     } catch (error) { result.textContent = '연결하지 못했습니다. '+error.message; }
-    finally { button.disabled = false; }
+    finally { savingExistingReceipts = false; renderExistingReceiptChoices(); }
 };
 
 window.autoLinkMonthEndReceipts = async () => {
@@ -6065,19 +6098,20 @@ function receiptPhotos(receipt) {
 let receiptViewerPhotos = [], receiptViewerIndex = 0;
 window.stepReceiptPhoto = direction => {
     receiptViewerIndex = Math.max(0, Math.min(receiptViewerPhotos.length - 1, receiptViewerIndex + direction));
-    document.getElementById('bigImg').src = receiptViewerPhotos[receiptViewerIndex] || '';
+    const page = receiptViewerPhotos[receiptViewerIndex];
+    document.getElementById('bigImg').src = page?.image || '';
+    window.curReceiptId = page?.id;
     document.getElementById('receiptViewPage').textContent = (receiptViewerIndex + 1) + ' / ' + receiptViewerPhotos.length;
     const [prev,next] = document.getElementById('receiptViewPages').querySelectorAll('button');
     prev.disabled = receiptViewerIndex === 0;
     next.disabled = receiptViewerIndex + 1 >= receiptViewerPhotos.length;
 };
-function openSavedReceiptPhotos(receipt) {
-    receiptViewerPhotos = receiptPhotos(receipt);
+function openSavedReceiptPhotos(...receipts) {
+    receiptViewerPhotos = receipts.flatMap(receipt=>receiptPhotos(receipt).map(image=>({image,id:receipt.id})));
     receiptViewerIndex = 0;
     document.getElementById('receiptViewPages').hidden = receiptViewerPhotos.length < 2;
     window.stepReceiptPhoto(0);
     document.getElementById('imgModal').style.display = 'flex';
-    window.curReceiptId = receipt.id;
     updateAdminUI();
 }
 const confirmedFormReceiptPhotos = {};
@@ -6167,6 +6201,7 @@ async function reviewForLinkedReceipt(input, statusId, pendingKey, current) {
 }
 
 window.openLinkedReceiptModal = async (transId, fromMonthEnd=false) => {
+    if (savingExistingReceipts) return;
     if(!window.isAdmin) return alert('관리자만 영수증을 등록할 수 있습니다.');
     const t = window.trans.find(x => String(x.id) === String(transId));
     if(!t || t.type !== 'expense') return alert('지출 내역을 찾을 수 없습니다.');
@@ -6189,6 +6224,7 @@ window.openLinkedReceiptModal = async (transId, fromMonthEnd=false) => {
         ${t.desc || '(내용 없음)'} <span class="ti-cat">${t.cat}</span><br>
         <b style="color:var(--expense);">-${formatStandard(t.amt)}</b>`;
     document.getElementById('existingReceiptSearch').value = '';
+    existingReceiptFields().forEach(field=>field.value='');
     document.getElementById('existingReceiptPicker').open = false;
     document.getElementById('existingReceiptResult').textContent = '';
     renderExistingReceiptChoices();
@@ -6199,6 +6235,7 @@ window.openLinkedReceiptModal = async (transId, fromMonthEnd=false) => {
 };
 
 window.closeLinkedReceiptModal = (message='') => {
+    if (savingExistingReceipts && !message) return false;
     window.pendingLinkedReceiptImage = null;
     document.getElementById('linkedReceiptFileStatus').receiptJob = null;
     const modal = document.getElementById('linkedReceiptModal');
@@ -6216,6 +6253,7 @@ window.closeLinkedReceiptModal = (message='') => {
 };
 
 window.saveLinkedReceipt = async () => {
+    if (savingExistingReceipts) return;
     if(!window.isAdmin) return alert('관리자만 가능합니다.');
     const transId = Number(document.getElementById('linkedReceiptTransId').value);
     const t = window.trans.find(x => String(x.id) === String(transId));
@@ -6274,9 +6312,9 @@ async function refreshLedgerReceiptLink(t) {
 }
 
 window.viewLinkedReceipt = (transId) => {
-    const r = getReceiptForTransaction(transId);
-    if(!r) return openLinkedReceiptModal(transId);
-    openSavedReceiptPhotos(r);
+    const receipts = getAllReceiptsForTransaction(transId);
+    if(!receipts.length) return openLinkedReceiptModal(transId);
+    openSavedReceiptPhotos(...receipts);
 };
 
 
@@ -6592,17 +6630,19 @@ window.uploadReceipt = async () => {
 
     // [기존] 영수증 삭제 함수 (기존 코드 유지)
     window.deleteReceipt = async (id) => { 
-        if(!confirm('이 영수증을 정말 삭제하시겠습니까? 장부의 영수증 연결 표시도 해제됩니다.')) return;
+        if(!window.isAdmin) return;
+        if(!confirm('선택한 영수증을 삭제하시겠습니까? 함께 연결된 다른 영수증은 그대로 남습니다.')) return;
         const r = window.receipts.find(x => String(x.id) === String(id));
         const linkedTrans = r ? window.trans.find(t => String(t.id) === String(r.transactionId || '') || String(t.receiptId || '') === String(id)) : null;
         const lockDate = linkedTrans ? linkedTrans.date : (r ? r.date : '');
         if(lockDate && !(await window.ensureAccountingMonthEditable(lockDate, '영수증 삭제'))) return;
         try {
-            window.receipts = window.receipts.filter(x => String(x.id) !== String(id));
             await deleteReceiptItem(id);
-            if(linkedTrans) {
-                linkedTrans.receiptId = '';
-                linkedTrans.receiptLinkedAt = '';
+            window.receipts = window.receipts.filter(x => String(x.id) !== String(id));
+            if(linkedTrans && (!linkedTrans.receiptId || String(linkedTrans.receiptId) === String(id))) {
+                const remaining = getAllReceiptsForTransaction(linkedTrans.id)[0];
+                linkedTrans.receiptId = remaining?.id || '';
+                linkedTrans.receiptLinkedAt = remaining?.linkedAt || '';
                 await persistTransItem(linkedTrans);
             }
             renderReceipts();
