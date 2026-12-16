@@ -741,7 +741,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261216_roster1">
+    <link rel="stylesheet" href="./member-roster.css?v=20261216_months2">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -1185,6 +1185,9 @@ th:first-child, td:first-child {
             </select>
             <button id="memSortOrder" type="button" onclick="toggleMemSort(window.sortState.key)">가나다순 ↑</button>
         </div>
+        <div class="mem-month-legend" aria-label="월별 회비 표시 범례">
+            <strong>월별 납부</strong><span>✓ 납부</span><span>! 미납</span><span>∕ 휴회</span><span>– 대상 아님</span><span>· 기한 전</span><span>? 기간 미기록</span>
+        </div>
         <div class="member-table-wrap" id="memTableArea">
             <table id="memTable" role="table" aria-label="회원별 회비 납부 현황">
                 <thead>
@@ -1379,6 +1382,12 @@ th:first-child, td:first-child {
 <input type="date" id="editBirthday" style="margin-bottom:10px;">
 <label style="font-size:0.75rem; color:#888;">가입/복귀일 (연도-월-일)</label>
 <input type="date" id="editJoinDate" style="margin-bottom:10px;">
+            <fieldset id="memberPauseEditor" class="mem-pause-editor" hidden>
+                <legend>휴회 기간</legend>
+                <p>종료월도 휴회에 포함됩니다. 현재 휴회 중이면 종료월을 비울 수 있어요. 명부의 월별 표시만 바뀝니다.</p>
+                <div id="memberPauseRows"></div>
+                <button type="button" class="btn-sub" onclick="addMemberPauseRow()">＋ 기간 추가</button>
+            </fieldset>
             <div id="adminMemBtns" class="admin-flex" style="gap:10px;">
                 <button class="btn-main" onclick="saveMember()">저장</button>
                 <button class="btn-main" style="background:#eee; color:#333;" onclick="closeModal()">취소(닫기)</button>
@@ -1621,7 +1630,8 @@ th:first-child, td:first-child {
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
     import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
-    import { toPublicAccountMembers } from './member-privacy.js?v=20261030_05';
+    import { toPublicAccountMembers } from './member-privacy.js?v=20261216_months2';
+    import { memberYearMonths, memberYearFullyPaid, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261216_months2';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
     import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
@@ -3696,14 +3706,6 @@ function checkRoleMatch(memberRole, groupKey) {
 
     function getLastPaidIndex(m) { for(let i=11; i>=0; i--) { if(m.paid[i]) return i; } return -1; }
 
-    // ✅ 완납 판정: 1월~12월 12개월 전부 납부한 경우만 완납
-    function isFullyPaid(m) {
-        if (EXCLUDED_STATUSES.includes(m.status)) return false;
-        if (m.role === '총무') return false;
-        for (let i = 0; i < 12; i++) { if (!m.paid[i]) return false; }
-        return true;
-    }
-
     // ✅ 장부 자동완성 & 빠른 월 선택
     // 회원 회비/가입비는 기존 회원 자동완성을 유지하고,
     // 그 외 수입·지출은 과거 장부 데이터에서 내용/금액/항목을 찾아 자동완성한다.
@@ -4249,6 +4251,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const stats = new Map(members.map(m => [m, {dues:0,donation:0,join:null}]));
         const resolved = new Map();
         const today = new Date();
+        const calendar = getKoreaParts(today);
         for (const m of members) m.paid = Array(12).fill(false);
         for (const t of window.trans || []) {
             if (t.type !== 'income' || !['월회비','가입비','찬조금'].includes(t.cat)) continue;
@@ -4271,7 +4274,7 @@ function checkRoleMatch(memberRole, groupKey) {
         for (const [m,row] of stats) {
             row.unpaid = getUnpaidInfo(m,{today, join:row.join});
             row.lastPaid = getLastPaidIndex(m);
-            row.fullPaid = isFullyPaid(m);
+            row.fullPaid = memberYearFullyPaid(m,{year:calendar.year,joinTransaction:row.join});
         }
         return stats;
     }
@@ -4302,16 +4305,23 @@ function checkRoleMatch(memberRole, groupKey) {
         });
     }
 
-    function memberPaymentMeter(row) {
-        const due = row.fullPaid ? 12 : row.unpaid.dueCount || 0;
-        const paid = row.fullPaid ? 12 : due-row.unpaid.months.length;
-        if (!due) return '<span class="mem-pay-note">기한 도래 회비 없음</span>';
-        const segments = Array.from({length:due}, (_, i) => i < paid ? '<i class="filled"></i>' : '<i></i>').join('');
-        return `<div class="mem-payment-meter"><span>${row.fullPaid ? '연간 납부' : '기한 도래 회비'} <strong>${paid}/${due}개월</strong></span><span class="mem-meter-track" aria-hidden="true">${segments}</span></div>`;
+    function memberPaymentMeter(member,row,calendar) {
+        const months = memberYearMonths(member,{
+            ...calendar,joinTransaction:row.join,
+            unpaidMonths:row.unpaid.amount > 0 ? row.unpaid.months : []
+        });
+        const segments = months.map(({num,state})=>{
+            const [symbol,label] = monthLabels[state];
+            return `<span class="mem-month mem-month--${state}" title="${num}월 ${label}" aria-label="${num}월 ${label}" role="listitem"><span aria-hidden="true">${num}</span><b aria-hidden="true">${symbol}</b></span>`;
+        }).join('');
+        const unknown = member.status === '휴회' && !normalizePausePeriods(member.pausePeriods).some(p=>!p.end);
+        return `<div class="mem-months" role="list" aria-label="${calendar.year}년 월별 회비">${segments}</div>
+            ${unknown ? '<span class="mem-pay-note">휴회 중 · 시작월을 알 수 없는 칸은 ?</span>' : ''}`;
     }
 
     window.renderMembers = () => {
         const metrics = buildMemberViewMetrics();
+        const calendar = getKoreaParts();
         updateChipCounts();
         syncMemberSortControls();
         const tb = document.getElementById('memBody');
@@ -4337,7 +4347,7 @@ function checkRoleMatch(memberRole, groupKey) {
                     </div>
                     <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(m.status)}</span>
                 </div>
-                <div class="mem-mobile-only mem-progress">${memberPaymentMeter(row)}</div></td>
+                <div class="mem-progress">${memberPaymentMeter(m,row,calendar)}</div></td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
                 ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
@@ -6699,6 +6709,32 @@ window.uploadReceipt = async () => {
     // --- 내역 수정 모달 닫기 ---
     window.closeTransModal = () => { document.getElementById('transModal').style.display='none'; }
     
+    window.addMemberPauseRow = (period={}) => {
+        if (!window.isAdmin) return;
+        const rows = document.getElementById('memberPauseRows');
+        if (rows.children.length >= 24) return;
+        const row = document.createElement('div');
+        row.className = 'mem-pause-row';
+        row.innerHTML = '<label>시작월<input type="month" class="mem-pause-start" min="1900-01" max="2199-12"></label><label>종료월<input type="month" class="mem-pause-end" min="1900-01" max="2199-12"></label><button type="button" class="btn-sub" aria-label="이 휴회 기간 삭제">삭제</button>';
+        row.querySelector('.mem-pause-start').value = period.start || '';
+        row.querySelector('.mem-pause-end').value = period.end || '';
+        row.querySelector('button').addEventListener('click',()=>row.remove());
+        rows.append(row);
+    };
+    function readMemberPauseRows(status) {
+        const rows = [...document.querySelectorAll('#memberPauseRows .mem-pause-row')];
+        const periods = rows.flatMap(row=>{
+            const a = row.querySelector('.mem-pause-start'), b = row.querySelector('.mem-pause-end');
+            if (!a.value && !b.value && a.validity.valid && b.validity.valid) return [];
+            if (!a.validity.valid || !b.validity.valid || !monthKey(a.value) ||
+                (b.value && (!monthKey(b.value) || b.value<a.value))) throw new Error('휴회 시작월과 종료월을 확인해 주세요.');
+            if (!b.value && status!=='휴회') throw new Error('복귀한 회원은 휴회 종료월을 입력해 주세요.');
+            return [{start:a.value,end:b.value}];
+        }).sort((a,b)=>a.start.localeCompare(b.start));
+        if(periods.some((p,i)=>i>0 && (!periods[i-1].end || p.start<=periods[i-1].end))) throw new Error('휴회 기간이 겹칩니다. 시작월과 종료월을 확인해 주세요.');
+        return periods;
+    }
+
    // --- 회원 정보 모달 열기 (ID가 없어도 이름으로 찾는 버전) ---
     window.openModal = (id, name) => {
     document.getElementById('memModal').style.display = 'flex';
@@ -6722,6 +6758,9 @@ window.uploadReceipt = async () => {
     const phone = normalizePhone(m?.phone);
     const validPhone = /^0[0-9]{8,10}$/.test(phone);
     document.getElementById('memberContactActions').hidden = !validPhone;
+    document.getElementById('memberPauseEditor').hidden = !window.isAdmin;
+    document.getElementById('memberPauseRows').replaceChildren();
+    if (window.isAdmin) normalizePausePeriods(m?.pausePeriods).forEach(period=>addMemberPauseRow(period));
     for (const [id,scheme] of [['memberCallAction','tel'],['memberSmsAction','sms']]) {
         const action = document.getElementById(id);
         if (validPhone) action.href = scheme+':'+phone;
@@ -6774,8 +6813,10 @@ window.uploadReceipt = async () => {
         const rawPhone = document.getElementById('editPhone').value; 
         const phone = formatPhoneKR(rawPhone);
         const status = document.getElementById('editStatus').value; 
-        const spouse = document.getElementById('editSpouse').value; 
-        
+        const spouse = document.getElementById('editSpouse').value;
+        let pausePeriods;
+        try { pausePeriods = readMemberPauseRows(status); } catch (error) { alert(error.message); return; }
+
         let m = window.members.find(x => id && String(x.id) === String(id));
         if(!m) m = window.members.find(x => x.name === name);
 
@@ -6784,11 +6825,12 @@ window.uploadReceipt = async () => {
             const lifecycle = applyMemberLifecycle({...m,status},m);
             m.role=role; m.phone=phone; m.status=status; m.spouse=spouse; m.name=name; m.birthday=birthday;
             if(lifecycle.withdrawnYear) m.withdrawnYear=lifecycle.withdrawnYear; else delete m.withdrawnYear;
-            m.joinDate=joinDate; // ✅ 추가됨
+            m.joinDate=joinDate;
+            if (pausePeriods.length) m.pausePeriods = pausePeriods; else delete m.pausePeriods;
             if(!m.id) m.id = Date.now();
         } else {
             // 신규 회원 추가
-            window.members.push(applyMemberLifecycle({id:Date.now(), name, birthday, joinDate, role, phone, status, spouse, paid:Array(12).fill(false)}));
+            window.members.push(applyMemberLifecycle({id:Date.now(), name, birthday, joinDate, role, phone, status, spouse, ...(pausePeriods.length ? {pausePeriods} : {}), paid:Array(12).fill(false)}));
         }
         saveToFirebase().then(() => { renderAll(); closeModal(); });
     }
