@@ -1,0 +1,137 @@
+/* 모던회계 UI polish v1 (2026-12-16)
+   - 기능 코드 무수정, 화면 정리만. 짝 파일: ui-polish.js
+   - 되돌리기: index.html에서 ui-polish.css / ui-polish.js 두 줄 삭제 */
+
+:root{ --mp-ease:cubic-bezier(0.23,1,0.32,1); }
+
+/* ---------- 1. 상단 요약: 숫자가 중간에서 줄바꿈되던 문제 ---------- */
+header .stats-row .stat-val{
+  white-space:nowrap !important;
+  font-size:clamp(14px,4.1vw,18px) !important;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-0.02em;
+}
+header .stats-row .stat-card{ min-width:0; }
+
+/* 장부 외 화면(명부·미납·영수증·일정)에서는 상단 요약을 한 줄로 축소 → 본문이 바로 보이게 */
+body:has(#page-ledger:not(.active)) header #bankInfoArea,
+body:has(#page-ledger:not(.active)) header .stats-row,
+body:has(#page-ledger:not(.active)) header .balance-total-with-unpaid{
+  display:none !important;
+}
+body:has(#page-ledger:not(.active)) header .total-asset-box{
+  display:flex !important;
+  align-items:baseline;
+  justify-content:space-between;
+  padding:12px 16px !important;
+  margin-top:10px !important;
+  border-radius:14px !important;
+}
+body:has(#page-ledger:not(.active)) header .total-asset-box .balance-amount{
+  font-size:22px !important;
+  margin:0 !important;
+  line-height:1.2 !important;
+}
+body:has(#page-ledger:not(.active)) header .total-asset-box .balance-label{ margin:0 !important; }
+
+/* ---------- 2. 제목: 이모지 큰 제목 → 앱 톤에 맞게 작게, 왼쪽 정렬 ---------- */
+.page .section-header{
+  display:flex !important;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  text-align:left !important;
+}
+.page .section-title, .page .section-title span{
+  font-size:20px !important;
+  line-height:1.3;
+  text-align:left !important;
+  word-break:keep-all;
+}
+
+/* ---------- 3. 장부 필터: 기본 접힘 (검색창은 항상 보임) ---------- */
+.mp-filter-toggle{
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  width:100%; min-height:44px; margin:10px 0 0;
+  padding:0 14px; border-radius:12px;
+  border:1px solid #d9e0ee; background:#f6f8fc;
+  font:inherit; font-size:14px; font-weight:700; color:#1f2a44;
+  cursor:pointer; text-align:left;
+}
+.mp-filter-toggle .mp-filter-summary{ font-weight:600; color:#4a5a7a; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.mp-filter-toggle::after{
+  content:""; flex:0 0 auto; width:8px; height:8px; margin-left:4px;
+  border-right:2px solid currentColor; border-bottom:2px solid currentColor;
+  transform:rotate(45deg) translateY(-2px); opacity:.6;
+  transition:transform 180ms var(--mp-ease);
+}
+.filter-container.mp-open .mp-filter-toggle::after{ transform:rotate(-135deg) translateY(-2px); }
+.filter-container.mp-ready:not(.mp-open) > .filter-label:not(.mp-keep),
+.filter-container.mp-ready:not(.mp-open) > .chip-group{
+  display:none !important;
+}
+.filter-container.mp-open > .chip-group{ animation:mpIn 180ms var(--mp-ease); }
+
+/* 월 선택: 12개 버튼 3줄 → 가로 한 줄 스크롤 */
+#monthChips{
+  flex-wrap:nowrap !important;
+  overflow-x:auto;
+  scrollbar-width:none;
+  padding-bottom:2px;
+}
+#monthChips::-webkit-scrollbar{ display:none; }
+#monthChips > *{ flex:0 0 auto; }
+
+/* ---------- 4. 장부 거래 한 건: 5줄 카드 → 2~3줄 ---------- */
+#ledgerList .trans-item{ padding:10px 0 !important; gap:6px !important; }
+#ledgerList .ti-date{ font-size:12px !important; margin:0 !important; }
+#ledgerList .ti-desc{ font-size:15px !important; line-height:1.35 !important; word-break:keep-all; }
+#ledgerList .ledger-amount-grid{
+  display:grid !important;
+  grid-template-columns:1fr 1fr !important;
+  gap:0 !important;
+  padding:6px 10px !important;
+  margin-top:4px !important;
+  border-radius:10px !important;
+}
+/* 수입 건엔 '지출 —', 지출 건엔 '수입 —' 칸이 매번 자리를 차지 → 빈 칸 숨김 */
+#ledgerList .ledger-amount-cell:has(.ledger-amount-value.empty):not(:last-child){ display:none !important; }
+#ledgerList .ledger-amount-cell{ padding:2px 0 !important; min-height:0 !important; }
+#ledgerList .ledger-amount-label{ font-size:11.5px !important; }
+#ledgerList .ledger-amount-value{ font-size:16px !important; font-variant-numeric:tabular-nums; }
+#ledgerList .ledger-amount-cell:last-child .ledger-amount-value{ font-size:14px !important; color:#4a5a7a !important; }
+/* 영수증 버튼: 화면 가득 노란 띠 → 오른쪽 작은 버튼 */
+#ledgerList .ledger-receipt-row{ display:flex !important; justify-content:flex-end !important; margin-top:4px !important; }
+#ledgerList .ledger-receipt-btn{
+  width:auto !important; min-height:36px !important;
+  padding:0 12px !important; font-size:13px !important; border-radius:999px !important;
+}
+
+/* ---------- 5. 회원 명부: 상태 칩 글자가 세로로 쪼개지던 문제 ---------- */
+#statusChips > *, #roleFilterChips > *{ flex:0 0 auto !important; white-space:nowrap !important; }
+#statusChips{ scrollbar-width:none; }
+#statusChips::-webkit-scrollbar{ display:none; }
+
+/* ---------- 6. 영수증: 등록 양식 기본 접힘 ---------- */
+.mp-receipt-toggle{
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  width:100%; min-height:46px; border:0; border-radius:12px;
+  background:#3d63dd; color:#fff; font:inherit; font-size:15px; font-weight:700; cursor:pointer;
+}
+.mp-receipt-card:not(.mp-open) > :not(.mp-receipt-toggle){ display:none !important; }
+.mp-receipt-card.mp-open > .mp-receipt-toggle{ background:#eef2fb; color:#1f2a44; margin-bottom:10px; }
+.mp-receipt-card.mp-open > :not(.mp-receipt-toggle){ animation:mpIn 180ms var(--mp-ease); }
+
+/* ---------- 7. 공통: 눌림 반응, 포커스 ---------- */
+.mp-filter-toggle, .mp-receipt-toggle, .filter-chip, .nav-item, .btn-sub, .btn-main{
+  transition:transform 150ms var(--mp-ease), background-color 150ms var(--mp-ease);
+}
+.mp-filter-toggle:active, .mp-receipt-toggle:active, .filter-chip:active, .btn-sub:active, .btn-main:active{ transform:scale(0.97); }
+.mp-filter-toggle:focus-visible, .mp-receipt-toggle:focus-visible{ outline:2px solid #3d63dd; outline-offset:2px; }
+
+@keyframes mpIn{ from{ opacity:0; transform:translateY(-4px); } to{ opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce){
+  .mp-filter-toggle, .mp-receipt-toggle, .filter-chip, .nav-item, .btn-sub, .btn-main{ transition:none !important; }
+  .filter-container.mp-open > .chip-group, .mp-receipt-card.mp-open > *{ animation:none !important; }
+}
