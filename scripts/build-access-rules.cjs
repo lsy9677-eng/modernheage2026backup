@@ -3,7 +3,7 @@ const path = require('node:path');
 const owner = "auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13'";
 const hasRole = role => `(auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == '${role}' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email))`;
 const manager = `auth != null && ((${owner}) || ${hasRole('treasurer')})`;
-const auditor = `(${hasRole('auditor')} && auth.token.email_verified == true)`;
+const auditor = `(${hasRole('auditor')})`;
 const matchManager = `auth != null && ((${owner}) || ${hasRole('director')})`;
 const verifier = "(auth != null && auth.uid == 'modern_member_verify_service_v1' && auth.token.modernMemberVerifier == true)";
 const autoGrant = "root.child('accountAccess/memberAutoRoles').child(auth.uid)";

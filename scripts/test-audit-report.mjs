@@ -10,7 +10,14 @@ test('Auditor grant requires matching sign-in and never becomes a manager', () =
     assert.equal(resolveRole(user, { role:'auditor', email:'other@example.test' }), 'pending');
     assert.equal(resolveRole(user, { role:'revoked', email:user.email }), 'pending');
     const grant = { role:'auditor', email:user.email, name:'테스트 감사' };
-    assert.equal(getAuditIdentity(user, grant), null);
+    assert.deepEqual(getAuditIdentity({...user,emailVerified:false},grant), {uid:user.uid,email:user.email,name:grant.name});
+    const kakao={uid:'kakao-test'};
+    const kakaoGrant={...grant,email:''};
+    assert.deepEqual(getAuditIdentity(kakao,kakaoGrant), {uid:kakao.uid,email:undefined,name:grant.name});
+    assert.equal(getAuditIdentity(kakao),null);
+    assert.equal(getAuditIdentity(kakao,grant),null);
+    assert.equal(getAuditIdentity(kakao,{...kakaoGrant,name:''}),null);
+    assert.equal(getAuditIdentity(kakao,{...kakaoGrant,role:'revoked'}),null);
     assert.deepEqual(getAuditIdentity({...user, emailVerified:true}, grant), {uid:user.uid, email:user.email, name:grant.name});
     assert.equal(canManage('auditor'), false);
     assert.equal(canManageMatch('auditor'), false);
@@ -50,6 +57,7 @@ test('Settings supply auditor role and UI sends signatures only to the separate 
     assert.match(settings, /id="staffRole"[^\n]*<option value="auditor">/);
     assert.doesNotMatch(settings, /id="roleRequestForm"[^\n]*<option value="auditor">/);
     assert.match(settings, /id="auditorReportShortcut"/);
+    assert.doesNotMatch(settings, /verifyAuditEmailActions/);
     const save = source.split('window.saveAuditData = async () => {')[1].split('window.setUnpaidSort')[0];
     assert.match(save, /!auditCanEdit\(\)/);
     assert.match(save, /if \(!signatureDrawn\)/);

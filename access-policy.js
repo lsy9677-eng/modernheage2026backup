@@ -27,7 +27,8 @@ export function canSignAudit(role) {
 }
 
 export function getAuditIdentity(user, grant) {
-    return resolveRole(user, grant) === 'auditor' && user.emailVerified === true &&
+    // Auditor authorization comes from the administrator's grant on this account.
+    return !!user?.uid && resolveRole(user, grant) === 'auditor' &&
         typeof grant.name === 'string' && grant.name.trim()
         ? { uid:user.uid, name:grant.name, email:user.email } : null;
 }

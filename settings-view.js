@@ -49,11 +49,6 @@ export function createSettingsPage({ preview = false } = {}) {
         <div id="signedInActions" hidden>
             <div class="account-summary"><span id="accountRole" class="account-role">방문자</span><span id="accountEmail"></span></div>
             <p class="settings-description" id="accountDescription"></p>
-            <div id="verifyAuditEmailActions" class="settings-actions" hidden>
-                <p class="settings-description">감사 서명은 이메일을 확인한 뒤 사용할 수 있습니다.</p>
-                <button class="btn-sub" type="button" id="sendAuditVerification">이메일 확인 링크 보내기</button>
-                <button class="btn-sub" type="button" id="reloadAuditVerification">확인 완료</button>
-            </div>
             <div class="settings-actions"><button type="button" class="btn-sub" id="linkGoogle" hidden>기존 계정에 Google 연결</button></div>
             <div class="settings-actions"><button type="button" class="btn-sub" id="btnLogin">로그아웃</button></div>
         </div>
@@ -107,7 +102,7 @@ export function createSettingsPage({ preview = false } = {}) {
             </form>
             </details>
         </div>
-        <div class="card" id="auditorReportShortcut" hidden><div class="settings-heading">감사 전용</div><p class="settings-description">결산 연도를 선택해 증빙 확인 후 본인 서명을 저장합니다.</p><button class="btn-sub" type="button" data-dismiss-settings onclick="goTab('report')">감사 보고서 열기</button></div>
+        <div class="card" id="auditorReportShortcut" hidden><div class="settings-heading">감사 전용</div><p class="settings-description">관리자가 지정한 감사 계정으로 로그인한 뒤, 결산 연도를 선택해 증빙 확인과 본인 서명을 진행합니다.</p><button class="btn-sub" type="button" data-dismiss-settings onclick="goTab('report')">감사 보고서 열기</button></div>
         <div class="card admin-only"><div class="settings-heading">회비·계좌 설정</div><p class="settings-description">월 회비 금액, 입금 계좌와 문자 알림을 관리합니다.</p><div class="settings-actions">
             <button type="button" class="btn-sub" data-dismiss-settings onclick="openFeeSettings('fees')">회비 설정</button><button type="button" class="btn-sub" data-dismiss-settings onclick="openFeeSettings('bank')">계좌 설정</button><button type="button" class="btn-sub" data-dismiss-settings onclick="openFeeSettings('sms')">문자 알림 설정</button>
         </div></div>

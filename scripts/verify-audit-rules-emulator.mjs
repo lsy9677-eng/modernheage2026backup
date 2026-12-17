@@ -18,7 +18,11 @@ const login = (uid,email,verified = true) => env.authenticatedContext(uid, {emai
 const owner = login(OWNER_UID, OWNER_EMAIL);
 const audit = login('audit', 'audit@example.test');
 const another = login('another', 'another@example.test');
-const unverified = login('audit', 'audit@example.test', false);
+const unverified = login('email', 'unverified@example.test', false);
+const google = env.authenticatedContext('google', {email:'google@example.test',email_verified:true}).database();
+const kakao = env.authenticatedContext('kakao', {modernProvider:'kakao'}).database();
+const noGrantKakao = env.authenticatedContext('other-kakao', {modernProvider:'kakao'}).database();
+const noGrantSameEmail = login('another-uid','unverified@example.test',false);
 const mismatch = login('audit', 'mismatch@example.test');
 const treasurer = login('finance', 'finance@example.test');
 const director = login('match', 'match@example.test');
@@ -36,6 +40,10 @@ try {
     for (const [uid, role, email, name] of [
         ['audit','auditor','audit@example.test','감사 A'],
         ['another','auditor','another@example.test','감사 B'],
+        ['email','auditor','unverified@example.test','이메일 감사'],
+        ['google','auditor','google@example.test','구글 감사'],
+        ['kakao','auditor','','카카오 감사'],
+        ['viewer','viewer','viewer@example.test','열람 회원'],
         ['finance','treasurer','finance@example.test','총무'],
         ['match','director','match@example.test','경기이사']
     ]) await assertSucceeds(grant(uid,role,email,name));
@@ -47,13 +55,19 @@ try {
         { ...record, checked:false }, { ...record, name:'다른 감사' }, { ...record, signedAt:0 },
         { ...record, sig:'data:text/html;base64,AAAB' }, { ...record, reportHash:'bad' }, { ...record, extra:'unexpected' }, null
     ]) await assertFails(set(ref(audit,path),bad));
-    for (const badActor of [owner,another,treasurer,director,pending,guest,mismatch,unverified]) await assertFails(set(ref(badActor,path),record));
+    for (const badActor of [owner,another,treasurer,director,pending,guest,mismatch,unverified,kakao,google,noGrantKakao,noGrantSameEmail,login('viewer','viewer@example.test')]) await assertFails(set(ref(badActor,path),record));
     await assertFails(set(ref(audit,'auditReports/not-a-year/audit'),record));
     await assertSucceeds(set(ref(audit,path),record));
     assert.equal((await get(ref(audit,path))).val().name,'감사 A');
     await assertSucceeds(set(ref(another,yearPath + '/another'), { ...record, name:'감사 B' }));
-    for (const reader of [audit,another,owner,treasurer]) await assertSucceeds(get(ref(reader,yearPath)));
-    for (const nonReader of [guest,pending,director,mismatch,unverified]) await assertFails(get(ref(nonReader,yearPath)));
+    for (const [actor,uid,name] of [[unverified,'email','이메일 감사'],[kakao,'kakao','카카오 감사'],[google,'google','구글 감사']]) {
+        const target = yearPath + '/' + uid;
+        await assertFails(set(ref(actor,target),record));
+        await assertSucceeds(set(ref(actor,target),{...record,name}));
+        assert.equal((await get(ref(actor,target))).val().name,name);
+    }
+    for (const reader of [audit,another,owner,treasurer,unverified,kakao,google]) await assertSucceeds(get(ref(reader,yearPath)));
+    for (const nonReader of [guest,pending,director,mismatch,noGrantKakao,noGrantSameEmail,login('viewer','viewer@example.test')]) await assertFails(get(ref(nonReader,yearPath)));
     await assertFails(get(ref(audit,'auditReports')));
     for (const key of ['clubData/transItems/demo','clubData/receiptItems/demo','clubData/settings','clubData/members_acc','clubData/auditState','matchData/demo','matchPrivate/demo','accountingSafety/restorePoints/demo']) {
         await assertFails(set(ref(audit,key), { test:true }));
@@ -84,6 +98,9 @@ try {
     await assertSucceeds(grant('audit','revoked','audit@example.test','감사 A'));
     await assertFails(get(ref(audit,yearPath)));
     await assertFails(set(ref(audit,path),record));
+    await assertSucceeds(grant('kakao','revoked','','카카오 감사'));
+    await assertFails(get(ref(kakao,yearPath)));
+    await assertFails(set(ref(kakao,yearPath+'/kakao'),{...record,name:'카카오 감사'}));
     console.log('Audit database rules pass: approved grant, signed report, role isolation, denial, and revocation.');
 } finally {
     await env.cleanup();

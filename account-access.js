@@ -1,15 +1,15 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
 import {directoryRows, directoryCategory, sessionLogin, recommendedAppRole, hasRoleReview, isAccessException} from './account-directory.mjs?v=20261217_private_history';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_role_exceptions';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_audit_login';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,
-    onAuthStateChanged, sendPasswordResetEmail, sendEmailVerification,
+    onAuthStateChanged, sendPasswordResetEmail,
     updatePassword, reauthenticateWithCredential, EmailAuthProvider, signInWithPopup, linkWithPopup, GoogleAuthProvider
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import { ref, get, set, onValue, update, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canEditLedger, canRequest, getAuditIdentity } from './access-policy.js?v=20261217_ledger_roles';
+import { OWNER_UID, ACCESS_ROOT, STAFF_ROLES, resolveRole, canManage, canEditLedger, canRequest, getAuditIdentity } from './access-policy.js?v=20261217_audit_login';
 
 const STAFF_APP_NAME = 'staff-provisioning';
 
@@ -188,7 +188,6 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (user) el('myRequestStatus').textContent = requestStatusText(user);
         el('accessApprovalCard').hidden = !window.isOwner;
         el('auditorReportShortcut').hidden = !window.auditIdentity;
-        el('verifyAuditEmailActions').hidden = role !== 'auditor' || !user?.email || user.emailVerified === true;
         document.querySelectorAll('#accountAccessRoot form button, [data-modern-provider], #linkGoogle').forEach(button => button.disabled = busy);
     }
     window.renderAccessSettings = render;
@@ -318,22 +317,6 @@ export function installAccountAccess({ app, auth, db, refreshUI, onManagerReady,
         if (!email || !el('accountLoginEmail').checkValidity()) return tell('위 이메일 입력란에 올바른 이메일을 입력해주세요.', true);
         await sendPasswordResetEmail(auth, email);
         tell('등록된 계정이면 비밀번호 재설정 메일을 받을 수 있습니다.');
-    }));
-    el('sendAuditVerification').addEventListener('click', () => perform(async () => {
-        const user = auth.currentUser;
-        if (role !== 'auditor' || !user || user.emailVerified) return;
-        auth.languageCode = 'ko';
-        await sendEmailVerification(user);
-        tell('이메일 확인 링크를 보냈습니다. 메일에서 확인한 뒤 여기서 확인 완료 버튼을 눌러주세요.');
-    }));
-    el('reloadAuditVerification').addEventListener('click', () => perform(async () => {
-        const user = auth.currentUser;
-        if (role !== 'auditor' || !user) return;
-        await user.reload();
-        await user.getIdToken(true);
-        if (auth.currentUser?.uid !== user.uid) return;
-        applyRole(resolveRole(user, grant));
-        tell(user.emailVerified ? '이메일이 확인됐습니다. 감사 보고서에 서명할 수 있습니다.' : '아직 이메일이 확인되지 않았습니다.', !user.emailVerified);
     }));
     el('btnLogin').addEventListener('click', () => perform(async () => {
         await signOut(auth);

@@ -1708,9 +1708,9 @@ th:first-child, td:first-child {
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261217_private_history';
+    import { installAccountAccess } from './account-access.js?v=20261217_audit_login';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
-    import { canManage, canViewSignedAudits } from './access-policy.js?v=20261215_social';
+    import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
     import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
@@ -5775,7 +5775,7 @@ function initReportYears() {
         }
         if (!canViewSignedAudits(role) || !user) return;
         if (role === 'auditor' && !window.auditIdentity) {
-            auditStatus('내 계정에서 이메일을 확인한 뒤 감사 보고서를 다시 열어 주세요.');
+            auditStatus('현재 로그인한 계정에 저장된 감사 권한과 이름을 관리자에게 확인해 주세요.');
             return;
         }
         if (!window.auditDataReady) {

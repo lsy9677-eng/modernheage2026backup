@@ -266,9 +266,9 @@
     },
     "auditReports": {
       "$year": {
-        ".read": "$year.matches(/^[0-9]{4}$/) && ((auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) || (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)) && auth.token.email_verified == true)))",
+        ".read": "$year.matches(/^[0-9]{4}$/) && ((auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'treasurer' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) || (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))))",
         "$uid": {
-          ".write": "$year.matches(/^[0-9]{4}$/) && (auth != null && auth.uid == $uid) && (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)) && auth.token.email_verified == true)) && newData.exists()",
+          ".write": "$year.matches(/^[0-9]{4}$/) && (auth != null && auth.uid == $uid) && (((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'auditor' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))) && newData.exists()",
           ".validate": "newData.hasChildren(['checked','name','sig','signedAt','reportHash'])",
           "checked": {
             ".validate": "newData.val() == true"
