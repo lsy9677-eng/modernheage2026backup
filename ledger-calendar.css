@@ -1,0 +1,30 @@
+.ledger-view-options { display:flex; gap:6px; margin:0 0 10px; }
+.ledger-view-options button,.lc-nav button { min-height:38px; border:1px solid #aabbd0; border-radius:8px; padding:5px 12px; background:#fff; color:#193654; cursor:pointer; font:inherit; font-weight:700; }
+.ledger-view-options [aria-pressed=true] { background:#193654; border-color:#193654; color:white; }
+#ledgerCalendar { border:1px solid #cfdce9; border-radius:12px; background:#fff; padding:10px; margin:0 0 12px; color:#193654; }
+.lc-nav { display:flex; align-items:center; gap:6px; margin-bottom:6px; }
+.lc-nav button { padding:5px 9px; min-width:35px; }
+.lc-nav button:disabled { opacity:.45; cursor:default; }
+.lc-month { display:flex; flex:1; justify-content:center; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; }
+.lc-month input { background:white; color:#193654; border:1px solid #aabbd0; border-radius:6px; min-width:0; max-width:100%; font:inherit; font-size:.82em; }
+.lc-guide { font-size:.8em; margin:7px 0; color:#40566f; }
+.lc-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px; }
+.lc-weekday { text-align:center; font-size:.8em; font-weight:700; padding:4px 0; }
+.lc-day { display:flex; flex-direction:column; gap:3px; align-items:stretch; text-align:left; min-width:0; min-height:68px; padding:4px; border:1px solid #dce5ef; border-radius:6px; background:#f7f9fd; color:#193654; cursor:pointer; font:inherit; font-size:.76em; }
+.lc-day[aria-current=date] { border-color:#6184b0; }
+.lc-day[aria-pressed=true] { background:#e3efff; outline:2px solid #25558d; outline-offset:-2px; }
+.lc-day:focus-visible { outline:2px solid #12274b; outline-offset:0; }
+.lc-date { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; column-gap:3px; }
+.lc-future { font-size:.8em; }
+.lc-income,.lc-expense { font-weight:750; white-space:nowrap; line-height:1.24; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+.lc-income { color:#164a9d; }
+.lc-expense { color:#a22c3a; }
+.lc-short { display:none; }
+#ledgerDayHeading { margin:12px 0 4px; color:#193654; font-size:1.02em; }
+@media (max-width:700px) {
+  #ledgerCalendar { padding:7px; }
+  .lc-grid { gap:2px; }
+  .lc-day { padding:3px 2px; font-size:clamp(.61rem,2.35vw,.75rem); min-height:62px; }
+  .lc-full { display:none; }
+  .lc-short { display:inline; }
+}

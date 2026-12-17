@@ -748,6 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -930,8 +931,15 @@ th:first-child, td:first-child {
             </div>
         </div>
 
+        <div class="ledger-view-options" role="group" aria-label="장부 보기 방식">
+            <button type="button" id="ledgerViewList" aria-pressed="true" onclick="setLedgerView('list')">목록</button>
+            <button type="button" id="ledgerViewCalendar" aria-pressed="false" onclick="setLedgerView('calendar')">달력</button>
+        </div>
+        <p id="ledgerCalendarSummaryLabel" class="lc-guide" hidden></p>
         <div class="ledger-summary-box" id="ledgerSummary"></div>
-        <div class="ledger-list-order">
+        <section id="ledgerCalendar" aria-label="장부 달력" hidden></section>
+        <h3 id="ledgerDayHeading" tabindex="-1" hidden></h3>
+        <div class="ledger-list-order" id="ledgerListOrder">
             <span>거래일 최신순</span>
             <label id="ledgerFutureOption" hidden>
                 <input type="checkbox" id="ledgerFutureToggle" onchange="setLedgerFutureVisibility(this.checked)">
@@ -939,7 +947,7 @@ th:first-child, td:first-child {
             </label>
         </div>
         <p id="ledgerBalanceHint" class="ledger-balance-hint" hidden></p>
-        <div class="card" style="padding: 0 15px;"><div id="ledgerList"></div></div>
+        <div class="card" id="ledgerListCard" style="padding: 0 15px;"><div id="ledgerList"></div></div>
     </div>
 
     <div id="page-report" class="page">
@@ -1705,6 +1713,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
+    import { ledgerMonth, renderLedgerCalendar } from './ledger-calendar.mjs?v=20261217';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -3588,10 +3597,40 @@ window.setLedgerFutureVisibility = (include) => {
     renderLedger();
 };
 
+let ledgerViewMode='list', ledgerCalendarMonth=null, ledgerSelectedDay=null;
+window.setLedgerView = mode => {
+    if(!['list','calendar'].includes(mode)||ledgerViewMode===mode)return;
+    ledgerViewMode=mode;
+    if(mode==='calendar'&&!ledgerCalendarMonth){
+        const today=formatKoreaISODate();
+        const picked=[...window.selectedMonths].filter(x=>/^(0[1-9]|1[0-2])$/.test(x));
+        ledgerCalendarMonth=picked.length===1?today.slice(0,4)+'-'+picked[0]:today.slice(0,7);
+    }
+    renderLedger();
+};
+
 window.renderLedger = () => {
     const list = document.getElementById('ledgerList'); 
     if (!list) return;
     list.innerHTML = '';
+    const calendar=ledgerViewMode==='calendar';
+    const calendarRoot=document.getElementById('ledgerCalendar');
+    const dayHeading=document.getElementById('ledgerDayHeading');
+    const listCard=document.getElementById('ledgerListCard');
+    document.getElementById('ledgerViewList')?.setAttribute('aria-pressed',String(!calendar));
+    document.getElementById('ledgerViewCalendar')?.setAttribute('aria-pressed',String(calendar));
+    const listOrder=document.getElementById('ledgerListOrder');
+    if(listOrder)listOrder.style.display=calendar?'none':'';
+    const monthChips=document.getElementById('monthChips');
+    if(monthChips){monthChips.style.display=calendar?'none':'';monthChips.previousElementSibling.style.display=calendar?'none':'';}
+    if(calendarRoot)calendarRoot.hidden=!calendar;
+    const calendarLabel=document.getElementById('ledgerCalendarSummaryLabel');
+    if(calendarLabel){
+        calendarLabel.hidden=!calendar;
+        if(calendar)calendarLabel.textContent=ledgerCalendarMonth.replace('-', '년 ')+ '월 합계';
+    }
+    if(dayHeading)dayHeading.hidden=!calendar||!ledgerSelectedDay;
+    if(listCard)listCard.hidden=calendar&&!ledgerSelectedDay;
 
     // Use the complete ledger, not the filtered or paginated view.
     const balances = buildLedgerBalances(window.trans);
@@ -3602,7 +3641,7 @@ window.renderLedger = () => {
     const searchCompact = searchRaw.replace(/\s+/g, '');
     let filtered = window.trans.filter(t => {
         const m = String(t.date || '').split('-')[1];
-        const monthOk = window.selectedMonths.has('all') || window.selectedMonths.has(m);
+        const monthOk = calendar ? String(t.date||'').slice(0,7)===ledgerCalendarMonth : window.selectedMonths.has('all') || window.selectedMonths.has(m);
         const catOk = window.selectedCats.has('all') || window.selectedCats.has(t.cat);
         if (!monthOk || !catOk) return false;
         if (!searchRaw) return true;
@@ -3632,7 +3671,7 @@ window.renderLedger = () => {
     // Keep future dates from crowding out the latest transactions in the all-months view.
     const today = formatKoreaISODate();
     const isFuture = row => /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && row.date > today;
-    const futureCount = window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
+    const futureCount = !calendar && window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
     const futureOption = document.getElementById('ledgerFutureOption');
     const futureToggle = document.getElementById('ledgerFutureToggle');
     const futureLabel = document.getElementById('ledgerFutureLabel');
@@ -3640,7 +3679,24 @@ window.renderLedger = () => {
     if (futureOption) futureOption.hidden = futureCount === 0;
     if (futureToggle) futureToggle.checked = !!window.ledgerIncludeFuture;
     if (futureLabel) futureLabel.textContent = `미래 날짜 ${futureCount}건 포함`;
-    const visible = hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
+    if(calendar&&calendarRoot){
+        renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:filtered,today,selected:ledgerSelectedDay,
+            onMonth:(month,day=null)=>{
+                if(!ledgerMonth(month))return;
+                ledgerCalendarMonth=month;ledgerSelectedDay=day;
+                renderLedger();
+            },
+            onDay:day=>{
+                ledgerSelectedDay=day;
+                renderLedger();
+                dayHeading?.focus({preventScroll:true});
+                dayHeading?.scrollIntoView({block:'nearest'});
+            }
+        });
+        if(dayHeading&&ledgerSelectedDay)dayHeading.textContent=ledgerSelectedDay+' 거래 상세';
+    }
+    const visible = calendar ? filtered.filter(row=>row.date===ledgerSelectedDay) :
+        hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
     visible.sort(compareLedgerNewestFirst);
 
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
@@ -3655,7 +3711,7 @@ window.renderLedger = () => {
     `;
 
     const balanceHint = document.getElementById('ledgerBalanceHint');
-    balanceHint.hidden = window.trans.length === 0;
+    balanceHint.hidden = window.trans.length === 0 || (calendar && !ledgerSelectedDay);
     balanceHint.textContent = balances === null
         ? '일부 거래의 날짜나 금액을 확인할 수 없어 거래 후 잔액을 표시하지 않습니다.'
         : '거래 후 잔액은 전체 장부 기준입니다. 같은 날짜는 등록 순서로 계산합니다.';
@@ -3663,10 +3719,11 @@ window.renderLedger = () => {
 
     // 4. 페이지네이션 및 목록 출력 (이전 답변에서 요청하신 수정/삭제 버튼 포함)
     const totalItems = visible.length;
-    const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
-    if(window.curLedgerPage > totalPages) window.curLedgerPage = totalPages;
+    if(calendar&&!ledgerSelectedDay)return;
+    const totalPages = calendar ? 1 : Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
+    if(!calendar&&window.curLedgerPage > totalPages) window.curLedgerPage = totalPages;
     const startIdx = (window.curLedgerPage - 1) * ITEMS_PER_PAGE;
-    const paginatedItems = visible.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    const paginatedItems = calendar ? visible : visible.slice(startIdx, startIdx + ITEMS_PER_PAGE);
 
     if(paginatedItems.length === 0) {
         list.innerHTML = hideFuture
