@@ -97,3 +97,11 @@
 .lc-transaction-actions { display:flex; flex-wrap:wrap; gap:5px; border-top:1px solid #e7eef6; margin-top:7px; padding-top:7px; }
 #ledgerDayDialog .lc-transaction-actions button { min-height:40px; font-size:.82em; }
 #ledgerDayDialog .lc-transaction-actions .lc-danger { color:#a91930; border-color:#deb1bb; }
+.lc-event-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:3px 0; }
+#ledgerDayDialog .lc-event-edit-button { flex:none; font-size:.78em; }
+.lc-event-edit-form { display:grid; gap:6px; margin:4px 0 8px; padding:8px; background:#fff; color:#193654; border:1px solid #cdddec; border-radius:8px; }
+.lc-event-edit-form label { display:grid; gap:3px; min-width:0; font-size:.85em; }
+.lc-event-edit-form input { min-width:0; width:100%; box-sizing:border-box; color:inherit; }
+.lc-event-edit-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.lc-event-edit-form .lc-guide:empty { display:none; }
+.lc-schedule-notice { padding:6px 9px; border-radius:6px; background:#edf6ef; color:#235b36; font-size:.85em; }

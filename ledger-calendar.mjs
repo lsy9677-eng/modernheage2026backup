@@ -189,13 +189,13 @@ const abbrev=text=>Array.from(text.replace(/\s+/g,'')).slice(0,3).join('');
 const won=amount=>integer.format(Math.abs(amount))+'원';
 const modalReady=new WeakSet();
 
-export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,manage}){
+export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,readSchedules,manage}){
     const title=dialog.querySelector('#ledgerDayTitle'), body=dialog.querySelector('#ledgerDayContent');
     const [y,m,d]=day.date.split('-').map(Number);
     const dayTitle=m+'월 '+d+'일 ('+'일월화수목금토'[new Date(Date.UTC(y,m-1,d)).getUTCDay()]+')';
     const closeButton=dialog.querySelector('header button');
     const origin=document.activeElement;
-    let saveNotice='';
+    let saveNotice='', scheduleBusy=false;
     if(!modalReady.has(dialog)){
         modalReady.add(dialog);
         dialog.addEventListener('close',()=>{if(!dialog.open)dialog.querySelector('#ledgerDayContent').replaceChildren();});
@@ -218,17 +218,30 @@ export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,
             for(const name of day.birthdays)people.append(node('li',name+' 님'));
             body.append(node('h4','🎂 생일'),people);
         }
-        if(day.schedules.length){
+        const events=readSchedules?.()??day.schedules.map(title=>({title,date:day.date}));
+        if(events.length){
             const eventList=node('ul','',{class:'lc-dialog-events'});
-            for(const t of day.schedules)eventList.append(node('li',t));
+            for(const item of events){
+                const row=node('li');
+                const summary=node('div','',{class:'lc-event-row'});
+                summary.append(node('span',item.title));
+                if(saveSchedule&&readSchedules){
+                    const edit=action('일정 수정',()=>openScheduleEditor(row,item,edit),'lc-event-edit-button');
+                    edit.setAttribute('aria-label',item.title+' 일정 수정');
+                    summary.append(edit);
+                }
+                row.append(summary);
+                eventList.append(row);
+            }
             body.append(node('h4','◆ 일정'),eventList);
         }
+        if(saveNotice)body.append(node('p',saveNotice,{class:'lc-schedule-notice',role:'status',tabindex:'-1'}));
         if(saveSchedule){
             const editor=node('details','',{class:'lc-event-editor'});
             const form=node('form');
             const text=node('input','',{type:'text',required:'',maxlength:'100',placeholder:'예: 12월 정기총회','aria-label':'일정 이름'});
             const submit=node('button','저장',{type:'submit'});
-            const feedback=node('p',saveNotice,{class:'lc-guide',role:'status'});
+            const feedback=node('p','',{class:'lc-guide',role:'status'});
             form.append(text,submit);
             editor.append(node('summary','＋ 일정 추가'),form,feedback);
             body.append(editor);
@@ -236,8 +249,8 @@ export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,
                 e.preventDefault();
                 const value=text.value.trim();
                 if(!value){feedback.textContent='일정 이름을 입력해 주세요.';text.focus();return;}
-                if(submit.disabled)return;
-                submit.disabled=true;text.readOnly=true;feedback.textContent='일정을 저장하는 중…';
+                if(scheduleBusy)return;
+                scheduleBusy=true;submit.disabled=true;text.readOnly=true;feedback.textContent='일정을 저장하는 중…';
                 try{
                     await saveSchedule(day.date,value);
                     if(!form.isConnected||!dialog.open)return;
@@ -246,7 +259,7 @@ export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,
                     const newEditor=body.querySelector('.lc-event-editor');newEditor.open=true;
                     newEditor.querySelector('summary').focus();
                 }catch(e){if(form.isConnected)feedback.textContent=e?.message||'저장하지 못했습니다. 다시 시도해 주세요.';}
-                finally{submit.disabled=false;text.readOnly=false;}
+                finally{scheduleBusy=false;submit.disabled=false;text.readOnly=false;}
             };
         }
         body.append(node('h4','거래 '+rows.length+'건'));
@@ -290,6 +303,47 @@ export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,
             body.scrollTop=0;
             [...body.querySelectorAll('button[data-receipt-id]')].find(b=>b.dataset.receiptId===String(focusId))?.focus();
         }
+    }
+    function openScheduleEditor(row,item,trigger){
+        if(scheduleBusy)return;
+        body.querySelector('.lc-event-edit-form')?.remove();
+        const form=node('form','',{class:'lc-event-edit-form','aria-label':'일정 수정'});
+        const date=node('input','',{type:'date',required:'',min:'1900-01-01',max:'2199-12-31','aria-label':'일정 날짜'});
+        const name=node('input','',{type:'text',required:'',maxlength:'100','aria-label':'수정할 일정 이름'});
+        date.value=item.date;name.value=item.title;
+        const fields=[['날짜',date],['일정 이름',name]];
+        for(const [label,input] of fields){
+            const field=node('label',label);field.append(input);form.append(field);
+        }
+        const buttons=node('div','',{class:'lc-event-edit-actions'});
+        const submit=node('button','수정 저장',{type:'submit'});
+        const cancel=action('취소',()=>{form.remove();trigger.focus();});
+        const feedback=node('p','',{class:'lc-guide',role:'status'});
+        buttons.append(submit,cancel);
+        form.append(buttons,feedback);
+        row.append(form);
+        name.focus();
+        form.onsubmit=async event=>{
+            event.preventDefault();
+            if(scheduleBusy)return;
+            const value=name.value.trim(), nextDate=date.value;
+            if(!value){feedback.textContent='일정 이름을 입력해 주세요.';name.focus();return;}
+            scheduleBusy=true;
+            submit.disabled=cancel.disabled=date.disabled=name.disabled=true;
+            feedback.textContent='일정을 수정하는 중…';
+            try{
+                await saveSchedule(nextDate,value,item);
+                if(!form.isConnected||!dialog.open)return;
+                saveNotice=nextDate===day.date?'일정을 수정했습니다.':nextDate+'로 일정을 옮겼습니다.';
+                showDetails();
+                body.querySelector('.lc-schedule-notice')?.focus();
+            }catch(e){
+                if(form.isConnected)feedback.textContent=e?.message||'일정을 수정하지 못했습니다. 다시 시도해 주세요.';
+            }finally{
+                scheduleBusy=false;
+                submit.disabled=cancel.disabled=date.disabled=name.disabled=false;
+            }
+        };
     }
     function showPhotos(row,photos){
         title.textContent=dayTitle+' 영수증';

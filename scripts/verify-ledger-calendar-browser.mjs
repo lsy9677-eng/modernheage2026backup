@@ -31,7 +31,7 @@ try {
      if(window.testFail)throw Error('offline');
      const stored=fn(window.events);
      window.lastEventPath=path;
-     return {committed:true,snapshot:{val:()=>stored}};
+     return {committed:stored!==undefined,snapshot:{val:()=>stored}};
    };
    window.members=[{name:'생일 테스트',birthday:'1990-12-21',active:true},{name:'숨은 회원',birthday:'1980-12-21',active:false}];
    window.isAdmin=false;
@@ -48,7 +48,7 @@ try {
      {id:5,date:'2027-01-12',type:'income',amt:72000,desc:'내년 입금',cat:'회비'},
      {id:6,date:'2027-12-12',type:'income',amt:99000,desc:'내년 12월',cat:'회비'},
    ];
-   window.events=[{date:'2026-12-12',title:'모던 테니스 청백전'},{date:'2026-12-21',title:'저녁 정기 모임'}];
+   window.events=[{id:10,date:'2026-12-12',title:'모던 테니스 청백전',note:'keep'},{id:11,date:'2026-12-21',title:'저녁 정기 모임'}];
    const one='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOSZbD0AAAAASUVORK5CYII=';
    const twoPix=one+'#second';
    const getAllReceiptsForTransaction=id=>id===3?[{id:31,images:[one]},{id:32,images:[twoPix]}]:[];
@@ -98,6 +98,7 @@ try {
  await dialog.getByRole('heading',{name:'12월 12일 (토) 거래·일정'}).waitFor();
  assert.equal(await dialog.locator('.lc-transaction').count(),2);
  assert.equal(await dialog.getByRole('group',{name:'거래 관리'}).count(),0);
+ assert.equal(await dialog.getByRole('button',{name:/일정 수정/}).count(),0);
  assert.equal(await dialog.getByText('거래 후 잔액 208,000원',{exact:true}).count(),1);
  await dialog.getByText('모던 테니스 청백전',{exact:true}).waitFor();
  await dialog.getByRole('button',{name:'영수증 보기 (2장)',exact:true}).click();
@@ -233,6 +234,42 @@ try {
  assert.deepEqual(await page.evaluate(()=>window.lastOpened),['openLinkedReceiptModal',4]);
  await page.locator('#linkedReceiptModal button').click();
  await dialog.getByText('예정 대관',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.querySelector('#ledgerDayDialog').scrollWidth<=document.querySelector('#ledgerDayDialog').clientWidth),true);
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.getByRole('button',{name:/2026-12-12 거래/}).click();
+ await dialog.getByRole('button',{name:'모던 테니스 청백전 일정 수정',exact:true}).click();
+ const scheduleForm=dialog.getByRole('form',{name:'일정 수정'});
+ const scheduleName=scheduleForm.getByRole('textbox',{name:'수정할 일정 이름'});
+ assert.equal(await scheduleName.inputValue(),'모던 테니스 청백전');
+ assert.equal(await scheduleForm.getByLabel('일정 날짜').inputValue(),'2026-12-12');
+ await scheduleForm.getByRole('button',{name:'취소',exact:true}).click();
+ assert.equal(await scheduleForm.count(),0);
+ await dialog.getByRole('button',{name:'모던 테니스 청백전 일정 수정',exact:true}).click();
+ await scheduleName.fill('팀 청백전 확정');
+ await page.evaluate(()=>window.testFail=true);
+ await scheduleForm.getByRole('button',{name:'수정 저장',exact:true}).click();
+ await scheduleForm.getByText('일정을 저장하지 못했습니다.',{exact:false}).waitFor();
+ assert.equal(await scheduleName.inputValue(),'팀 청백전 확정');
+ await page.evaluate(()=>{window.testFail=false;window.events=window.events.map(e=>e.id===10?{...e,title:'다른 기기에서 변경'}:e);});
+ await scheduleForm.getByRole('button',{name:'수정 저장',exact:true}).click();
+ await scheduleForm.getByText('일정이 이미 바뀌었거나 없어졌습니다.',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.events.find(e=>e.id===10).title),'다른 기기에서 변경');
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.locator('[data-cal-key="2026-12-12"]').click();
+ await dialog.getByRole('button',{name:'다른 기기에서 변경 일정 수정',exact:true}).click();
+ await scheduleName.fill('팀 청백전 확정');
+ await scheduleForm.getByRole('button',{name:'수정 저장',exact:true}).click();
+ await dialog.getByText('일정을 수정했습니다.',{exact:true}).waitFor();
+ await dialog.getByRole('button',{name:'팀 청백전 확정 일정 수정',exact:true}).click();
+ await scheduleForm.getByLabel('일정 날짜').fill('2026-12-14');
+ await scheduleForm.getByRole('button',{name:'수정 저장',exact:true}).click();
+ await dialog.getByText('2026-12-14로 일정을 옮겼습니다.',{exact:true}).waitFor();
+ assert.equal(await dialog.getByRole('button',{name:'팀 청백전 확정 일정 수정',exact:true}).count(),0);
+ assert.deepEqual(await page.evaluate(()=>window.events.find(e=>e.id===10)),{id:10,date:'2026-12-14',title:'팀 청백전 확정',note:'keep'});
+ assert.equal(await page.evaluate(()=>window.scheduleTab.filter(title=>title==='팀 청백전 확정').length),1);
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.locator('[data-cal-key="2026-12-14"]').click();
+ await dialog.getByRole('button',{name:'팀 청백전 확정 일정 수정',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.querySelector('#ledgerDayDialog').scrollWidth<=document.querySelector('#ledgerDayDialog').clientWidth),true);
  assert.deepEqual(errors,[]);
  await page.close();

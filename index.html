@@ -748,7 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_manage">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_schedule_edit">
     <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261217_ledgerfilters"></script>
@@ -1739,7 +1739,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
-    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_manage';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_schedule_edit';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -3657,9 +3657,9 @@ window.setLedgerFutureVisibility = (include) => {
 
 let ledgerCalendarMonth=null, ledgerSelectedDay=null, ledgerShowBirthdays=false;
 
-async function saveLedgerCalendarEvent(date,rawTitle){
+async function saveLedgerCalendarEvent(date,rawTitle,original=null){
     const uid=auth.currentUser?.uid;
-    if(!uid||!window.isAdmin)throw Error('일정 등록은 관리자 또는 총무만 할 수 있습니다.');
+    if(!uid||!window.isAdmin)throw Error('일정 등록·수정은 관리자 또는 총무만 할 수 있습니다.');
     const title=String(rawTitle||'').trim();
     const month=date.slice(0,7), day=Number(date.slice(8));
     const [year,mon]=month.split('-').map(Number);
@@ -3669,20 +3669,38 @@ async function saveLedgerCalendarEvent(date,rawTitle){
     try{
         const result=await runTransaction(ref(db,CLUB_ROOT+'/events'),old=>{
             const rows=(Array.isArray(old)?old:Object.values(old||{})).filter(Boolean);
+            if(auth.currentUser?.uid!==uid||!window.isAdmin)return;
+            if(original){
+                const id=String(original.id??'');
+                const matches=rows.flatMap((e,i)=>{
+                    const sameIdentity=id ? String(e.id??'')===id :
+                        e.id==null && e.date===original.date && e.title===original.title;
+                    return sameIdentity?[i]:[];
+                });
+                if(matches.length!==1)return;
+                const i=matches[0], existing=rows[i];
+                if(existing.date!==original.date||existing.title!==original.title)return;
+                rows[i]={...existing,date,title};
+                return rows;
+            }
             let id=stamp;
             while(rows.some(e=>String(e.id)===String(id)))id++;
             return [...rows,{id,date,title}];
         },{applyLocally:false});
-        if(!result.committed)throw Error();
-        if(auth.currentUser?.uid!==uid)return;
-        window.events=(Array.isArray(result.snapshot.val())?result.snapshot.val():Object.values(result.snapshot.val()||{})).filter(Boolean);
-        cacheCurrentData();
-        scheduleAutoRestorePoint('일정 변경 후');
-        renderCalendar();
-        renderLedger();
+        if(result.committed){
+            if(auth.currentUser?.uid!==uid)return;
+            const saved=result.snapshot.val();
+            window.events=(Array.isArray(saved)?saved:Object.values(saved||{})).filter(Boolean);
+            cacheCurrentData();
+            scheduleAutoRestorePoint('일정 변경 후');
+            renderCalendar();
+            renderLedger();
+            return;
+        }
     }catch{
         throw Error('일정을 저장하지 못했습니다. 권한과 인터넷 연결을 확인해 주세요.');
     }
+    throw Error(original?'일정이 이미 바뀌었거나 없어졌습니다. 날짜를 다시 열어 확인해 주세요.':'일정을 저장하지 못했습니다. 다시 시도해 주세요.');
 }
 
 // The calendar is a native modal; temporarily close it for the existing editors.
@@ -3784,6 +3802,7 @@ window.renderLedger = () => {
                     rows:calendarRows.filter(t=>t.date===day.date).sort(compareLedgerNewestFirst),
                     balances,readPhotos:id=>getAllReceiptsForTransaction(id).flatMap(receiptPhotos),
                     saveSchedule:window.isAdmin?saveLedgerCalendarEvent:null,
+                    readSchedules:()=>window.events.filter(e=>e?.date===day.date && typeof e.title==='string' && e.title.trim()),
                     manage:window.isAdmin?{
                         edit:t=>runLedgerDayAction(dayDialog,day.date,()=>window.openEditTrans(t.id),['transModal']),
                         remove:t=>runLedgerDayAction(dayDialog,day.date,()=>window.deleteTransDirect(t.id)),
