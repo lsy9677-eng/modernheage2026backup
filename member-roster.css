@@ -114,3 +114,51 @@
 .member-private-note summary { font-weight:750; cursor:pointer; }
 .mem-pause-row .mem-pause-reason { grid-column:1 / -1; }
 .member-private-text { display:block; box-sizing:border-box; width:100%; min-height:3rem; margin:.2em 0 .5em; padding:.45em .55em; border:1px solid #bdcbe0; border-radius:8px; font:inherit; resize:vertical; }
+
+/* Desktop: reserve an identity column; long status badges never steal name width. */
+@media screen and (min-width:621px) {
+    #memTable thead th:first-child, #memTable .mem-person, #memTable .mem-total-label {
+        width:24%;
+        min-width:155px;
+        padding-inline:.55rem;
+    }
+    #memTable .mem-person .m-cell {
+        display:grid;
+        grid-template-columns:18px .95rem minmax(0,1fr);
+        align-items:center;
+        gap:.2rem .38rem;
+    }
+    #memTable .mem-person .mem-chk { grid-column:1; grid-row:1; }
+    #memTable .mem-person .m-idx { grid-column:2; grid-row:1; }
+    #memTable .mem-person .m-name-box { grid-column:3; grid-row:1; min-width:0; }
+    #memTable .mem-person .m-status {
+        grid-column:3;
+        grid-row:2;
+        justify-self:start;
+        max-width:100%;
+        box-sizing:border-box;
+        margin:0;
+        white-space:normal;
+        word-break:keep-all;
+        overflow-wrap:anywhere;
+    }
+    #memTable .mem-person .m-name {
+        display:block;
+        min-width:0;
+        max-width:100%;
+        white-space:nowrap;
+        word-break:keep-all;
+        overflow-wrap:normal;
+        overflow:hidden;
+        text-overflow:ellipsis;
+    }
+}
+@media screen and (min-width:621px) and (max-width:720px) {
+    #memTable thead th:first-child, #memTable .mem-person, #memTable .mem-total-label {
+        width:28%;
+        min-width:172px;
+    }
+    #memTable .mem-month-heading, #memTable .mem-month-column { width:29%; min-width:180px; }
+    #memTable thead th:not(:first-child) { white-space:normal; word-break:keep-all; padding-inline:4px; }
+    #memTable .mem-value { padding-inline:4px; }
+}

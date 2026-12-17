@@ -741,7 +741,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261217_private_history">
+    <link rel="stylesheet" href="./member-roster.css?v=20261217_desktop_names">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
@@ -4569,7 +4569,7 @@ function checkRoleMatch(memberRole, groupKey) {
                 <div class="m-cell">
                     ${window.isAdmin && phone && !archive ? `<input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(JSON.stringify([String(m.id ?? ''),m.name])) ? 'checked' : ''}>` : ''}
                     <span class="m-idx">${idx+1}</span>
-                    <div class="m-name-box"><div class="mem-name-line"><button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" aria-label="${name} 회원 정보와 연락">${name}</button>${badge}</div>
+                    <div class="m-name-box"><div class="mem-name-line"><button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" title="${name}" aria-label="${name} 회원 정보와 연락">${name}</button>${badge}</div>
                         ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
                     </div>
                     <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(statusText)}</span>
