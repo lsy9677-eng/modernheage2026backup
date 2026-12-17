@@ -18,6 +18,7 @@ try {
     take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">'));
  await page.addScriptTag({content:modules+`
    const ITEMS_PER_PAGE=30;
+   const CATS={income:['회비'],expense:['코트']};
    const auth={currentUser:{uid:'test'}}, db={}, CLUB_ROOT='clubData';
    const visibleRoster=members=>members.filter(m=>m.active);
    const ref=(_,path)=>path;
@@ -42,6 +43,7 @@ try {
      {id:3,date:'2026-12-12',type:'expense',amt:42000,desc:'코트 대여',cat:'코트'},
      {id:4,date:'2026-12-19',type:'expense',amt:65000,desc:'예정 대관',cat:'코트'},
      {id:5,date:'2027-01-12',type:'income',amt:72000,desc:'내년 입금',cat:'회비'},
+     {id:6,date:'2027-12-12',type:'income',amt:99000,desc:'내년 12월',cat:'회비'},
    ];
    window.events=[{date:'2026-12-12',title:'모던 테니스 청백전'},{date:'2026-12-21',title:'저녁 정기 모임'}];
    const one='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOSZbD0AAAAASUVORK5CYII=';
@@ -49,7 +51,7 @@ try {
    const getAllReceiptsForTransaction=id=>id===3?[{images:[one,twoPix]}]:[];
    const receiptPhotos=receipt=>receipt.images;
    window.onLedgerSearchInput=()=>renderLedger();
- `+take('window.setLedgerFutureVisibility =','    // --- 회원 명부 ---')+'\nrenderLedger();'});
+ `+take('    function createFilterChips()','    // --- 회원 명부 ---')+'\ncreateFilterChips();renderLedger();'});
  assert.equal(await page.locator('#ledgerCalendar').isVisible(),true);
  assert.equal(await page.locator('#ledgerListCard').isVisible(),true);
  assert.equal(await page.getByText('예정 대관',{exact:false}).count(),0);
@@ -110,13 +112,45 @@ try {
  assert.equal(await page.locator('#ledgerCalendar').isVisible(),false);
  assert.equal(await page.locator('#ledgerListCard').isVisible(),true);
  await page.locator('#ledgerCalendarPanel > summary').click();
+ const chip=n=>page.locator('#monthChips').getByRole('button',{name:n,exact:true});
+ const amount=async (locator,expected)=>assert.ok((await locator.textContent()).includes(expected));
+ await amount(page.locator('.lc-month-summary'),'43,000원');
  await page.getByRole('button',{name:'다음 달',exact:true}).click();
  await page.getByRole('button',{name:'2027-01-12 거래 1건, 수입 72,000원, 지출 0원'}).waitFor();
- assert.deepEqual(await page.locator('#ledgerList .trans-item').allTextContents(),initialRows);
- await page.getByRole('button',{name:'이전 달',exact:true}).click();
- await page.locator('#ledgerSearch').fill('코트');
- await page.getByRole('button',{name:'2026-12-12 거래 1건, 수입 0원, 지출 42,000원, 일정 1건: 모던 테니스 청백전, 토요일'}).waitFor();
+ assert.equal(await page.locator('#ledgerFilterYear').inputValue(),'2027');
+ assert.equal(await chip('1월').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#ledgerListScope').textContent(),'장부 · 2027년 1월 합계');
  assert.equal(await page.locator('#ledgerList .trans-item').count(),1);
+ await amount(page.locator('#ledgerSummary'),'72,000원');
+ await page.getByRole('button',{name:'이전 달',exact:true}).click();
+ assert.equal(await chip('12월').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#ledgerList').getByText('내년 12월',{exact:false}).count(),0);
+ assert.equal(await page.locator('#ledgerList .trans-item').count(),3);
+ await amount(page.locator('.lc-month-summary'),'43,000원');
+ await chip('11월').click();
+ assert.equal(await page.locator('#ledgerListScope').textContent(),'장부 · 2026년 11~12월 합계');
+ assert.equal(await page.locator('#ledgerList .trans-item').count(),4);
+ await amount(page.locator('#ledgerSummary'),'143,000원');
+ await amount(page.locator('.lc-month-summary'),'100,000원');
+ await page.getByRole('button',{name:'다음 달',exact:true}).click();
+ assert.equal(await chip('11월').getAttribute('aria-pressed'),'true');
+ assert.equal(await chip('12월').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.getByRole('button',{name:'다음 달',exact:true}).isDisabled(),true);
+ await amount(page.locator('.lc-month-summary'),'43,000원');
+ await page.locator('#catChips').getByRole('button',{name:'코트',exact:true}).click();
+ await page.getByRole('button',{name:'2026-12-12 거래 1건, 수입 0원, 지출 42,000원, 일정 1건: 모던 테니스 청백전, 토요일'}).waitFor();
+ assert.equal(await page.locator('[data-cal-key="2026-12-12"] .lc-categories').textContent(),'코트');
+ await amount(page.locator('.lc-month-summary'),'-107,000원');
+ await amount(page.locator('#ledgerSummary'),'-107,000원');
+ assert.equal(await page.locator('#ledgerList .trans-item').count(),2);
+ await page.locator('#ledgerSearch').fill('대여');
+ assert.equal(await page.locator('#ledgerList .trans-item').count(),1);
+ await amount(page.locator('.lc-month-summary'),'-42,000원');
+ await page.locator('#ledgerFilterYear').selectOption('2027');
+ assert.equal(await page.locator('#ledgerListScope').textContent(),'장부 · 2027년 11~12월 합계');
+ assert.equal(await page.locator('#ledgerList .trans-item').count(),0);
+ await chip('전체 기간').click();
+ assert.equal(await page.locator('#ledgerListScope').textContent(),'장부 · 전체 기간 합계');
  assert.deepEqual(errors,[]);
  await page.close();
  }

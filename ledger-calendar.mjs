@@ -60,6 +60,27 @@ export function summarizeLedgerMonth(month,rows,schedules=[],birthdays=[]){
     return {first,days};
 }
 
+export function ledgerTotals(rows){
+    let income=0,expense=0;
+    for(const row of rows){
+        const amount=Number(row.amt);
+        if(!Number.isFinite(amount))continue;
+        if(row.type==='income')income+=amount;
+        if(row.type==='expense')expense+=amount;
+    }
+    return {income,expense,net:income-expense};
+}
+export function ledgerPeriodLabel(months){
+    if(!months.length)return '전체 기간';
+    const dates=[...new Set(months)].sort();
+    const sameYear=dates.every(month=>month.slice(0,4)===dates[0].slice(0,4));
+    if(!sameYear)return dates.map(month=>month.replace('-', '년 ')+ '월').join(' · ');
+    const nums=dates.map(month=>Number(month.slice(5)));
+    const contiguous=nums.every((num,i)=>num===nums[0]+i);
+    const range=nums.length>1&&contiguous?nums[0]+'~'+nums.at(-1):nums.join('·');
+    return dates[0].slice(0,4)+'년 '+range+'월';
+}
+
 const integer=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:0});
 const short=new Intl.NumberFormat('ko-KR',{notation:'compact',maximumFractionDigits:1});
 function node(tag,text='',attrs={}){
@@ -68,7 +89,7 @@ function node(tag,text='',attrs={}){
     for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
     return el;
 }
-export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,selected,onMonth,onDay,showBirthdays,onBirthdays}){
+export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,selected,onMonth,onDay,showBirthdays,onBirthdays,scopeMonths=[]}){
     const model=summarizeLedgerMonth(month,rows,schedules,birthdays);
     if(!model)return;
     const focused=root.contains(document.activeElement)?document.activeElement.dataset.calKey:null;
@@ -77,16 +98,37 @@ export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,
         const b=node('button',text,{type:'button','aria-label':label,'data-cal-key':key});
         b.onclick=handler;return b;
     };
-    const prev=makeButton('‹','이전 달','prev',()=>onMonth(ledgerMonth(month,-1)));
-    const next=makeButton('›','다음 달','next',()=>onMonth(ledgerMonth(month,1)));
-    prev.disabled=!ledgerMonth(month,-1);next.disabled=!ledgerMonth(month,1);
-    const picker=node('input','',{type:'month','aria-label':'조회할 연월','data-cal-key':'month',min:'1900-01',max:'2199-12'});
+    const limited=scopeMonths.length>1;
+    const index=scopeMonths.indexOf(month);
+    const previous=limited?scopeMonths[index-1]:ledgerMonth(month,-1);
+    const following=limited?scopeMonths[index+1]:ledgerMonth(month,1);
+    const prev=makeButton('‹','이전 달','prev',()=>onMonth(previous));
+    const next=makeButton('›','다음 달','next',()=>onMonth(following));
+    prev.disabled=!previous;next.disabled=!following;
+    const picker=limited?node('select','',{'aria-label':'선택한 달 중 달력에 표시할 달','data-cal-key':'month'}):
+        node('input','',{type:'month','aria-label':'조회할 연월','data-cal-key':'month',min:'1900-01',max:'2199-12'});
+    if(limited)picker.replaceChildren(...scopeMonths.map(m=>new Option(Number(m.slice(5))+'월',m)));
     picker.value=month;
     picker.onchange=()=>{if(ledgerMonth(picker.value))onMonth(picker.value);else picker.value=month;};
     const [y,m]=month.split('-').map(Number);
     const heading=node('div','',{class:'lc-month'});
     heading.append(node('strong',y+'년 '+m+'월'),picker);
-    nav.append(prev,heading,next,makeButton('오늘','오늘로 이동','today',()=>onMonth(today.slice(0,7),today)));
+    const todayBtn=makeButton('오늘','오늘로 이동','today',()=>onMonth(today.slice(0,7),today));
+    if(limited&&!scopeMonths.includes(today.slice(0,7))){
+        todayBtn.disabled=true;
+        todayBtn.title='선택할 달에 이번 달이 포함되어 있지 않습니다.';
+    }
+    nav.append(prev,heading,next,todayBtn);
+    const totals=ledgerTotals(rows);
+    const monthSummary=node('section','',{class:'lc-month-summary','aria-label':m+'월 달력 합계'});
+    monthSummary.append(node('strong','달력 · '+m+'월 합계'));
+    const metrics=node('div','',{class:'lc-month-metrics'});
+    for(const [label,amount,cls] of [['+ 수입',totals.income,'lc-income'],['− 지출',totals.expense,'lc-expense'],['합계',totals.net,'']]){
+        const cell=node('div','',{class:cls});
+        cell.append(node('span',label),node('b',integer.format(amount)+'원'));
+        metrics.append(cell);
+    }
+    monthSummary.append(metrics);
     const legend=node('div','',{class:'lc-legend'});
     legend.append(node('span','+ 수입　− 지출　◆ 일정', {class:'lc-guide'}));
     if(onBirthdays){
@@ -138,7 +180,7 @@ export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,
         if(d.count&&!d.income&&!d.expense)b.append(node('span',d.count+'건',{class:'lc-empty-amount','aria-hidden':'true'}));
         grid.append(b);
     }
-    root.replaceChildren(nav,legend,grid);
+    root.replaceChildren(nav,monthSummary,legend,grid);
     if(focused)Array.from(root.querySelectorAll('[data-cal-key]')).find(el=>el.dataset.calKey===focused)?.focus({preventScroll:true});
 }
 

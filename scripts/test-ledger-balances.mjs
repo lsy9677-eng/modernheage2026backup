@@ -1,3 +1,4 @@
+import {ledgerTotals} from '../ledger-calendar.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -50,7 +51,7 @@ test('ledger renders income on the left, expenses in the middle and balance last
     const context={
         window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
         document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        formatKoreaISODate:()=>"2026-12-17",escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        formatKoreaISODate:()=>"2026-12-17",escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
         getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
     };
     vm.runInNewContext(code+'\nwindow.renderLedger()',context);
@@ -80,7 +81,7 @@ test('all months shows recent trade dates first, and explicitly includes future 
     const el=Object.fromEntries(ids.map(id=>[id,{innerHTML:'',value:'',appendChild(node){this.innerHTML+=node.innerHTML;}}]));
     const window={trans,selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1};
     const context={window,document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        escapeHtmlText:x=>String(x||''),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        escapeHtmlText:x=>String(x||''),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
         formatKoreaISODate:()=> '2026-12-17',getReceiptForTransaction:()=>null,formatStandard:x=> x+'원'};
     context.renderLedger=()=>window.renderLedger();
     vm.runInNewContext(code+'\nwindow.renderLedger()',context);
@@ -98,7 +99,7 @@ test('all months shows recent trade dates first, and explicitly includes future 
     assert.match(el.ledgerList.innerHTML,/ledger-future-badge">미래 날짜/);
     assert.equal(el.ledgerSummary.innerHTML,originalSummary);
     window.setLedgerFutureVisibility(false);
-    window.selectedMonths=new Set(['07']);
+    window.selectedMonths=new Set(['2027-07']);
     window.renderLedger();
     assert.deepEqual(dates(),['2027-07-18']);
     assert.equal(el.ledgerFutureOption.hidden,true);

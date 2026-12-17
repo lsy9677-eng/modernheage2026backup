@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ledgerMonth,summarizeLedgerMonth,koreaLedgerHoliday,calendarBirthdays} from '../ledger-calendar.mjs';
+import {ledgerMonth,summarizeLedgerMonth,koreaLedgerHoliday,calendarBirthdays,ledgerTotals,ledgerPeriodLabel} from '../ledger-calendar.mjs';
 
 test('month navigation crosses the year boundary and validates date keys',()=>{
     assert.equal(ledgerMonth('2026-12',1),'2027-01');
@@ -40,4 +40,12 @@ test('birthday entries respect the viewed month and leap-day validity',()=>{
     assert.deepEqual(leap.days.at(-1).birthdays,['테스트 A']);
     const normal=summarizeLedgerMonth('2026-02',[],[],calendarBirthdays('2026-02',members));
     assert.deepEqual(normal.days.flatMap(x=>x.birthdays),['테스트 B']);
+});
+
+test('month scope labels identify contiguous and noncontiguous months and have an explicit year',()=>{
+    assert.equal(ledgerPeriodLabel([]),'전체 기간');
+    assert.equal(ledgerPeriodLabel(['2027-01']),'2027년 1월');
+    assert.equal(ledgerPeriodLabel(['2026-03','2026-01','2026-02']),'2026년 1~3월');
+    assert.equal(ledgerPeriodLabel(['2026-01','2026-03']),'2026년 1·3월');
+    assert.deepEqual(ledgerTotals([{type:'income',amt:'40000'},{type:'expense',amt:12000},{type:'expense',amt:'500'}]),{income:40000,expense:12500,net:27500});
 });

@@ -748,7 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_weekend">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_scope">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -919,9 +919,12 @@ th:first-child, td:first-child {
                 <button class="filter-chip" id="receiptDoneChip" onclick="toggleReceiptStatus(this, 'done')">✅ 등록완료</button>
                 <button class="filter-chip" id="receiptOmittedChip" onclick="toggleReceiptStatus(this, 'omitted')">첨부 생략</button>
             </div>
-            <label class="filter-label">월 선택</label>
-            <div class="chip-group" id="monthChips">
-                <button class="filter-chip active" onclick="toggleMonth(this, 'all')">전체</button>
+            <div class="ledger-period-control">
+                <span class="filter-label" id="ledgerMonthLabel">월 선택 · 복수 가능</span>
+                <select id="ledgerFilterYear" aria-label="장부 월 필터 연도" onchange="setLedgerFilterYear(this.value)"></select>
+            </div>
+            <div class="chip-group" id="monthChips" role="group" aria-labelledby="ledgerMonthLabel">
+                <button type="button" class="filter-chip" data-month="all" onclick="toggleMonth(this, 'all')">전체 기간</button>
             </div>
             <label class="filter-label" style="margin-top:10px;">항목 선택</label>
             <div class="chip-group" id="catChips">
@@ -935,6 +938,7 @@ th:first-child, td:first-child {
             <summary><span><strong>장부 달력</strong><small>수입 · 지출 · 일정</small></span><span class="lc-fold-label" aria-hidden="true"><span class="lc-close-label">접기 ▴</span><span class="lc-open-label">펼치기 ▾</span></span></summary>
             <section id="ledgerCalendar" aria-label="월별 장부와 일정"></section>
         </details>
+        <h3 class="ledger-list-scope-title" id="ledgerListScope" aria-live="polite">장부 합계</h3>
         <div class="ledger-summary-box" id="ledgerSummary"></div>
         <div class="ledger-list-order" id="ledgerListOrder">
             <span>거래일 최신순</span>
@@ -1715,7 +1719,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
-    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday } from './ledger-calendar.mjs?v=20261217_weekend';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_scope';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -1933,7 +1937,7 @@ const ROLE_GROUPS_DEF = {
     }
 
     window.curCalDate = getKoreaDateObject();
-    window.selectedMonths = new Set([formatKoreaISODate().substring(5, 7)]); 
+    window.selectedMonths = new Set([formatKoreaISODate().slice(0,7)]);
     window.selectedCats = new Set(['all']);
     window.receiptStatusFilter = 'all';
     window.isAdmin = false; 
@@ -3507,18 +3511,20 @@ window.addTrans = async () => {
     function createFilterChips() {
         const mCon = document.getElementById('monthChips');
         mCon.innerHTML = '';
-        const currentMonth = formatKoreaISODate().substring(5, 7);
-
         const allBtn = document.createElement('button');
+        allBtn.type = 'button';
         allBtn.className = 'filter-chip';
-        allBtn.innerText = '전체';
+        allBtn.dataset.month = 'all';
+        allBtn.innerText = '전체 기간';
         allBtn.onclick = () => toggleMonth(allBtn, 'all');
         mCon.appendChild(allBtn);
 
         for(let i=1; i<=12; i++) {
             const val = String(i).padStart(2,'0');
             const btn = document.createElement('button');
-            btn.className = 'filter-chip' + (val === currentMonth ? ' active' : '');
+            btn.type = 'button';
+            btn.className = 'filter-chip';
+            btn.dataset.month = val;
             btn.innerText = i+'월';
             btn.onclick = () => toggleMonth(btn, val);
             mCon.appendChild(btn);
@@ -3539,36 +3545,34 @@ window.addTrans = async () => {
         renderLedger();
     }
 
-    window.toggleMonth = (btn, val) => {
-        if(val==='all') {
-            window.selectedMonths.clear();
-            window.selectedMonths.add('all');
-            document.querySelectorAll('#monthChips .filter-chip').forEach(b=>b.classList.remove('active'));
-            btn.classList.add('active');
-        }
+    window.toggleMonth = (_btn, val) => {
+        const today=formatKoreaISODate();
+        if(val==='all')window.selectedMonths=new Set(['all']);
         else {
-            if(window.selectedMonths.has('all')) {
-                window.selectedMonths.delete('all');
-                const allBtn = document.querySelector('#monthChips .filter-chip');
-                if (allBtn) allBtn.classList.remove('active');
-            }
-            if(window.selectedMonths.has(val)) { 
-                window.selectedMonths.delete(val); 
-                btn.classList.remove('active'); 
-            }
-            else { 
-                window.selectedMonths.add(val); 
-                btn.classList.add('active'); 
-            }
-            if(window.selectedMonths.size===0) {
-                window.selectedMonths.add('all');
-                const allBtn = document.querySelector('#monthChips .filter-chip');
-                if (allBtn) allBtn.classList.add('active');
-            }
+            if(!/^(0[1-9]|1[0-2])$/.test(val))return;
+            const key=(ledgerCalendarMonth||today.slice(0,7)).slice(0,4)+'-'+val;
+            window.selectedMonths.delete('all');
+            if(window.selectedMonths.has(key))window.selectedMonths.delete(key);
+            else {window.selectedMonths.add(key);ledgerCalendarMonth=key;}
+            if(!window.selectedMonths.size)window.selectedMonths.add('all');
         }
-        window.curLedgerPage = 1;
+        ledgerSelectedDay=null;
+        window.curLedgerPage=1;
         renderLedger();
-    }
+    };
+
+    window.setLedgerFilterYear = year => {
+        const today=formatKoreaISODate();
+        const shown=ledgerCalendarMonth||today.slice(0,7);
+        const newMonth=year+shown.slice(4);
+        if(!ledgerMonth(newMonth)||newMonth===shown)return;
+        const scopes=window.selectedMonths.has('all')?[shown]:[...window.selectedMonths];
+        window.selectedMonths=new Set(scopes.map(m=>year+m.slice(4)));
+        ledgerCalendarMonth=newMonth;
+        ledgerSelectedDay=null;
+        window.curLedgerPage=1;
+        renderLedger();
+    };
     window.toggleCat = (btn, val) => {
         if(val==='all') { window.selectedCats.clear(); window.selectedCats.add('all'); document.querySelectorAll('#catChips .filter-chip').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
         else if(val==='income_all') {
@@ -3584,7 +3588,7 @@ window.addTrans = async () => {
             if(window.selectedCats.has(val)) window.selectedCats.delete(val); else window.selectedCats.add(val);
             if(window.selectedCats.size===0) { window.selectedCats.add('all'); document.querySelector('#catChips .filter-chip').classList.add('active'); }
             updateCatChipVisuals();
-        } renderLedger();
+        } window.curLedgerPage=1; renderLedger();
     }
 
     function updateCatChipVisuals() {
@@ -3636,6 +3640,31 @@ window.renderLedger = () => {
     list.innerHTML = '';
     const calendarRoot=document.getElementById('ledgerCalendar');
     const dayDialog=document.getElementById('ledgerDayDialog');
+    const today=formatKoreaISODate();
+    const scopeMonths=[...window.selectedMonths].filter(m=>m!=='all').sort();
+    if(!ledgerCalendarMonth||(scopeMonths.length&&!scopeMonths.includes(ledgerCalendarMonth))){
+        ledgerCalendarMonth=scopeMonths.at(-1)||today.slice(0,7);
+        ledgerSelectedDay=null;
+    }
+    const yearControl=document.getElementById('ledgerFilterYear');
+    if(yearControl){
+        const year=ledgerCalendarMonth.slice(0,4);
+        const years=[...new Set([today.slice(0,4),year,...window.trans.map(t=>String(t.date||'').slice(0,4))])]
+            .filter(y=>/^(19|20|21)\d{2}$/.test(y)).sort().reverse();
+        if(yearControl.dataset.years!==years.join(',')){
+            yearControl.replaceChildren(...years.map(y=>new Option(y+'년',y)));
+            yearControl.dataset.years=years.join(',');
+        }
+        yearControl.value=year;
+        document.querySelectorAll('#monthChips [data-month]').forEach(button=>{
+            const key=button.dataset.month==='all'?'all':year+'-'+button.dataset.month;
+            const pressed=window.selectedMonths.has(key);
+            button.classList.toggle('active',pressed);
+            button.setAttribute('aria-pressed',String(pressed));
+        });
+    }
+    const scopeLabel=document.getElementById('ledgerListScope');
+    if(scopeLabel)scopeLabel.textContent='장부 · '+ledgerPeriodLabel(scopeMonths)+' 합계';
 
     // Use the complete ledger, not the filtered or paginated view.
     const balances = buildLedgerBalances(window.trans);
@@ -3653,18 +3682,20 @@ window.renderLedger = () => {
         return haystack.includes(searchRaw) || haystack.replace(/\s+/g, '').includes(searchCompact);
     });
 
-    let filtered=window.selectedMonths.has('all') ? matched : matched.filter(t=>window.selectedMonths.has(String(t.date||'').split('-')[1]));
+    let filtered=!scopeMonths.length ? matched : matched.filter(t=>window.selectedMonths.has(String(t.date||'').slice(0,7)));
     if(calendarRoot){
-        const today=formatKoreaISODate();
-        ledgerCalendarMonth ||= today.slice(0,7);
         const calendarRows=matched.filter(t=>String(t.date||'').slice(0,7)===ledgerCalendarMonth && receiptStatusMatches(t));
         const schedules=Array.isArray(window.events)?window.events:Object.values(window.events||{});
-        renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:calendarRows,schedules,today,selected:ledgerSelectedDay,
+        renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:calendarRows,schedules,today,selected:ledgerSelectedDay,scopeMonths,
             birthdays:ledgerShowBirthdays?calendarBirthdays(ledgerCalendarMonth,visibleRoster(window.members)):[],
             showBirthdays:ledgerShowBirthdays,
             onBirthdays:show=>{ledgerShowBirthdays=show;renderLedger();},
             onMonth:(month,day=null)=>{
-                if(!ledgerMonth(month))return;
+                if(!ledgerMonth(month)||(scopeMonths.length>1&&!window.selectedMonths.has(month)))return;
+                if(scopeMonths.length<2){
+                    window.selectedMonths=new Set([month]);
+                    window.curLedgerPage=1;
+                }
                 ledgerCalendarMonth=month;ledgerSelectedDay=day;
                 renderLedger();
             },
@@ -3700,7 +3731,6 @@ window.renderLedger = () => {
     if(window.receiptStatusFilter&&window.receiptStatusFilter!=='all')filtered=filtered.filter(receiptStatusMatches);
 
     // Keep future dates from crowding out the latest transactions in the all-months view.
-    const today = formatKoreaISODate();
     const isFuture = row => /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && row.date > today;
     const futureCount = window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
     const futureOption = document.getElementById('ledgerFutureOption');
@@ -3716,8 +3746,7 @@ window.renderLedger = () => {
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
 
     // 3. 요약 정보 계산 (수정 없음)
-    let sumInc=0, sumExp=0; 
-    filtered.forEach(t=>{if(t.type==='income')sumInc+=t.amt;else sumExp+=t.amt;});
+    const {income:sumInc,expense:sumExp}=ledgerTotals(filtered);
     document.getElementById('ledgerSummary').innerHTML = `
         <div class="summary-row"><span style="color:var(--income)">수입</span><span>${formatStandard(sumInc)}</span></div>
         <div class="summary-row"><span style="color:var(--expense)">지출</span><span>${formatStandard(sumExp)}</span></div>
@@ -7805,11 +7834,13 @@ window.openMonthEndCheck = async () => {
     mSel.innerHTML = Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(m=>`<option value="${m}">${Number(m)}월</option>`).join('');
 
     // 현재 장부 월 필터가 하나만 선택돼 있으면 그 월을 우선 사용
-    let preferredMonth = curMonth;
+    let preferredMonth = curMonth, preferredYear=String(curYear);
     if(window.selectedMonths && !window.selectedMonths.has('all') && window.selectedMonths.size === 1) {
-        preferredMonth = Array.from(window.selectedMonths)[0];
+        const [year,month]=Array.from(window.selectedMonths)[0].split('-');
+        preferredMonth=month;
+        if(years.has(Number(year)))preferredYear=year;
     }
-    ySel.value = String(curYear);
+    ySel.value = preferredYear;
     mSel.value = preferredMonth;
     document.getElementById('monthEndReceiptStatus').textContent='';
     document.getElementById('monthEndAutoAll').checked=false;

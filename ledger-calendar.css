@@ -85,3 +85,12 @@
 .lc-event-editor input { width:100%; min-width:0; min-height:37px; border:1px solid #aabbd0; border-radius:7px; padding:5px 8px; font:inherit; background:#fff; }
 .lc-event-editor form button { flex:none; }
 .lc-event-editor .lc-guide:empty { display:none; }
+.ledger-period-control { display:flex; gap:8px; align-items:center; justify-content:space-between; margin:5px 0; }
+.ledger-period-control select,.lc-month select { border:1px solid #aabbd0; border-radius:7px; padding:4px 7px; background:#fff; color:#193654; font:inherit; font-size:.8em; }
+.ledger-list-scope-title { color:#193654; margin:12px 0 5px; font-size:.92em; }
+.lc-month-summary { padding:7px 9px; margin:8px 0 5px; border:1px solid #dbe6f2; border-radius:8px; background:#f4f8fd; }
+.lc-month-summary > strong { display:block; font-size:.78em; margin-bottom:5px; }
+.lc-month-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; }
+.lc-month-metrics > div { display:flex; flex-direction:column; gap:2px; overflow-wrap:anywhere; }
+.lc-month-metrics span { font-size:.73em; }
+.lc-month-metrics b { font-size:clamp(.74rem,2.6vw,.98rem); line-height:1.24; font-variant-numeric:tabular-nums; }
