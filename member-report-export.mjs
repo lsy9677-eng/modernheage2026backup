@@ -1,5 +1,5 @@
 // Draw from the same report table as print and XLSX, not from the scrolled viewport.
-const columnWidths = [43, 124, 132, 166, 106, 103, 108, 74];
+const columnWidths = [50, 113, 119, 180, 105, 101, 105, 83];
 const width = 904;
 const gutter = 24;
 const bodyFont = 15;
