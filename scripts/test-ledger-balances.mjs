@@ -50,7 +50,7 @@ test('ledger renders income on the left, expenses in the middle and balance last
     const context={
         window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
         document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        formatKoreaISODate:()=>"2026-12-17",escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
         getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
     };
     vm.runInNewContext(code+'\nwindow.renderLedger()',context);
@@ -64,4 +64,43 @@ test('ledger renders income on the left, expenses in the middle and balance last
     assert.match(expense,/viewLinkedReceipt\(2\)/);
     assert.match(html,/\.ledger-amount-value\.income\s*\{\s*color:var\(--income\)/);
     assert.match(html,/\.ledger-amount-value\.expense\s*\{\s*color:var\(--expense\)/);
+});
+
+test('all months shows recent trade dates first, and explicitly includes future dates on request',async()=>{
+    const vm=await import('node:vm');
+    const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+    const code=html.slice(html.indexOf('window.setLedgerFutureVisibility ='),html.indexOf('window.goLedgerPage ='));
+    const trans=[
+        {...row(999,'2026-01-16','expense',1),desc:'최근 수정된 과거'},
+        {...row(100,'2027-07-18','expense',2),desc:'미래 예제'},
+        {...row(10,'2026-12-17','income',20),desc:'오늘'},
+        {...row(12,'2026-12-17','expense',4),desc:'같은 날 이후 등록'}
+    ];
+    const ids=['ledgerSearch','ledgerList','ledgerSummary','ledgerBalanceHint','ledgerFutureOption','ledgerFutureToggle','ledgerFutureLabel'];
+    const el=Object.fromEntries(ids.map(id=>[id,{innerHTML:'',value:'',appendChild(node){this.innerHTML+=node.innerHTML;}}]));
+    const window={trans,selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1};
+    const context={window,document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
+        escapeHtmlText:x=>String(x||''),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,
+        formatKoreaISODate:()=> '2026-12-17',getReceiptForTransaction:()=>null,formatStandard:x=> x+'원'};
+    context.renderLedger=()=>window.renderLedger();
+    vm.runInNewContext(code+'\nwindow.renderLedger()',context);
+    const dates=()=>[...el.ledgerList.innerHTML.matchAll(/class="ti-date">(.*?)</g)].map(m=>m[1]);
+    assert.deepEqual(dates(),['2026-12-17','2026-12-17','2026-01-16']);
+    assert.match(el.ledgerList.innerHTML,/같은 날 이후 등록[\s\S]+오늘[\s\S]+최근 수정된 과거/);
+    assert.equal(el.ledgerFutureOption.hidden,false);
+    assert.equal(el.ledgerFutureLabel.textContent,'미래 날짜 1건 포함');
+    assert.match(el.ledgerBalanceHint.textContent,/위 합계에는 포함/);
+    const originalSummary=el.ledgerSummary.innerHTML;
+    window.curLedgerPage=3;
+    window.setLedgerFutureVisibility(true);
+    assert.equal(window.curLedgerPage,1);
+    assert.deepEqual(dates(),['2027-07-18','2026-12-17','2026-12-17','2026-01-16']);
+    assert.match(el.ledgerList.innerHTML,/ledger-future-badge">미래 날짜/);
+    assert.equal(el.ledgerSummary.innerHTML,originalSummary);
+    window.setLedgerFutureVisibility(false);
+    window.selectedMonths=new Set(['07']);
+    window.renderLedger();
+    assert.deepEqual(dates(),['2027-07-18']);
+    assert.equal(el.ledgerFutureOption.hidden,true);
+    assert.equal(trans[0].date,'2026-01-16');
 });

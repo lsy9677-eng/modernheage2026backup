@@ -301,6 +301,10 @@ th:first-child, td:first-child {
         .ledger-amount-value.income { color:var(--income); }
         .ledger-amount-value.expense { color:var(--expense); }
         .ledger-amount-value.empty { color:var(--muted, #526179); font-weight:550; }
+        .ledger-list-order { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px 12px; margin:10px 8px 0; font-size:.82rem; font-weight:650; }
+        .ledger-list-order label:not([hidden]) { display:inline-flex; gap:6px; align-items:center; min-height:32px; cursor:pointer; }
+        .ledger-list-order input[type="checkbox"] { width:16px; height:16px; margin:0; }
+        .ledger-future-badge { font-size:.72rem; padding:2px 6px; border:1px solid currentColor; border-radius:5px; white-space:nowrap; }
         .ledger-balance-hint { margin:9px 8px 0; color:var(--muted, #526179); font-size:.76rem; line-height:1.45; }
         .ledger-receipt-row { width:100%; display:flex; justify-content:flex-end; padding:8px 0 2px; }
         .ledger-receipt-btn { border:none; border-radius:10px; padding:8px 12px; font-size:0.75rem; font-weight:800; cursor:pointer; white-space:nowrap; margin:0; }
@@ -926,6 +930,13 @@ th:first-child, td:first-child {
         </div>
 
         <div class="ledger-summary-box" id="ledgerSummary"></div>
+        <div class="ledger-list-order">
+            <span>거래일 최신순</span>
+            <label id="ledgerFutureOption" hidden>
+                <input type="checkbox" id="ledgerFutureToggle" onchange="setLedgerFutureVisibility(this.checked)">
+                <span id="ledgerFutureLabel"></span>
+            </label>
+        </div>
         <p id="ledgerBalanceHint" class="ledger-balance-hint" hidden></p>
         <div class="card" style="padding: 0 15px;"><div id="ledgerList"></div></div>
     </div>
@@ -3566,6 +3577,12 @@ window.addTrans = async () => {
         });
     }
 
+window.setLedgerFutureVisibility = (include) => {
+    window.ledgerIncludeFuture = include === true;
+    window.curLedgerPage = 1;
+    renderLedger();
+};
+
 window.renderLedger = () => {
     const list = document.getElementById('ledgerList'); 
     if (!list) return;
@@ -3607,8 +3624,19 @@ window.renderLedger = () => {
         filtered = filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id));
     }
 
-    // 2. [추가] 날짜순 정렬 (최신 날짜가 위로 오게 정렬)
-    filtered.sort(compareLedgerNewestFirst);
+    // Keep future dates from crowding out the latest transactions in the all-months view.
+    const today = formatKoreaISODate();
+    const isFuture = row => /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && row.date > today;
+    const futureCount = window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
+    const futureOption = document.getElementById('ledgerFutureOption');
+    const futureToggle = document.getElementById('ledgerFutureToggle');
+    const futureLabel = document.getElementById('ledgerFutureLabel');
+    const hideFuture = futureCount > 0 && !window.ledgerIncludeFuture;
+    if (futureOption) futureOption.hidden = futureCount === 0;
+    if (futureToggle) futureToggle.checked = !!window.ledgerIncludeFuture;
+    if (futureLabel) futureLabel.textContent = `미래 날짜 ${futureCount}건 포함`;
+    const visible = hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
+    visible.sort(compareLedgerNewestFirst);
 
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
 
@@ -3626,16 +3654,19 @@ window.renderLedger = () => {
     balanceHint.textContent = balances === null
         ? '일부 거래의 날짜나 금액을 확인할 수 없어 거래 후 잔액을 표시하지 않습니다.'
         : '거래 후 잔액은 전체 장부 기준입니다. 같은 날짜는 등록 순서로 계산합니다.';
+    if (hideFuture) balanceHint.textContent += ' 미래 날짜 거래는 목록에서만 숨겼으며 위 합계에는 포함됩니다.';
 
     // 4. 페이지네이션 및 목록 출력 (이전 답변에서 요청하신 수정/삭제 버튼 포함)
-    const totalItems = filtered.length;
+    const totalItems = visible.length;
     const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
     if(window.curLedgerPage > totalPages) window.curLedgerPage = totalPages;
     const startIdx = (window.curLedgerPage - 1) * ITEMS_PER_PAGE;
-    const paginatedItems = filtered.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    const paginatedItems = visible.slice(startIdx, startIdx + ITEMS_PER_PAGE);
 
     if(paginatedItems.length === 0) {
-        list.innerHTML = '<div style="text-align:center; padding:20px; color:#aaa;">내역이 없습니다.</div>';
+        list.innerHTML = hideFuture
+            ? '<div style="text-align:center; padding:20px;">오늘까지의 거래가 없습니다. 위에서 미래 날짜 거래를 포함해 보세요.</div>'
+            : '<div style="text-align:center; padding:20px; color:#aaa;">내역이 없습니다.</div>';
     } else {
         paginatedItems.forEach(t => {
             const div = document.createElement('div');
@@ -3662,7 +3693,7 @@ window.renderLedger = () => {
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
-                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span><span class="ti-cat">${escapeHtmlText(t.cat)}</span></div>
+                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span>${isFuture(t) ? '<span class="ledger-future-badge">미래 날짜</span>' : ''}<span class="ti-cat">${escapeHtmlText(t.cat)}</span></div>
                         <div class="ti-desc">${typeBadge}${escapeHtmlText(t.desc)}</div>
                     </div>
                     <div class="ledger-entry-side">
