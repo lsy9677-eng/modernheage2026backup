@@ -109,6 +109,7 @@ export function createSettingsPage({ preview = false } = {}) {
         <div class="card admin-only"><div class="settings-heading">회계 운영</div><div class="settings-actions">
             <button class="btn-sub" data-dismiss-settings onclick="openMonthEndCheck()">월말 점검·마감</button><button class="btn-sub" data-dismiss-settings onclick="openChangeHistory()">변경 이력</button><button class="btn-sub" data-dismiss-settings onclick="goTab('report')">결산·감사 보고서</button>
             <a class="btn-sub" href="./committee-sign.html">운영위 전자서명</a>
+            <a class="btn-sub owner-only" href="./committee-sign.html?setup=1">운영위원 사전 지정</a>
         </div></div>
         <div class="card admin-only"><div class="settings-heading">백업 및 복구</div><p class="settings-description">전체 복구와 안전 복사 관리는 관리자 전용입니다.</p><div class="settings-actions">
             <button class="btn-sub" data-dismiss-settings onclick="exportData()">백업 다운로드</button><button class="btn-sub owner-only" data-dismiss-settings onclick="createSafetyBaseline()">안전 복사</button><button class="btn-sub owner-only" data-dismiss-settings onclick="openRestorePointManager()">자동 복구점</button><button class="btn-sub owner-only" data-dismiss-settings onclick="document.getElementById('loadFile').click()">백업 파일로 복구</button>

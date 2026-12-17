@@ -1,7 +1,7 @@
 import {popMonthlyReturn} from './monthly-login.mjs?v=20261215_match_account';
 import {directoryRows, directoryCategory, sessionLogin, recommendedAppRole, hasRoleReview, isAccessException} from './account-directory.mjs?v=20261217_private_history';
 import {popCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
-import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_audit_login';
+import { createSettingsPage, socialButtonsMarkup } from './settings-view.js?v=20261217_standing';
 import { initializeApp, getApps } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {
     getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut,

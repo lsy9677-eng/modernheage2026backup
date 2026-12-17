@@ -108,6 +108,13 @@ const rules = {
             }
         }
     },
+    committeeStandingMembers: {
+        '.read': manager,
+        '.write': owner,
+        '$member': {
+            '.validate': "$member.matches(/^[A-Za-z0-9_-]{1,60}$/) && newData.val() == true"
+        }
+    },
     ...require('./committee-sign-rules.cjs')(manager, autoReader, autoGrant),
     auditCommittee: {
         '$year': {

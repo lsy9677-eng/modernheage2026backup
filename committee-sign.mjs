@@ -1,8 +1,9 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js';
-import {canManage,resolveRole} from './access-policy.js?v=20261215_social';
+import {canManage,resolveRole,OWNER_UID} from './access-policy.js?v=20261215_social';
 import {inviteMessage,smsDraftUrl,tryDeviceShare,matchOfficerSlot,verifiedOfficerNumber,motionPurgePatch} from './committee-share.mjs?v=20261215_committee_batch';
+import {standingIdsFromRecord,eligibleCommitteeMembers,standingMembersForMotion} from './committee-standing.mjs?v=20261217';
 import {committeeRoute,rememberCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
@@ -12,7 +13,8 @@ const queryHash=new URLSearchParams(location.hash.slice(1));
 const invite=queryHash.get('invite'), audienceMotion=queryHash.get('motion');
 const routeKind=audienceMotion!==null?'motion':'invite', routeId=audienceMotion??invite;
 const motionUrl=id=>new URL(committeeRoute('motion',id),location.origin).href;
-const y=new URLSearchParams(location.search).get('year');
+const search=new URLSearchParams(location.search);
+const y=search.get('year');
 const kst=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium',timeStyle:'short'});
 const shortDate=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const choices={yes:'찬성',no:'반대',abstain:'기권',signed:'서명 확인'};
@@ -89,6 +91,28 @@ let roster=[], rosterReady=false;
 const maxOfficers=50;
 const officerKey=m=>`${String(m?.name||'').trim()}\n${String(m?.role||'').trim()}`;
 const checkedBoxes=()=>[...$('roster').querySelectorAll('input:checked')];
+const standingPath='committeeStandingMembers';
+let standingIds=new Set(), standingReady=false, standingBusy=false;
+const standingChecks=()=>[...$('standingRoster').querySelectorAll('input')];
+const selectedStanding=()=>standingChecks().filter(e=>e.checked).map(e=>e.value);
+const hasOwner=()=>activeManager&&viewer?.uid===OWNER_UID&&auth.currentUser?.uid===OWNER_UID;
+function updateStandingCount(){
+ const count=selectedStanding().length;
+ $('standingCount').textContent=`· ${count}명 선택`;
+ $('standingSave').disabled=!hasOwner()||!standingReady||standingBusy;
+ $('standingSelectAll').disabled=!roster.length||standingBusy;
+ $('standingClear').disabled=!roster.length||standingBusy;
+}
+function drawStanding(){
+ const box=$('standingRoster');box.replaceChildren();
+ for(const m of roster){
+  const label=elt('label',null,'officer-option'), check=document.createElement('input');
+  check.type='checkbox';check.value=m.memberId;check.checked=standingIds.has(m.memberId);
+  check.addEventListener('change',updateStandingCount);
+  label.append(check,document.createTextNode(`${m.role} ${m.name}`));box.append(label);
+ }
+ updateStandingCount();
+}
 function updateCount(){
  const count=checkedBoxes().length, listed=roster.length;
  $('rosterAll').checked=listed>0&&count===listed;
@@ -163,7 +187,8 @@ function editor(m=null,id=null){
  $('editorTitle').textContent=m?'저장된 안건 수정':'새 서명 링크 만들기';
  $('saveMotion').textContent=m?'수정 저장 및 새 링크 발급':'안건 저장 및 링크 만들기';
  $('editorNote').hidden=$('cancelEdit').hidden=!m;
- const previousPeople=Object.values(m?.people||{});renderRoster(previousPeople);
+ const previousPeople=Object.values(m?.people||{});
+ renderRoster(m ? previousPeople : standingMembersForMotion(roster,standingIds));
  if(!m)return;
  for(const field of ['title','body','mode','auditYear'])f.elements[field].value=m[field]||'';
  const currentDate=shortDate(new Date(m.expiresAt));
@@ -333,7 +358,28 @@ if(routeId!==null){
  editor();
  $('cancelEdit').onclick=()=>{if(!motionBusy)editor();};
  $('add').onclick=()=>addRow();$('refresh').onclick=showMotions;
- const rolePattern=/회장|총무|이사/;
+ $('standingSelectAll').onclick=()=>{standingChecks().forEach((box,i)=>{box.checked=i<maxOfficers;});updateStandingCount();};
+ $('standingClear').onclick=()=>{standingChecks().forEach(box=>{box.checked=false;});updateStandingCount();};
+ $('standingSave').onclick=async()=>{
+   if(!hasOwner()||!standingReady||standingBusy||motionBusy)return;
+   const ids=selectedStanding();
+   if(ids.length>maxOfficers){$('standingStatus').textContent='운영위원은 최대 50명까지 지정할 수 있습니다.';return;}
+   const user=viewer, previous=new Set(standingIds);
+   const next=Object.fromEntries(ids.map(id=>[id,true]));
+   standingBusy=true;updateStandingCount();$('standingStatus').textContent='저장 중…';
+   try{
+    await set(r(standingPath),ids.length?next:null);
+    if(viewer!==user||!hasOwner())return;
+    standingIds=new Set(ids);
+    if(!editing){
+     // Keep in-progress manual selections; only replace the old defaults.
+     const manuallySelected=checkedBoxes().map(box=>roster[Number(box.value)]).filter(p=>p&&!previous.has(p.memberId));
+     renderRoster([...manuallySelected,...standingMembersForMotion(roster,standingIds)].slice(0,maxOfficers-$('recipients').childElementCount));
+    }
+    $('standingStatus').textContent=ids.length?`운영위원 ${ids.length}명 저장 완료 · 새 안건에 적용됩니다.`:'사전 지정 해제 완료 · 새 안건에서 직접 선택할 수 있어요.';
+   }catch{if(viewer===user)$('standingStatus').textContent='저장하지 못했습니다. 권한과 연결을 확인해 주세요.';}
+   finally{if(viewer===user){standingBusy=false;updateStandingCount();}}
+ };
  $('rosterAll').onchange=e=>{
   const enable=e.target.checked;
   $('roster').querySelectorAll('input').forEach((box,i)=>{box.checked=enable&&i<maxOfficers-$('recipients').childElementCount;});
@@ -341,23 +387,37 @@ if(routeId!==null){
  };
  $('rosterClear').onclick=()=>{$('roster').querySelectorAll('input').forEach(box=>{box.checked=false;});updateCount();};
  onAuthStateChanged(auth,async user=>{
-   viewer=user;activeManager=false;currentRoster={};roster=[];rosterReady=false;if($('purgeDialog').open)$('purgeDialog').close();if($('shareDraft').open)$('shareDraft').close();$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
+   viewer=user;activeManager=false;currentRoster={};roster=[];rosterReady=false;standingIds=new Set();standingReady=standingBusy=false;$('standingPanel').hidden=true;$('standingPanel').open=false;$('standingStatus').textContent='';drawStanding();if($('purgeDialog').open)$('purgeDialog').close();if($('shareDraft').open)$('shareDraft').close();$('admin').hidden=true;$('needAccess').hidden=true;$('printout').hidden=true;$('motions').replaceChildren();$('archivedMotions').replaceChildren();$('archiveList').hidden=true;$('printBody').replaceChildren();editor();
    let grant=null;
    if(user)try{grant=await read('accountAccess/roles/'+user.uid);}catch{}
    if(user!==viewer)return;
    if(!user||!canManage(resolveRole(user,grant))) {$('needAccess').hidden=false;return;}
    activeManager=true;$('admin').hidden=false;editorFeedback('임원 명부를 불러오는 중…');
    try{
-    const publicMembers=await read('clubData/membersPublic')||{};
+    const [publicMembers,saved]=await Promise.all([
+      read('clubData/membersPublic'),
+      read(standingPath).then(data=>({data})).catch(()=>null)
+    ]);
     if(!activeManager||viewer!==user)return;
-    currentRoster=publicMembers;
-    roster=Object.values(currentRoster).filter(x=>rolePattern.test(x?.role||'')&&!/전회장|전년회장|고문/.test(x.role)&&!/탈퇴|제명|휴회|탈퇴회원/.test(x.status||'')&&x.name);
-    rosterReady=true;renderRoster(Object.values(editing?.m?.people||{}));editorFeedback('');
+    currentRoster=publicMembers||{};
+    roster=eligibleCommitteeMembers(currentRoster);
+    rosterReady=true;
+    standingReady=!!saved;
+    standingIds=standingIdsFromRecord(saved?.data);
+    if(hasOwner()){
+      $('standingPanel').hidden=false;
+      $('standingPanel').open=search.get('setup')==='1';
+      if(!saved)$('standingStatus').textContent='사전 지정 명단을 불러오지 못했어요. 새로고침해 주세요.';
+      drawStanding();
+      if($('standingPanel').open)$('standingPanel').scrollIntoView({block:'start'});
+    }
+    renderRoster(editing ? Object.values(editing.m.people||{}) : standingMembersForMotion(roster,standingIds));
+    editorFeedback(saved?'':'사전 지정 명단을 불러오지 못했습니다. 이 안건의 대상을 직접 선택할 수 있어요.');
    }catch{if(viewer===user)editorFeedback('임원 명부를 불러오지 못했습니다. 페이지를 새로고침해 주세요.',true);}
    if(viewer===user&&activeManager)void showMotions();
  });
  form.onsubmit=async e=>{
-   e.preventDefault();if(!activeManager||motionBusy)return;
+   e.preventDefault();if(!activeManager||motionBusy||standingBusy)return;
    if(!rosterReady)return editorFeedback('임원 명부를 불러온 뒤 다시 눌러 주세요.',true);
    if(!form.reportValidity())return editorFeedback('제목·내용·마감일과 임원 입력란을 확인해 주세요.',true);
    const f=new FormData(form), deadline=String(f.get('deadline')), expiresAt=Date.parse(deadline+'T23:59:59+09:00');

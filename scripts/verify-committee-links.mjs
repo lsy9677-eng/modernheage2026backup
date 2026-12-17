@@ -30,6 +30,22 @@ try{
   seed[responses+'/'+c]={...persons[c],choice:'no',share:false,at:1};
   await update(ref(db),seed);
  });
+ const defaults='committeeStandingMembers';
+ const cashier=env.authenticatedContext('cashier',{email:'cashier@example.test'}).database();
+ await assertSucceeds(set(ref(mgr,'accountAccess/roles/cashier'),{
+   role:'treasurer',email:'cashier@example.test',name:'총무',grantedAt:serverTimestamp(),grantedBy:OWNER_UID
+ }));
+ await assertFails(set(ref(mgr,defaults),{'m_amy':false}));
+ await assertFails(set(ref(mgr,defaults),{'*':true}));
+ await assertSucceeds(set(ref(mgr,defaults),{'m_amy':true,'m_never_signed_in':true}));
+ assert.deepEqual((await assertSucceeds(get(ref(cashier,defaults)))).val(),{'m_amy':true,'m_never_signed_in':true});
+ await assertFails(set(ref(cashier,defaults),{'m_charlie':true}));
+ for(const actor of [guest,unverified,amy]){
+   await assertFails(get(ref(actor,defaults)));
+   await assertFails(set(ref(actor,defaults),{'m_amy':true}));
+ }
+ // Standing designation alone doesn't disclose an unrelated motion or let an unverified login submit.
+ await assertFails(get(ref(amy,'committeeLinks/'+a)));
  await assertSucceeds(update(ref(mgr),{[root]:{title,body,mode,expiresAt,people:persons,createdAt:serverTimestamp(),createdBy:OWNER_UID},...links,[audience+'/m_amy']:a,[audience+'/12345']:b,[audience+'/m_charlie']:c}));
  for(const db of [guest,unverified,outsider]){
   await assertFails(get(ref(db,'committeeLinks/'+a)));
