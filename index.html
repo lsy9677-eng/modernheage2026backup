@@ -11,6 +11,7 @@
 <link rel="shortcut icon" href="./modern-192.png?v=20240520_02">
 <link rel="stylesheet" href="./pwa-install.css?v=20261203_01">
 <script defer src="./pwa-install.js?v=20261203_01"></script>
+<link rel="stylesheet" href="./member-report.css?v=20261217">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1131,39 +1132,43 @@ th:first-child, td:first-child {
         </div>
     </div>
 
-    <div id="memberReportPage" class="full-page-viewer">
-        <button class="viewer-close-btn" onclick="closeMemberReport()">닫기</button>
-        <button class="viewer-print-btn" onclick="window.print()">🖨 인쇄</button>
-        
-        <div class="a4-paper" id="memReportCapture">
-            <div class="a4-header">
-                <div class="a4-title">모던 테니스 회원 명부</div>
-                <div class="a4-subtitle" id="memReportDate"></div>
-            </div>
-             <div class="audit-section">
-                <table class="audit-table" style="font-size: 9pt;">
-                    <thead> 
-                        <tr> 
-                            <th style="width:5%">No</th>
-                            <th style="width:15%">이름</th>
-                            <th style="width:10%">직책</th>
-                            <th style="width:10%">구분</th> 
-                            <th style="width:15%; color:var(--income)">납부액</th>
-                            <th style="width:15%; color:red">미납액</th> 
-                            <th style="width:15%; color:var(--accent)">찬조금</th>
-                            <th style="width:10%">최종</th> 
-                        </tr> 
-                    </thead>
-                    <tbody id="memReportBodyNew"></tbody>
-                </table>
+    <section id="memberReportPage" class="full-page-viewer" role="dialog" aria-modal="true" aria-labelledby="memberReportDialogTitle" hidden>
+        <div class="member-report-bar">
+            <div class="member-report-bar-inner">
+                <h2 id="memberReportDialogTitle">회원 명부 내보내기</h2>
+                <div class="member-report-tools">
+                    <button type="button" class="member-report-primary" id="memberReportPng" onclick="saveMemberReportImage()">고화질 이미지</button>
+                    <button type="button" onclick="exportTableToExcel('memReportTable', '회원명부')">엑셀</button>
+                    <button type="button" onclick="window.print()">인쇄 · PDF</button>
+                    <button type="button" onclick="closeMemberReport()">닫기</button>
+                </div>
+                <p class="member-report-progress" id="memberReportProgress" role="status"></p>
             </div>
         </div>
-        
-        <div style="position:fixed; bottom:20px; left:0; right:0; text-align:center; pointer-events:none; z-index:9999;">
-            <button class="big-action-btn" onclick="captureElement('memReportCapture', '회원명부')">📸 이미지 저장</button>
-            <button class="big-action-btn" onclick="exportTableToExcel('memReportTable', '회원명부')" style="background:#27ae60;">📊 엑셀 저장</button>
+        <div class="member-report-scroll" id="memberReportScroll">
+            <div class="member-report-paper" id="memReportCapture">
+                <div class="member-report-heading">
+                    <h3 id="memberReportTitle">모던 테니스 회원 명부</h3>
+                    <p id="memReportDate"></p>
+                </div>
+                <p class="member-report-narrow-note">표를 좌우로 밀어 모든 열을 볼 수 있어요. 저장 파일에는 전체 표가 담깁니다.</p>
+                <div class="member-report-table-wrap">
+                    <table id="memReportTable" class="member-report-table" aria-labelledby="memberReportTitle">
+                        <colgroup>
+                            <col style="width:5%"><col style="width:14%"><col style="width:15%"><col style="width:19%">
+                            <col style="width:12%"><col style="width:12%"><col style="width:13%"><col style="width:10%">
+                        </colgroup>
+                        <thead><tr>
+                            <th scope="col">번호</th><th scope="col">이름</th><th scope="col">직책</th><th scope="col">구분</th>
+                            <th scope="col">납부액</th><th scope="col">미납액</th><th scope="col">찬조금</th><th scope="col">최종 납부</th>
+                        </tr></thead>
+                        <tbody id="memReportBodyNew"></tbody>
+                        <tfoot id="memReportTotals"></tfoot>
+                    </table>
+                </div>
+            </div>
         </div>
-    </div>
+    </section>
 
     <div id="page-members" class="page">
         <div class="section-header">
@@ -1700,6 +1705,7 @@ th:first-child, td:first-child {
 </div>
 
 <script type="module">
+    import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -4629,36 +4635,66 @@ function checkRoleMatch(memberRole, groupKey) {
         if (e.target.matches('.mem-chk')) checkBulkBtnVisibility();
     });
 
-    // [2] 회원명부 저장 뷰어 (이미지/엑셀)
+    // Export the current roster selection and ordering without adding private history.
+    let memberReportOpener;
     window.openMemberReport = () => {
-         const metaViewport = document.querySelector('meta[name="viewport"]');
-         if (metaViewport) metaViewport.setAttribute('content', 'width=1024, user-scalable=yes'); 
-        const area = document.getElementById('memReportBodyNew');
-        document.getElementById('memReportDate').innerText = `기준일: ${formatKoreaDateText()}`;
-
-        let html = '';
+        const viewer = document.getElementById('memberReportPage');
+        memberReportOpener = document.activeElement;
         const metrics = buildMemberViewMetrics();
         const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
-
+        const today = formatKoreaISODate();
+        document.getElementById('memReportDate').textContent = `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명`;
+        const money = (amount, emphasis = '') => `<td class="report-money${emphasis}">${formatStandard(amount)}</td>`;
         let sumDues = 0, sumUnpaid = 0, sumDon = 0;
-        list.forEach((m, i) => {
-            const sums = metrics.get(m); const unpaidInfo = sums.unpaid; const lpIdx = sums.lastPaid;
-            sumDues += sums.dues; sumUnpaid += unpaidInfo.amount; sumDon += sums.donation;
-            html += `<tr><td>${i+1}</td><td style="font-weight:bold;">${m.name}</td><td>${m.role || '-'}${sums.waived ? ' · 회비 면제' : ''}</td><td>${escapeHtmlText(m.status)}${lifecycleInfoHtml(m,formatKoreaISODate())}</td><td class="money" style="color:blue;">${formatStandard(sums.dues)}</td><td class="money" style="color:red;">${formatStandard(unpaidInfo.amount)}</td><td class="money" style="color:green;">${formatStandard(sums.donation)}</td><td>${lpIdx === -1 ? '-' : (lpIdx+1) + '월'}</td></tr>`;
-        });
-        html += `<tr style="background:#e3f2fd; font-weight:800; border-top:2px solid #666;"><td colspan="4" style="text-align:center;">전체 합계 (${list.length}명)</td><td class="money" style="color:blue;">${formatStandard(sumDues)}</td><td class="money" style="color:red;">${formatStandard(sumUnpaid)}</td><td class="money" style="color:green;">${formatStandard(sumDon)}</td><td></td></tr>`;
-
-        area.innerHTML = html;
-        const table = area.closest('table'); if(table) table.id = 'memReportTable';
-        document.getElementById('memberReportPage').style.display = 'block';
-    }
-
-    // [3] 회원명부 뷰어 닫기
+        const rows = list.map((m, i) => {
+            const sums = metrics.get(m), unpaid = sums.unpaid.amount;
+            sumDues += sums.dues; sumUnpaid += unpaid; sumDon += sums.donation;
+            const detail = memberLifecycleLines(m,today).map(line=>`<span class="report-detail">${escapeHtmlText(line)}</span>`).join('');
+            return `<tr><td>${i+1}</td><td class="report-person report-name">${escapeHtmlText(m.name)}</td>
+                <td class="report-person">${escapeHtmlText(m.role || '—')}${sums.waived ? '<span class="report-detail">회비 면제</span>' : ''}</td>
+                <td class="report-person">${escapeHtmlText(m.status)}${detail}</td>
+                ${money(sums.dues)}${money(unpaid,unpaid>0?' report-overdue':'')}${money(sums.donation)}
+                <td>${sums.lastPaid === -1 ? '—' : (sums.lastPaid+1) + '월'}</td></tr>`;
+        }).join('');
+        document.getElementById('memReportBodyNew').innerHTML = rows || '<tr><td colspan="8">조건에 맞는 회원이 없습니다.</td></tr>';
+        document.getElementById('memReportTotals').innerHTML = `<tr><th scope="row" colspan="4">표시 회원 합계 (${list.length}명)</th>${money(sumDues)}${money(sumUnpaid,sumUnpaid>0?' report-overdue':'')}${money(sumDon)}<td></td></tr>`;
+        viewer.hidden = false;
+        viewer.parentElement.classList.add('member-report-root');
+        document.body.classList.add('member-report-open');
+        document.getElementById('memberReportScroll').scrollTop = 0;
+        viewer.querySelector('.member-report-table-wrap').scrollLeft = 0;
+        document.getElementById('memberReportProgress').textContent = '';
+        document.getElementById('memberReportPng').focus({preventScroll:true});
+    };
     window.closeMemberReport = () => {
-        document.getElementById('memberReportPage').style.display = 'none';
-        const metaViewport = document.querySelector('meta[name="viewport"]');
-        if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
-    }
+        const viewer = document.getElementById('memberReportPage');
+        viewer.hidden = true;
+        viewer.parentElement.classList.remove('member-report-root');
+        document.body.classList.remove('member-report-open');
+        memberReportOpener?.focus({preventScroll:true});
+    };
+    document.getElementById('memberReportPage').addEventListener('keydown',event=>{
+        if(event.key === 'Escape') { event.preventDefault(); closeMemberReport(); }
+    });
+    window.saveMemberReportImage = async () => {
+        const button = document.getElementById('memberReportPng');
+        const status = document.getElementById('memberReportProgress');
+        if (button.disabled || document.getElementById('memberReportPage').hidden) return;
+        button.disabled = true;
+        status.textContent = '저장 중…';
+        try {
+            await saveMemberReportPng({
+                table:document.getElementById('memReportTable'),
+                title:document.getElementById('memberReportTitle').textContent,
+                subtitle:document.getElementById('memReportDate').textContent,
+                filename:`회원명부_${formatKoreaFileDate()}.png`
+            });
+            status.textContent = 'PNG 다운로드를 시작했습니다.';
+        } catch (error) {
+            console.error('member report PNG:',error);
+            status.textContent = '이미지를 저장하지 못했습니다. 다시 시도해 주세요.';
+        } finally { button.disabled = false; }
+    };
 
     window.toggleAllMemCheck = (source) => { document.querySelectorAll('.mem-chk').forEach(chk => chk.checked = source.checked); checkBulkBtnVisibility(); }
     window.checkBulkBtnVisibility = () => {
@@ -6956,7 +6992,7 @@ window.uploadReceipt = async () => {
             el.style.width = '210mm';
 
             // ✅ 전체 이미지 저장 공통 고화질 처리
-            // - 결산통계보고서 / 감사승인보고서 / 회원명부 등 captureElement를 쓰는 모든 저장 버튼에 적용
+            // - 결산통계보고서 / 감사승인보고서 등 captureElement를 쓰는 모든 저장 버튼에 적용
             // - 화면 크기와 관계없이 최소 4배 배율로 저장
             // - A4 300dpi 폭(약 3508px)에 가깝게 자동 보정
             const targetA4WidthPx = 3508;
