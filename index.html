@@ -748,7 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_popup">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_weekend">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -1715,7 +1715,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
-    import { ledgerMonth, renderLedgerCalendar, openLedgerDay } from './ledger-calendar.mjs?v=20261217_popup';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday } from './ledger-calendar.mjs?v=20261217_weekend';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -1732,7 +1732,7 @@ th:first-child, td:first-child {
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
     import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref, set, get, push, onValue, remove, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref, set, get, push, onValue, remove, update, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
    const firebaseConfig = {
   apiKey: "AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",
@@ -1964,7 +1964,7 @@ window.toggleExcludeInactive = (el) => {
 
     function isHoliday(yyyy_mm_dd) {
         const mm_dd = yyyy_mm_dd.substring(5);
-        return FIXED_HOLIDAYS.includes(mm_dd) || SPECIFIC_HOLIDAYS.includes(yyyy_mm_dd);
+        return yyyy_mm_dd.slice(0,4)>='2026' ? !!koreaLedgerHoliday(yyyy_mm_dd) : FIXED_HOLIDAYS.includes(mm_dd) || SPECIFIC_HOLIDAYS.includes(yyyy_mm_dd);
     }
 
 // [수정] 자연스러운 뒤로가기 로직 (모달 닫기 -> 메인 탭 -> 종료)
@@ -3600,7 +3600,35 @@ window.setLedgerFutureVisibility = (include) => {
     renderLedger();
 };
 
-let ledgerCalendarMonth=null, ledgerSelectedDay=null;
+let ledgerCalendarMonth=null, ledgerSelectedDay=null, ledgerShowBirthdays=false;
+
+async function saveLedgerCalendarEvent(date,rawTitle){
+    const uid=auth.currentUser?.uid;
+    if(!uid||!window.isAdmin)throw Error('일정 등록은 관리자 또는 총무만 할 수 있습니다.');
+    const title=String(rawTitle||'').trim();
+    const month=date.slice(0,7), day=Number(date.slice(8));
+    const [year,mon]=month.split('-').map(Number);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!ledgerMonth(month)||day<1||day>new Date(Date.UTC(year,mon,0)).getUTCDate()||!title||title.length>100)
+        throw Error('날짜와 일정 이름(100자 이내)을 확인해 주세요.');
+    const stamp=Date.now();
+    try{
+        const result=await runTransaction(ref(db,CLUB_ROOT+'/events'),old=>{
+            const rows=(Array.isArray(old)?old:Object.values(old||{})).filter(Boolean);
+            let id=stamp;
+            while(rows.some(e=>String(e.id)===String(id)))id++;
+            return [...rows,{id,date,title}];
+        },{applyLocally:false});
+        if(!result.committed)throw Error();
+        if(auth.currentUser?.uid!==uid)return;
+        window.events=(Array.isArray(result.snapshot.val())?result.snapshot.val():Object.values(result.snapshot.val()||{})).filter(Boolean);
+        cacheCurrentData();
+        scheduleAutoRestorePoint('일정 변경 후');
+        renderCalendar();
+        renderLedger();
+    }catch{
+        throw Error('일정을 저장하지 못했습니다. 권한과 인터넷 연결을 확인해 주세요.');
+    }
+}
 
 window.renderLedger = () => {
     const list = document.getElementById('ledgerList');
@@ -3632,6 +3660,9 @@ window.renderLedger = () => {
         const calendarRows=matched.filter(t=>String(t.date||'').slice(0,7)===ledgerCalendarMonth && receiptStatusMatches(t));
         const schedules=Array.isArray(window.events)?window.events:Object.values(window.events||{});
         renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:calendarRows,schedules,today,selected:ledgerSelectedDay,
+            birthdays:ledgerShowBirthdays?calendarBirthdays(ledgerCalendarMonth,visibleRoster(window.members)):[],
+            showBirthdays:ledgerShowBirthdays,
+            onBirthdays:show=>{ledgerShowBirthdays=show;renderLedger();},
             onMonth:(month,day=null)=>{
                 if(!ledgerMonth(month))return;
                 ledgerCalendarMonth=month;ledgerSelectedDay=day;
@@ -3642,7 +3673,8 @@ window.renderLedger = () => {
                 renderLedger();
                 if(dayDialog)openLedgerDay(dayDialog,{day,
                     rows:calendarRows.filter(t=>t.date===day.date).sort(compareLedgerNewestFirst),
-                    balances,readPhotos:id=>getAllReceiptsForTransaction(id).flatMap(receiptPhotos)});
+                    balances,readPhotos:id=>getAllReceiptsForTransaction(id).flatMap(receiptPhotos),
+                    saveSchedule:window.isAdmin?saveLedgerCalendarEvent:null});
             }
         });
     }
@@ -4955,10 +4987,16 @@ window.saveFeeSettings = () => {
     
     window.changeMonth = (d) => { window.curCalDate.setMonth(window.curCalDate.getMonth()+d); renderCalendar(); }
     window.openEventModal = (date) => { document.getElementById('eventModal').style.display='flex'; document.getElementById('eventDateDisplay').innerText = date; document.getElementById('eventDateVal').value = date; document.getElementById('eventInput').value = ''; renderDayEvents(date); }
-    window.addEvent = () => {
+    window.addEvent = async () => {
         if(!window.isAdmin) return;
         const date = document.getElementById('eventDateVal').value; const title = document.getElementById('eventInput').value;
-        if(!title) return; window.events.push({ id:Date.now(), date, title }); saveToFirebase(); document.getElementById('eventInput').value=''; renderDayEvents(date); renderCalendar(); renderLedger();
+        if(!title.trim())return;
+        const input=document.getElementById('eventInput');
+        if(input.readOnly)return;
+        input.readOnly=true;
+        try{await saveLedgerCalendarEvent(date,title);input.value='';renderDayEvents(date);}
+        catch(e){alert(e.message);}
+        finally{input.readOnly=false;}
     }
 // window.addEvent 바로 아래에 이 함수를 넣어주세요
 window.deleteEvent = (id) => { 
@@ -5055,8 +5093,8 @@ const mmdd = date.substring(5);
 
         d.innerHTML = `
             <div style="flex:1;">
-                <span style="font-weight:800; color:${dateColor}; margin-right:10px; font-size:0.85rem;">${e.date} (${dayName})</span> 
-                <span style="font-weight:600; color:${e.isBirthday ? '#d63031' : '#333'};">${e.title}</span>
+                <span style="font-weight:800; color:${dateColor}; margin-right:10px; font-size:0.85rem;">${escapeHtmlText(e.date)} (${dayName})</span>
+                <span style="font-weight:600; color:${e.isBirthday ? '#d63031' : '#333'};">${escapeHtmlText(e.title)}</span>
             </div>`;
         
         if(!e.isBirthday) d.onclick = () => openEventModal(e.date);
