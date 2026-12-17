@@ -749,8 +749,9 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_scope">
+    <link rel="stylesheet" href="./ledger-filters.css?v=20261217">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
-    <script defer src="./ui-polish.js?v=20261216_01"></script>
+    <script defer src="./ui-polish.js?v=20261217_ledgerfilters"></script>
 </head>
 <body>
 
@@ -814,6 +815,7 @@ th:first-child, td:first-child {
         <div class="section-header">
             <div class="section-title"><span>거래 내역</span></div>
             <div style="display:flex; gap:5px; flex-wrap:wrap; justify-content:flex-end;">
+                <button type="button" class="btn-sub ledger-filter-shortcut" aria-controls="ledgerFilters" onclick="openLedgerFilters()">검색·필터 ↓</button>
                 <button class="btn-sub admin-only" style="background:#fff7e6; color:#a75b00; border:1px solid #ffd59a;" onclick="openMonthEndCheck()">✅ 월말점검</button>
                 <button class="btn-sub admin-only" style="background:#f4efff; color:#6c5ce7; border:1px solid #d8ccff;" onclick="openChangeHistory()">🕘 변경이력</button>
                 <button class="btn-sub" style="background:#fff; color:var(--primary); border:1px solid var(--primary);" onclick="goTab('report')">📊 결산및 감사보고</button>
@@ -905,20 +907,27 @@ th:first-child, td:first-child {
             </section>
         </div>
 
-        <div class="filter-container">
-            <label class="filter-label">내용 검색</label>
+        <section class="filter-container ledger-filters" id="ledgerFilters" aria-labelledby="ledgerFiltersTitle">
+            <div class="ledger-filter-head">
+                <div>
+                    <h3 id="ledgerFiltersTitle" tabindex="-1">장부 검색·필터</h3>
+                    <p>월, 항목, 영수증 상태를 고르면 장부와 달력에 함께 적용됩니다.</p>
+                </div>
+                <button type="button" class="ledger-filter-reset" onclick="resetLedgerFilters()">초기화</button>
+            </div>
+            <label class="filter-label" for="ledgerSearch">내용 검색</label>
             <div class="ledger-search-box">
                 <span class="ledger-search-icon">🔎</span>
                 <input type="search" id="ledgerSearch" placeholder="이름·내용·항목·금액 검색" autocomplete="off" oninput="onLedgerSearchInput()">
                 <button type="button" class="ledger-search-clear" id="ledgerSearchClear" onclick="clearLedgerSearch()" aria-label="검색어 지우기">×</button>
             </div>
-            <label class="filter-label">영수증 상태</label>
-            <div class="chip-group" id="receiptStatusChips">
-                <button class="filter-chip active" onclick="toggleReceiptStatus(this, 'all')">전체</button>
-                <button class="filter-chip" id="receiptMissingChip" onclick="toggleReceiptStatus(this, 'missing')">🧾 미등록</button>
-                <button class="filter-chip" id="receiptDoneChip" onclick="toggleReceiptStatus(this, 'done')">✅ 등록완료</button>
-                <button class="filter-chip" id="receiptOmittedChip" onclick="toggleReceiptStatus(this, 'omitted')">첨부 생략</button>
+            <div class="ledger-applied" role="status">
+                <strong>적용 중</strong>
+                <span id="ledgerFilterPeriod"></span><span id="ledgerFilterCategory"></span><span id="ledgerFilterReceipt"></span>
+                <span id="ledgerFilterQuery" hidden></span><span id="ledgerFilterCount"></span>
             </div>
+            <details id="ledgerFilterOptions" open>
+                <summary>월 · 항목 · 영수증 필터 <span aria-hidden="true" class="ledger-filter-open-label">열기 ▾</span><span aria-hidden="true" class="ledger-filter-close-label">접기 ▴</span></summary>
             <div class="ledger-period-control">
                 <span class="filter-label" id="ledgerMonthLabel">월 선택 · 복수 가능</span>
                 <select id="ledgerFilterYear" aria-label="장부 월 필터 연도" onchange="setLedgerFilterYear(this.value)"></select>
@@ -926,13 +935,21 @@ th:first-child, td:first-child {
             <div class="chip-group" id="monthChips" role="group" aria-labelledby="ledgerMonthLabel">
                 <button type="button" class="filter-chip" data-month="all" onclick="toggleMonth(this, 'all')">전체 기간</button>
             </div>
-            <label class="filter-label" style="margin-top:10px;">항목 선택</label>
-            <div class="chip-group" id="catChips">
-                <button class="filter-chip active" onclick="toggleCat(this, 'all')">전체</button>
-                <button class="filter-chip group-btn" onclick="toggleCat(this, 'income_all')">수입 전체</button>
-                <button class="filter-chip group-btn" style="color:var(--expense); background:#ffebee; border-color:#ffcdd2;" onclick="toggleCat(this, 'expense_all')">지출 전체</button>
+            <span class="filter-label" id="ledgerCategoryLabel">항목 선택</span>
+            <div class="chip-group" id="catChips" role="group" aria-labelledby="ledgerCategoryLabel">
+                <button type="button" class="filter-chip active" data-category="all" onclick="toggleCat(this, 'all')">전체</button>
+                <button type="button" class="filter-chip group-btn" data-category="income_all" onclick="toggleCat(this, 'income_all')">수입 전체</button>
+                <button type="button" class="filter-chip group-btn" data-category="expense_all" onclick="toggleCat(this, 'expense_all')">지출 전체</button>
             </div>
-        </div>
+            <span class="filter-label" id="ledgerReceiptLabel">영수증 상태</span>
+            <div class="chip-group" id="receiptStatusChips" role="group" aria-labelledby="ledgerReceiptLabel">
+                <button type="button" class="filter-chip active" data-receipt="all" onclick="toggleReceiptStatus(this, 'all')">전체</button>
+                <button type="button" class="filter-chip" data-receipt="missing" id="receiptMissingChip" onclick="toggleReceiptStatus(this, 'missing')">🧾 미등록</button>
+                <button type="button" class="filter-chip" data-receipt="done" id="receiptDoneChip" onclick="toggleReceiptStatus(this, 'done')">✅ 등록완료</button>
+                <button type="button" class="filter-chip" data-receipt="omitted" id="receiptOmittedChip" onclick="toggleReceiptStatus(this, 'omitted')">첨부 생략</button>
+            </div>
+            </details>
+        </section>
 
         <details class="lc-panel" id="ledgerCalendarPanel" open>
             <summary><span><strong>장부 달력</strong><small>수입 · 지출 · 일정</small></span><span class="lc-fold-label" aria-hidden="true"><span class="lc-close-label">접기 ▴</span><span class="lc-open-label">펼치기 ▾</span></span></summary>
@@ -3531,11 +3548,36 @@ window.addTrans = async () => {
         }
 
         const cCon = document.getElementById('catChips');
-        [...CATS.income, ...CATS.expense].forEach(c => {
-            const btn = document.createElement('button'); btn.className = 'filter-chip'; btn.innerText = c;
+        cCon.querySelectorAll('[data-generated-category]').forEach(button=>button.remove());
+        [...new Set([...CATS.income, ...CATS.expense])].forEach(c => {
+            const btn = document.createElement('button'); btn.type='button'; btn.className = 'filter-chip'; btn.textContent = c;
+            btn.dataset.category=c;btn.dataset.generatedCategory='';
             btn.onclick = () => toggleCat(btn, c); cCon.appendChild(btn);
         });
     }
+
+    window.openLedgerFilters = () => {
+        const panel=document.getElementById('ledgerFilters');
+        const options=document.getElementById('ledgerFilterOptions');
+        if(options)options.open=true;
+        panel?.scrollIntoView({block:'start'});
+        document.getElementById('ledgerFiltersTitle')?.focus({preventScroll:true});
+    };
+
+    window.resetLedgerFilters = () => {
+        ledgerCalendarMonth=formatKoreaISODate().slice(0,7);
+        ledgerSelectedDay=null;
+        window.selectedMonths=new Set([ledgerCalendarMonth]);
+        window.selectedCats=new Set(['all']);
+        window.receiptStatusFilter='all';
+        window.ledgerIncludeFuture=false;
+        const search=document.getElementById('ledgerSearch');
+        if(search)search.value='';
+        const clear=document.getElementById('ledgerSearchClear');
+        if(clear)clear.style.display='none';
+        window.curLedgerPage=1;
+        renderLedger();
+    };
 
     window.toggleReceiptStatus = (btn, val) => {
         window.receiptStatusFilter = val || 'all';
@@ -3742,6 +3784,34 @@ window.renderLedger = () => {
     if (futureLabel) futureLabel.textContent = `미래 날짜 ${futureCount}건 포함`;
     const visible = hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
     visible.sort(compareLedgerNewestFirst);
+    if(document.getElementById('ledgerFilters')){
+        const category=[...window.selectedCats];
+        const state=window.receiptStatusFilter||'all';
+        const allCats=window.selectedCats.has('all');
+        const incomeSet=CATS.income.length>0 && CATS.income.every(c=>window.selectedCats.has(c));
+        const expenseSet=CATS.expense.length>0 && CATS.expense.every(c=>window.selectedCats.has(c));
+        const describeCats=allCats?'전체 항목':
+            (incomeSet&&category.every(c=>CATS.income.includes(c)))?'수입 전체':
+            (expenseSet&&category.every(c=>CATS.expense.includes(c)))?'지출 전체':
+            category.slice(0,2).join(' · ')+(category.length>2?' 외 '+(category.length-2)+'개':'');
+        const put=(id,text)=>{
+            const node=document.getElementById(id);
+            if(node&&node.textContent!==text)node.textContent=text;
+        };
+        put('ledgerFilterPeriod',ledgerPeriodLabel(scopeMonths));
+        put('ledgerFilterCategory',describeCats);
+        put('ledgerFilterReceipt',({'missing':'영수증 미등록','done':'영수증 등록완료','omitted':'영수증 첨부 생략'})[state]||'영수증 전체');
+        const query=document.getElementById('ledgerFilterQuery');
+        if(query){query.hidden=!searchRaw;put('ledgerFilterQuery','검색: '+searchEl.value.trim());}
+        put('ledgerFilterCount','장부 '+visible.length+'건');
+        document.querySelectorAll('#catChips [data-category],#receiptStatusChips [data-receipt]').forEach(button=>{
+            const key=button.dataset.category;
+            const checked=key===undefined ? state===button.dataset.receipt :
+                key==='all' ? allCats : key==='income_all' ? incomeSet : key==='expense_all' ? expenseSet : window.selectedCats.has(key);
+            button.classList.toggle('active',checked);
+            button.setAttribute('aria-pressed',String(checked));
+        });
+    }
 
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
 

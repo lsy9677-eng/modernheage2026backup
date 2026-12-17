@@ -13,8 +13,9 @@ try {
  for(const width of [320,390,1100]){
  const page=await browser.newPage({viewport:{width,height:740}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setContent('<meta charset=utf-8><style>'+readFileSync('ledger-calendar.css','utf8')+'</style>'+
-    take('        <div class="filter-container">','    <div id="page-report"')+
+ await page.setContent('<meta charset=utf-8><style>'+['ledger-calendar.css','ledger-filters.css','ui-polish.css'].map(f=>readFileSync(f,'utf8')).join('\n')+'</style>'+
+    take('    <div id="page-ledger"','        <div id="backupHealthBar"')+
+    take('        <section class="filter-container ledger-filters"','    <div id="page-report"')+
     take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">'));
  await page.addScriptTag({content:modules+`
    const ITEMS_PER_PAGE=30;
@@ -52,6 +53,14 @@ try {
    const receiptPhotos=receipt=>receipt.images;
    window.onLedgerSearchInput=()=>renderLedger();
  `+take('    function createFilterChips()','    // --- 회원 명부 ---')+'\ncreateFilterChips();renderLedger();'});
+ await page.addScriptTag({content:readFileSync('ui-polish.js','utf8')});
+ assert.equal(await page.getByRole('heading',{name:'장부 검색·필터',exact:true}).isVisible(),true);
+ assert.equal(await page.locator('#ledgerFilterOptions').evaluate(el=>el.open),true);
+ await page.locator('#ledgerFilterOptions > summary').click();
+ assert.equal(await page.getByRole('group',{name:'월 선택 · 복수 가능'}).isVisible(),false);
+ await page.getByRole('button',{name:'검색·필터 ↓',exact:true}).click();
+ assert.equal(await page.getByRole('group',{name:'월 선택 · 복수 가능'}).isVisible(),true);
+ assert.equal(await page.locator('#ledgerFilterPeriod').textContent(),'전체 기간');
  assert.equal(await page.locator('#ledgerCalendar').isVisible(),true);
  assert.equal(await page.locator('#ledgerListCard').isVisible(),true);
  assert.equal(await page.getByText('예정 대관',{exact:false}).count(),0);
@@ -151,6 +160,16 @@ try {
  assert.equal(await page.locator('#ledgerList .trans-item').count(),0);
  await chip('전체 기간').click();
  assert.equal(await page.locator('#ledgerListScope').textContent(),'장부 · 전체 기간 합계');
+ assert.equal(await page.locator('#ledgerFilterCategory').textContent(),'지출 전체');
+ assert.equal(await page.locator('#ledgerFilterQuery').textContent(),'검색: 대여');
+ assert.equal(await page.locator('#ledgerFilterCount').textContent(),'장부 1건');
+ await page.getByRole('button',{name:'초기화',exact:true}).click();
+ assert.equal(await page.locator('#ledgerFilterPeriod').textContent(),'2026년 12월');
+ assert.equal(await page.locator('#ledgerFilterCategory').textContent(),'전체 항목');
+ assert.equal(await page.locator('#ledgerFilterQuery').isVisible(),false);
+ assert.equal(await page.locator('#ledgerFilterCount').textContent(),'장부 3건');
+ assert.equal(await chip('12월').getAttribute('aria-pressed'),'true');
+ assert.equal(await page.locator('#receiptStatusChips [data-receipt="all"]').getAttribute('aria-pressed'),'true');
  assert.deepEqual(errors,[]);
  await page.close();
  }

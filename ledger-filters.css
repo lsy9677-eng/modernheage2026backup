@@ -1,0 +1,21 @@
+#page-ledger .ledger-filter-shortcut { background:#174276; color:white; border:1px solid #174276; min-height:38px; font-weight:750; }
+#page-ledger .ledger-filters { border:1px solid #a1bad7; border-top:4px solid #174276; border-radius:14px; background:#f7faff; padding:14px 15px; scroll-margin-top:16px; }
+.ledger-filter-head { display:flex; align-items:flex-start; justify-content:space-between; gap:9px; margin-bottom:11px; }
+.ledger-filter-head h3 { font-size:1.12rem; color:#16375d; margin:0; }
+.ledger-filter-head h3:focus { outline:none; }
+.ledger-filter-head p { margin:4px 0 0; color:#465c76; font-size:.8rem; line-height:1.4; word-break:keep-all; }
+.ledger-filter-reset { background:white; color:#21466e; border:1px solid #a7bdd7; font:inherit; font-weight:700; font-size:.8rem; padding:5px 10px; min-height:36px; border-radius:8px; cursor:pointer; flex:none; }
+.ledger-filters .ledger-search-box input { background:white; border-color:#8eaaca; min-height:40px; }
+.ledger-applied { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:0 0 10px; color:#234c79; }
+.ledger-applied strong { font-size:.78rem; }
+.ledger-applied span { border:1px solid #d0ddeb; border-radius:6px; background:#eaf3ff; color:#254a72; padding:3px 6px; font-size:.75rem; overflow-wrap:anywhere; max-width:100%; }
+.ledger-applied #ledgerFilterCount { background:white; font-weight:800; }
+#ledgerFilterOptions > summary { display:flex; align-items:center; justify-content:space-between; gap:6px; cursor:pointer; min-height:36px; border-radius:8px; padding:5px 9px; border:1px solid #9bb4d0; background:#e9f3ff; color:#163f6e; font-size:.86rem; font-weight:800; list-style:none; }
+#ledgerFilterOptions > summary::-webkit-details-marker { display:none; }
+#ledgerFilterOptions[open] .ledger-filter-open-label,#ledgerFilterOptions:not([open]) .ledger-filter-close-label { display:none; }
+#ledgerFilters .filter-label { display:block; font-size:.8rem; color:#294a70; font-weight:800; margin:8px 0 4px; }
+#ledgerFilters #monthChips { flex-wrap:wrap !important; overflow:visible; }
+#ledgerFilters .filter-chip { background:white; color:#294769; border:1px solid #c5d5e7; padding:6px 8px; min-height:33px; border-radius:7px; box-shadow:none; white-space:nowrap; }
+#ledgerFilters .filter-chip.active { background:#194777; color:white; border-color:#194777; transform:none; font-weight:750; }
+#ledgerFilters .filter-chip.active::before { content:""; display:inline-block; width:4px; height:8px; margin:0 5px 2px 0; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(42deg); }
+#ledgerFilters .filter-chip:focus-visible,#ledgerFilterOptions > summary:focus-visible,.ledger-filter-reset:focus-visible { outline:2px solid #1e4b87; outline-offset:2px; }
