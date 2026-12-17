@@ -42,7 +42,7 @@ test('invalid or missing records do not fabricate a balance',()=>{
 test('ledger renders income on the left, expenses in the middle and balance last without moving receipt actions',async()=>{
     const vm=await import('node:vm');
     const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-    const code=html.slice(html.indexOf('let ledgerViewMode='),html.indexOf('window.goLedgerPage ='));
+    const code=html.slice(html.indexOf('let ledgerCalendarMonth='),html.indexOf('window.goLedgerPage ='));
     const a={...row(1,'2026-01-01','income',80000,'회비'),desc:'수입 예시'};
     const b={...row(2,'2026-01-02','expense',20000,'기타지출'),desc:'지출 예시'};
     const types=[];

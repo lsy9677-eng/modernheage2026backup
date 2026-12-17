@@ -748,7 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_popup">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
 </head>
@@ -931,14 +931,11 @@ th:first-child, td:first-child {
             </div>
         </div>
 
-        <div class="ledger-view-options" role="group" aria-label="장부 보기 방식">
-            <button type="button" id="ledgerViewList" aria-pressed="true" onclick="setLedgerView('list')">목록</button>
-            <button type="button" id="ledgerViewCalendar" aria-pressed="false" onclick="setLedgerView('calendar')">달력</button>
-        </div>
-        <p id="ledgerCalendarSummaryLabel" class="lc-guide" hidden></p>
+        <details class="lc-panel" id="ledgerCalendarPanel" open>
+            <summary><span><strong>장부 달력</strong><small>수입 · 지출 · 일정</small></span><span class="lc-fold-label" aria-hidden="true"><span class="lc-close-label">접기 ▴</span><span class="lc-open-label">펼치기 ▾</span></span></summary>
+            <section id="ledgerCalendar" aria-label="월별 장부와 일정"></section>
+        </details>
         <div class="ledger-summary-box" id="ledgerSummary"></div>
-        <section id="ledgerCalendar" aria-label="장부 달력" hidden></section>
-        <h3 id="ledgerDayHeading" tabindex="-1" hidden></h3>
         <div class="ledger-list-order" id="ledgerListOrder">
             <span>거래일 최신순</span>
             <label id="ledgerFutureOption" hidden>
@@ -1559,6 +1556,11 @@ th:first-child, td:first-child {
         </div>
     </dialog>
 
+    <dialog id="ledgerDayDialog" aria-labelledby="ledgerDayTitle">
+        <header><h3 id="ledgerDayTitle">날짜별 내역</h3><form method="dialog"><button type="submit" autofocus>닫기</button></form></header>
+        <div id="ledgerDayContent"></div>
+    </dialog>
+
     <div class="modal-wrap" id="imgModal">
         <div class="modal" style="background:transparent; box-shadow:none; text-align:center;">
             <div id="receiptViewPages" hidden style="margin-bottom:8px;color:white">
@@ -1713,7 +1715,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
-    import { ledgerMonth, renderLedgerCalendar } from './ledger-calendar.mjs?v=20261217';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay } from './ledger-calendar.mjs?v=20261217_popup';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -2093,6 +2095,7 @@ window.onload = () => {
             stops.forEach(stop => stop()); stops = [];
             Object.keys(clubData).forEach(key => delete clubData[key]); loadedClubKeys.clear();
             window.trans = []; window.members = []; window.receipts = []; window.events = [];
+            document.getElementById('ledgerDayDialog')?.close();
             duesExemptions = {}; duesExemptionsReady = false; duesExemptionsSettled = false;
             window.settings = {}; window.auditState = {}; window.auditDataReady = false;
             window.accountMembersLoaded = false;
@@ -3597,40 +3600,14 @@ window.setLedgerFutureVisibility = (include) => {
     renderLedger();
 };
 
-let ledgerViewMode='list', ledgerCalendarMonth=null, ledgerSelectedDay=null;
-window.setLedgerView = mode => {
-    if(!['list','calendar'].includes(mode)||ledgerViewMode===mode)return;
-    ledgerViewMode=mode;
-    if(mode==='calendar'&&!ledgerCalendarMonth){
-        const today=formatKoreaISODate();
-        const picked=[...window.selectedMonths].filter(x=>/^(0[1-9]|1[0-2])$/.test(x));
-        ledgerCalendarMonth=picked.length===1?today.slice(0,4)+'-'+picked[0]:today.slice(0,7);
-    }
-    renderLedger();
-};
+let ledgerCalendarMonth=null, ledgerSelectedDay=null;
 
 window.renderLedger = () => {
-    const list = document.getElementById('ledgerList'); 
+    const list = document.getElementById('ledgerList');
     if (!list) return;
     list.innerHTML = '';
-    const calendar=ledgerViewMode==='calendar';
     const calendarRoot=document.getElementById('ledgerCalendar');
-    const dayHeading=document.getElementById('ledgerDayHeading');
-    const listCard=document.getElementById('ledgerListCard');
-    document.getElementById('ledgerViewList')?.setAttribute('aria-pressed',String(!calendar));
-    document.getElementById('ledgerViewCalendar')?.setAttribute('aria-pressed',String(calendar));
-    const listOrder=document.getElementById('ledgerListOrder');
-    if(listOrder)listOrder.style.display=calendar?'none':'';
-    const monthChips=document.getElementById('monthChips');
-    if(monthChips){monthChips.style.display=calendar?'none':'';monthChips.previousElementSibling.style.display=calendar?'none':'';}
-    if(calendarRoot)calendarRoot.hidden=!calendar;
-    const calendarLabel=document.getElementById('ledgerCalendarSummaryLabel');
-    if(calendarLabel){
-        calendarLabel.hidden=!calendar;
-        if(calendar)calendarLabel.textContent=ledgerCalendarMonth.replace('-', '년 ')+ '월 합계';
-    }
-    if(dayHeading)dayHeading.hidden=!calendar||!ledgerSelectedDay;
-    if(listCard)listCard.hidden=calendar&&!ledgerSelectedDay;
+    const dayDialog=document.getElementById('ledgerDayDialog');
 
     // Use the complete ledger, not the filtered or paginated view.
     const balances = buildLedgerBalances(window.trans);
@@ -3639,16 +3616,36 @@ window.renderLedger = () => {
     const searchEl = document.getElementById('ledgerSearch');
     const searchRaw = searchEl ? searchEl.value.trim().toLowerCase() : '';
     const searchCompact = searchRaw.replace(/\s+/g, '');
-    let filtered = window.trans.filter(t => {
-        const m = String(t.date || '').split('-')[1];
-        const monthOk = calendar ? String(t.date||'').slice(0,7)===ledgerCalendarMonth : window.selectedMonths.has('all') || window.selectedMonths.has(m);
+    const matched = window.trans.filter(t => {
         const catOk = window.selectedCats.has('all') || window.selectedCats.has(t.cat);
-        if (!monthOk || !catOk) return false;
+        if (!catOk) return false;
         if (!searchRaw) return true;
         const amountText = Number(t.amt || 0).toLocaleString();
         const haystack = `${t.date || ''} ${t.desc || ''} ${t.cat || ''} ${t.type === 'income' ? '수입' : '지출'} ${t.amt || ''} ${amountText}`.toLowerCase();
         return haystack.includes(searchRaw) || haystack.replace(/\s+/g, '').includes(searchCompact);
     });
+
+    let filtered=window.selectedMonths.has('all') ? matched : matched.filter(t=>window.selectedMonths.has(String(t.date||'').split('-')[1]));
+    if(calendarRoot){
+        const today=formatKoreaISODate();
+        ledgerCalendarMonth ||= today.slice(0,7);
+        const calendarRows=matched.filter(t=>String(t.date||'').slice(0,7)===ledgerCalendarMonth && receiptStatusMatches(t));
+        const schedules=Array.isArray(window.events)?window.events:Object.values(window.events||{});
+        renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:calendarRows,schedules,today,selected:ledgerSelectedDay,
+            onMonth:(month,day=null)=>{
+                if(!ledgerMonth(month))return;
+                ledgerCalendarMonth=month;ledgerSelectedDay=day;
+                renderLedger();
+            },
+            onDay:day=>{
+                ledgerSelectedDay=day.date;
+                renderLedger();
+                if(dayDialog)openLedgerDay(dayDialog,{day,
+                    rows:calendarRows.filter(t=>t.date===day.date).sort(compareLedgerNewestFirst),
+                    balances,readPhotos:id=>getAllReceiptsForTransaction(id).flatMap(receiptPhotos)});
+            }
+        });
+    }
 
     // 영수증 상태 필터: 현재 검색/월/항목 조건 안에서 미등록·등록완료 건수를 바로 확인
     const receiptMissingCount = filtered.filter(t => t.type === 'expense' && t.receiptOmitted !== true && !getReceiptForTransaction(t.id)).length;
@@ -3660,18 +3657,20 @@ window.renderLedger = () => {
     if (doneChip) doneChip.innerText = `✅ 등록완료 ${receiptDoneCount}`;
     if (omittedChip) omittedChip.innerText = `첨부 생략 ${filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id)).length}`;
 
-    if (window.receiptStatusFilter === 'missing') {
-        filtered = filtered.filter(t => t.type === 'expense' && t.receiptOmitted !== true && !getReceiptForTransaction(t.id));
-    } else if (window.receiptStatusFilter === 'done') {
-        filtered = filtered.filter(t => t.type === 'expense' && !!getReceiptForTransaction(t.id));
-    } else if (window.receiptStatusFilter === 'omitted') {
-        filtered = filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id));
+    function receiptStatusMatches(t){
+        const state=window.receiptStatusFilter;
+        if(!['missing','done','omitted'].includes(state))return true;
+        if(t.type!=='expense')return false;
+        const linked=!!getReceiptForTransaction(t.id);
+        if(state==='done')return linked;
+        return !linked && (state==='omitted' ? t.receiptOmitted===true : t.receiptOmitted!==true);
     }
+    if(window.receiptStatusFilter&&window.receiptStatusFilter!=='all')filtered=filtered.filter(receiptStatusMatches);
 
     // Keep future dates from crowding out the latest transactions in the all-months view.
     const today = formatKoreaISODate();
     const isFuture = row => /^\d{4}-\d{2}-\d{2}$/.test(row.date || '') && row.date > today;
-    const futureCount = !calendar && window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
+    const futureCount = window.selectedMonths.has('all') ? filtered.filter(isFuture).length : 0;
     const futureOption = document.getElementById('ledgerFutureOption');
     const futureToggle = document.getElementById('ledgerFutureToggle');
     const futureLabel = document.getElementById('ledgerFutureLabel');
@@ -3679,24 +3678,7 @@ window.renderLedger = () => {
     if (futureOption) futureOption.hidden = futureCount === 0;
     if (futureToggle) futureToggle.checked = !!window.ledgerIncludeFuture;
     if (futureLabel) futureLabel.textContent = `미래 날짜 ${futureCount}건 포함`;
-    if(calendar&&calendarRoot){
-        renderLedgerCalendar(calendarRoot,{month:ledgerCalendarMonth,rows:filtered,today,selected:ledgerSelectedDay,
-            onMonth:(month,day=null)=>{
-                if(!ledgerMonth(month))return;
-                ledgerCalendarMonth=month;ledgerSelectedDay=day;
-                renderLedger();
-            },
-            onDay:day=>{
-                ledgerSelectedDay=day;
-                renderLedger();
-                dayHeading?.focus({preventScroll:true});
-                dayHeading?.scrollIntoView({block:'nearest'});
-            }
-        });
-        if(dayHeading&&ledgerSelectedDay)dayHeading.textContent=ledgerSelectedDay+' 거래 상세';
-    }
-    const visible = calendar ? filtered.filter(row=>row.date===ledgerSelectedDay) :
-        hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
+    const visible = hideFuture ? filtered.filter(row => !isFuture(row)) : filtered;
     visible.sort(compareLedgerNewestFirst);
 
     if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
@@ -3711,7 +3693,7 @@ window.renderLedger = () => {
     `;
 
     const balanceHint = document.getElementById('ledgerBalanceHint');
-    balanceHint.hidden = window.trans.length === 0 || (calendar && !ledgerSelectedDay);
+    balanceHint.hidden = window.trans.length === 0;
     balanceHint.textContent = balances === null
         ? '일부 거래의 날짜나 금액을 확인할 수 없어 거래 후 잔액을 표시하지 않습니다.'
         : '거래 후 잔액은 전체 장부 기준입니다. 같은 날짜는 등록 순서로 계산합니다.';
@@ -3719,11 +3701,10 @@ window.renderLedger = () => {
 
     // 4. 페이지네이션 및 목록 출력 (이전 답변에서 요청하신 수정/삭제 버튼 포함)
     const totalItems = visible.length;
-    if(calendar&&!ledgerSelectedDay)return;
-    const totalPages = calendar ? 1 : Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
-    if(!calendar&&window.curLedgerPage > totalPages) window.curLedgerPage = totalPages;
+    const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE) || 1;
+    if(window.curLedgerPage > totalPages) window.curLedgerPage = totalPages;
     const startIdx = (window.curLedgerPage - 1) * ITEMS_PER_PAGE;
-    const paginatedItems = calendar ? visible : visible.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    const paginatedItems = visible.slice(startIdx, startIdx + ITEMS_PER_PAGE);
 
     if(paginatedItems.length === 0) {
         list.innerHTML = hideFuture
@@ -4977,7 +4958,7 @@ window.saveFeeSettings = () => {
     window.addEvent = () => {
         if(!window.isAdmin) return;
         const date = document.getElementById('eventDateVal').value; const title = document.getElementById('eventInput').value;
-        if(!title) return; window.events.push({ id:Date.now(), date, title }); saveToFirebase(); document.getElementById('eventInput').value=''; renderDayEvents(date); renderCalendar(); 
+        if(!title) return; window.events.push({ id:Date.now(), date, title }); saveToFirebase(); document.getElementById('eventInput').value=''; renderDayEvents(date); renderCalendar(); renderLedger();
     }
 // window.addEvent 바로 아래에 이 함수를 넣어주세요
 window.deleteEvent = (id) => { 
@@ -4987,7 +4968,7 @@ window.deleteEvent = (id) => {
         saveToFirebase(); 
         const date = document.getElementById('eventDateVal').value; 
         renderDayEvents(date); 
-        renderCalendar(); 
+        renderCalendar(); renderLedger();
     } 
 }
 
