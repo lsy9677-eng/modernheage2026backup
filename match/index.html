@@ -9,6 +9,7 @@
 <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>모던 테니스매니저 [Online] 🎾</title>
+    <link rel="stylesheet" href="./team-events.css?v=20261217">
     <script>
       const APP_VERSION = "2026-08-24-member-status-groups-v1";
       (function forceUpdateOnNewVersion() {
@@ -1732,6 +1733,11 @@
     </div>
 </div>
 
+<dialog id="teamEventDialog" aria-labelledby="teamEventTitle">
+    <div class="te-head"><h2 id="teamEventTitle">팀 이벤트 대회</h2><button type="button" id="teamEventClose">닫기</button></div>
+    <div id="teamEventStatus" role="status" aria-live="polite"></div>
+    <div id="teamEventContent"></div>
+</dialog>
 <div id="page-match" class="container page-section">
     <div id="match-folders">
         <div class="card">
@@ -1739,7 +1745,8 @@
                 <span>📂 매치 기록실</span>
                 <button id="btnNewFolder" class="btn-action bg-yellow admin-only" style="width:auto; padding:6px 12px; margin:0; font-size:0.9rem;" onclick="createNewFolderMatch()">+ 새 매치</button>
             </div>
-            <div class="card-subtitle">자유로운 게스트 매치와 월례대회 공식 기록</div>
+            <div class="card-subtitle">KDK 개인전과 별도로 팀 이벤트 기록을 관리합니다.</div>
+            <button type="button" class="btn-action bg-blue" onclick="openTeamEventHistory()">팀 이벤트 대회 · 대진과 결과</button>
             <div class="folder-item folder-guest" onclick="openFolder('Guest Zone')">
                 <div style="display:flex; align-items:center;">
                     <span style="font-size:1.8rem; margin-right:10px;">🎉</span>
@@ -2243,11 +2250,12 @@
 <script type="module">
     import { projectMatchRoster, effectiveMatchTier, rosterPlayerMatches, watchRosterYear } from '../roster-policy.js?v=20261030_01';
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
-    import { getDatabase, ref, set, onValue, update, remove, get } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+    import { getDatabase, ref, set, onValue, update, remove, get, push, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import { rememberMonthlyReturn, monthlyAccountLabel } from "../monthly-login.mjs?v=20261215_match_account";
 import { sessionLogin } from "../account-directory.mjs?v=20261215_member_admin";
 import { ACCESS_ROOT, resolveRole, canManageMatch } from "../access-policy.js?v=20261215_social";
+import { installTeamEvents } from "./team-events.mjs?v=20261217";
 import { mayRecordMatchScores, scorePatch, projectGameStatistics } from "./match-score-policy.mjs?v=20261217_roles";
 import { createMemberId, isPhoneValue, privatizeMatchTree } from "../member-privacy.js?v=20261030_04";
 
@@ -3750,8 +3758,34 @@ window.deleteMatch = (e, id) => {
         });
     }
 };
-    window.createNewFolderMatch = () => { if(!window.isAdmin) return alert("관리자만"); window.currentFolder=null; goToMatchSetup(); }
-    window.createNewMatchInFolder = () => { if(window.isAdmin) goToMatchSetup(); }
+    const TEAM_EVENT_ROOT=ROOT+'teamEvents';
+    const readTeamEvents=async()=>(await get(ref(db,TEAM_EVENT_ROOT))).val()||{};
+    const teamEventUI=installTeamEvents({
+        isManager:()=>!!window.isAdmin,
+        canRecord:()=>!!window.canRecordMatch,
+        roster:()=>window.unifiedRosterReady ? window.allMembers : [],
+        attendance:()=>window.attendanceSet || new Set(),
+        readEvents:readTeamEvents,
+        createEvent:async event=>{
+            if(!window.isAdmin||!auth.currentUser)throw Error('권한 없음');
+            const record=push(ref(db,TEAM_EVENT_ROOT));
+            await set(record,{...event,createdAt:serverTimestamp()});
+            return record.key;
+        },
+        writeScore:async(id,gameId,score,expected)=>{
+            if(!window.canRecordMatch||!auth.currentUser)throw Error('권한 없음');
+            const path=ref(db,TEAM_EVENT_ROOT+'/'+id+'/scores/'+gameId);
+            const snapshot=(await get(path)).val();
+            const same=(a,b)=>(a==null&&b==null)||(a!=null&&b!=null&&a.a===b.a&&a.b===b.b);
+            if(!same(snapshot,expected))return false;
+            const result=await runTransaction(path,old=>same(old,expected)?score:undefined,{applyLocally:false});
+            return result.committed;
+        },
+        openKdk:folder=>{if(window.isAdmin){window.currentFolder=folder;goToMatchSetup();}}
+    });
+    window.openTeamEventHistory = () => teamEventUI.openHistory();
+    window.createNewFolderMatch = () => { if(window.isAdmin) teamEventUI.choose(null); };
+    window.createNewMatchInFolder = () => { if(window.isAdmin) teamEventUI.choose(window.currentFolder); };
 
     window.openHistoryDetail = (idx) => { 
         const h = window.rankingData.history[idx];
@@ -4008,6 +4042,7 @@ window.deleteMatch = (e, id) => {
         const prior = window.canRecordMatch;
         window.canRecordMatch = window.isAdmin || mayRecordMatchScores(signedMatchUser && !matchRevoked,
             accountRosterSource,matchProof,matchMemberStatus);
+        if(prior!==window.canRecordMatch)teamEventUI.refreshPermissions();
         if(prior!==window.canRecordMatch && window.currentMatch?.matches?.length &&
             document.getElementById('match-game').style.display==='block') {
             if (!window.canRecordMatch) {
@@ -4064,6 +4099,7 @@ window.deleteMatch = (e, id) => {
             for(const id of ['newMemberPhone','currentEditPhone']) {const input=document.getElementById(id);if(input)input.value='';}
         }
         updateRosterSubscription(version);refreshMatchScoreAccess();updateAdminUI();
+        if(wasManager!==window.isAdmin)teamEventUI.refreshPermissions();
     }
     async function recordMonthlyLogin(user,version){
         try{
@@ -4208,8 +4244,13 @@ window.renameFolder = () => {
         });
     }
     // [수정] 전체 데이터 백업 (단체전, 프리셋, MVP 로그 포함)
-   window.exportData = () => {
+   window.exportData = async () => {
+    if (!window.isAdmin) return;
+    let teamEvents;
+    try { teamEvents = await readTeamEvents(); }
+    catch { return alert('팀 이벤트 기록을 불러오지 못했습니다. 연결을 확인한 뒤 다시 백업해 주세요.'); }
     const data = {
+        teamEvents,
         members: window.allMembers,
         tennisHistory: window.matchHistory,
         rankingData: window.rankingData,
@@ -4292,6 +4333,13 @@ window.renameFolder = () => {
                         Object.assign(hObj, historySource);
                     }
                     updates['tennisHistory'] = hObj;
+                }
+
+                // Merge separately stored events; an old backup cannot erase them.
+                if(data.teamEvents && typeof data.teamEvents==='object'&&!Array.isArray(data.teamEvents)) {
+                    for(const [id,event] of Object.entries(data.teamEvents)) {
+                        if(/^[A-Za-z0-9_-]{20}$/.test(id)&&event&&typeof event==='object')updates['teamEvents/'+id]=event;
+                    }
                 }
 
                 // 6. 데이터베이스에 저장

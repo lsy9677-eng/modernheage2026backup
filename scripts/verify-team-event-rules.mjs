@@ -1,0 +1,51 @@
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {OWNER_UID} from '../access-policy.js';
+if(!process.env.FIREBASE_DATABASE_EMULATOR_HOST?.startsWith('127.0.0.1:'))throw Error('Local emulator only');
+const require=createRequire(process.env.AUDIT_EMULATOR_DEPS+'/package.json');
+const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+const {ref,get,set,update,remove,serverTimestamp,runTransaction}=require('firebase/database');
+const env=await initializeTestEnvironment({projectId:'demo-team-event',database:{rules:readFileSync('database.rules.json','utf8')}});
+const account=(uid,claims)=>env.authenticatedContext(uid,claims).database();
+const owner=account(OWNER_UID), director=account('director',{email:'director@example.test'}), officer=account('officer'), regular=account('regular'), guest=env.unauthenticatedContext().database();
+const eventRoot='matchData/teamEvents/'+'1'.repeat(20);
+const data={
+ title:'가상 청백전',date:'2026-12-19',teamA:'청팀',teamB:'백팀',rule:'winsGames',createdAt:serverTimestamp(),
+ roster:{m_1:{name:'가',side:'a'},m_2:{name:'나',side:'a'},m_3:{name:'다',side:'b'},m_4:{name:'라',side:'b'}},
+ games:{g1:{a:['m_1','m_2'],b:['m_3','m_4'],round:1,court:1}}
+};
+const score=eventRoot+'/scores/g1';
+try{
+ await env.clearDatabase();
+ await env.withSecurityRulesDisabled(async ctx=>{
+  const db=ctx.database();
+  await set(ref(db,'accountAccess/roles/director'),{email:'director@example.test',role:'director'});
+  for(const [i,uid,role] of [[1,'officer','부경기이사'],[2,'regular','일반회원']]){
+   const row={id:i,phone:'0100000000'+i,name:uid,status:'남성'};
+   await set(ref(db,'clubData/members_acc/'+i),{...row,role});
+   await set(ref(db,'accountAccess/memberAutoRoles/'+uid),{...row,slot:String(i),checkedAt:1});
+  }
+ });
+ for(const actor of [officer,regular,guest])await assertFails(set(ref(actor,eventRoot),data));
+ await assertFails(set(ref(owner,eventRoot),{...data,games:{g1:{...data.games.g1,a:['m_3','m_2']}}}));
+ await assertFails(set(ref(owner,eventRoot),{...data,roster:{...data.roster,m_1:{name:'가',side:'a',phone:'01000000001'}}}));
+ await assertSucceeds(set(ref(director,eventRoot),data));
+ const publicResult=(await assertSucceeds(get(ref(guest,eventRoot)))).val();
+ assert.equal(publicResult.title,data.title);
+ assert.equal((await assertSucceeds(runTransaction(ref(officer,score),()=>({a:6,b:2}),{applyLocally:false}))).committed,true);
+ assert.deepEqual((await get(ref(guest,score))).val(),{a:6,b:2});
+ await assertSucceeds(set(ref(officer,score),{a:7,b:6}));
+ await assertSucceeds(set(ref(owner,score),{a:7,b:5}));
+ await assertSucceeds(set(ref(director,score),{a:7,b:4}));
+ for(const actor of [regular,guest])await assertFails(set(ref(actor,score),{a:4,b:0}));
+ for(const bad of [{a:-1,b:1},{a:1.2,b:1},{a:5},{a:2,b:100},{a:4,b:4,extra:1}])await assertFails(set(ref(officer,score),bad));
+ await assertFails(remove(ref(officer,score)));
+ await assertFails(set(ref(officer,eventRoot+'/scores/g2'),{a:6,b:0}));
+ await assertFails(set(ref(officer,eventRoot+'/games/g1/court'),2));
+ await assertFails(update(ref(officer,eventRoot),{'scores/g1':{a:6,b:3},teamA:'변경'}));
+ await assertFails(set(ref(officer,eventRoot+'/roster/m_1/name'),'다른 사람'));
+ await assertSucceeds(set(ref(owner,'clubData/members_acc/1/status'),'휴회'));
+ await assertFails(set(ref(officer,score),{a:0,b:1}));
+ console.log('Team event rules: director creation, officer score only and current membership, open results with no contact fields.');
+} finally{await env.cleanup();}

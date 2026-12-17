@@ -1,0 +1,24 @@
+#teamEventDialog { width:min(870px,calc(100% - 18px)); max-height:calc(100dvh - 30px); border:1px solid #b7c7da; border-radius:15px; padding:0 15px 16px; color:#172d48; background:#fff; overflow:auto; }
+#teamEventDialog::backdrop { background:#14283caa; }
+.te-head { display:flex; justify-content:space-between; align-items:center; gap:8px; position:sticky; top:0; z-index:2; padding:10px 0; background:#fff; border-bottom:1px solid #d5e0ed; }
+.te-head h2 { font-size:clamp(1.14rem,3.8vw,1.45rem); margin:0; overflow-wrap:anywhere; }
+#teamEventDialog button { padding:8px 10px; margin:2px; border:1px solid #a7bdd6; border-radius:7px; color:#173d6a; background:#eef4fc; cursor:pointer; min-height:39px; font-weight:700; }
+#teamEventDialog button.te-primary { background:#154c94; color:#fff; border-color:#154c94; }
+#teamEventDialog button:disabled { opacity:.55; cursor:wait; }
+.te-actions { display:flex; flex-wrap:wrap; gap:5px; margin:6px 0; }
+#teamEventStatus { margin:5px 0; color:#244872; font-weight:750; }
+.te-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+.te-grid.two { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.te-form label,.te-score label { display:block; font-size:.85rem; font-weight:700; }
+#teamEventDialog :is(input:not([type=checkbox]),select) { min-height:36px; width:100%; margin:3px 0; border:1px solid #a8bbd1; border-radius:6px; padding:4px 6px; color:#183450; background:#fff; font:inherit; }
+.te-roster { max-height:17rem; overflow:auto; border:1px solid #d8e3ef; border-radius:8px; padding:4px 8px; margin-bottom:8px; }
+.te-member { display:grid; grid-template-columns:minmax(0,1fr) minmax(85px,35%); align-items:center; gap:5px; border-bottom:1px solid #edf2f9; }
+.te-member label { display:flex; align-items:center; gap:6px; min-height:37px; }
+.te-member input[type=checkbox] { width:17px; height:17px; margin:0; flex:none; }
+.te-card,.te-result { padding:9px 11px; border:1px solid #d7e1ee; border-radius:8px; margin:6px 0; overflow-wrap:anywhere; }
+.te-card :is(h3,p),.te-result :is(h3,p) { margin:4px 0; }
+.te-result { background:#eef6ff; }
+.te-muted { font-size:.83rem; color:#445c76; }
+.te-score { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:5px; align-items:end; }
+.te-score p { grid-column:1/-1; }
+.te-preview h4 { margin-bottom:3px; }

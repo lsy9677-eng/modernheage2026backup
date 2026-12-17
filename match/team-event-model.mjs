@@ -1,0 +1,90 @@
+export const TEAM_EVENT_RULES = Object.freeze({
+    games:'팀 스코어 합산',
+    winsGames:'경기 승수 우선 · 동률이면 팀 스코어 합산'
+});
+const ACTIVE_STATUS=new Set(['남성','여성','부부(남)','부부(여)']);
+const MEMBER_PATTERN=/^m_[A-Za-z0-9_-]{1,70}$/;
+export function availableTeamPlayers(rows,attendance=new Set()){
+    const result=new Map();
+    for(const row of rows||[]){
+        const id=String(row?.phone||''),name=String(row?.name||'').trim();
+        if(!MEMBER_PATTERN.test(id)||!name||name.length>60||!ACTIVE_STATUS.has(row.status))continue;
+        result.set(id,{id,name,attending:attendance.has(id),category:row.status});
+    }
+    return [...result.values()].sort((a,b)=>Number(b.attending)-Number(a.attending)||a.name.localeCompare(b.name,'ko'));
+}
+export function splitTeamPlayers(ids,random=Math.random){
+    const order=[...ids];
+    for(let i=order.length-1;i>0;i--){
+        const j=Math.min(i,Math.max(0,Math.floor(random()*(i+1))));
+        [order[i],order[j]]=[order[j],order[i]];
+    }
+    return new Map(order.map((id,i)=>[id,i%2?'b':'a']));
+}
+export function buildTeamFixtures(a,b,{rounds,courts}){
+    if(!Number.isInteger(rounds)||rounds<1||rounds>12||!Number.isInteger(courts)||courts<1||courts>10)
+        throw Error('라운드는 1~12, 코트는 1~10개로 설정해 주세요.');
+    if(courts>Math.min(Math.floor(a.length/2),Math.floor(b.length/2)))
+        throw Error('두 팀에서 각 코트에 2명씩 배정할 수 있도록 코트 수를 줄이거나 선수를 추가해 주세요.');
+    const stats=[a,b].map(list=>({count:new Map(list.map(id=>[id,0])),pairs:new Map()}));
+    const result=[];
+    const next=(available,stat)=>{
+        const ordered=[...available].sort((x,y)=>stat.count.get(x)-stat.count.get(y));
+        const left=ordered[0],leftCount=stat.count.get(left);
+        let right=null,best=Infinity;
+        for(const p of ordered.slice(1)){
+            const pair=[left,p].sort().join('|');
+            const rank=(stat.count.get(p)-leftCount)*100+(stat.pairs.get(pair)||0);
+            if(rank<best){best=rank;right=p;}
+        }
+        for(const p of [left,right]){available.delete(p);stat.count.set(p,stat.count.get(p)+1);}
+        const key=[left,right].sort().join('|');stat.pairs.set(key,(stat.pairs.get(key)||0)+1);
+        return [left,right];
+    };
+    for(let round=1;round<=rounds;round++){
+        const pools=[new Set(a),new Set(b)];
+        for(let court=1;court<=courts;court++)
+            result.push({round,court,a:next(pools[0],stats[0]),b:next(pools[1],stats[1])});
+    }
+    return result;
+}
+export function validateTeamFixtures(games,roster){
+    if(!Array.isArray(games)||!games.length||games.length>120)return false;
+    const used=new Map(),courts=new Set();
+    for(const g of games){
+        if(!Number.isInteger(g.round)||g.round<1||g.round>12||!Number.isInteger(g.court)||g.court<1||g.court>10)return false;
+        const key=g.round+':'+g.court;
+        if(courts.has(key))return false;
+        courts.add(key);
+        if(!used.has(g.round))used.set(g.round,new Set());
+        const round=used.get(g.round);
+        for(const side of ['a','b']){
+            if(!Array.isArray(g[side])||g[side].length!==2)return false;
+            for(const id of g[side]){
+                if(!MEMBER_PATTERN.test(id)||!Object.hasOwn(roster,id)||roster[id]?.side!==side||round.has(id))return false;
+                round.add(id);
+            }
+        }
+    }
+    return true;
+}
+export function validTeamScore(value){
+    return value && ['a','b'].every(key=>Number.isInteger(value[key])&&value[key]>=0&&value[key]<=99);
+}
+export function calculateTeamEvent(event){
+    const scores=event?.scores||{}, games=Object.entries(event?.games||{}), result={a:{wins:0,games:0},b:{wins:0,games:0},draws:0,played:0,total:games.length,complete:false,winner:null};
+    for(const [id] of games){
+        const score=scores[id];
+        if(!validTeamScore(score))continue;
+        result.played++;result.a.games+=score.a;result.b.games+=score.b;
+        if(score.a>score.b)result.a.wins++;else if(score.b>score.a)result.b.wins++;else result.draws++;
+    }
+    result.complete=result.total>0&&result.played===result.total;
+    if(result.complete){
+        const byGames=result.a.games-result.b.games;
+        const byWins=result.a.wins-result.b.wins;
+        const comparison=event.rule==='winsGames'?(byWins||byGames):byGames;
+        result.winner=comparison>0?'a':comparison<0?'b':'draw';
+    }
+    return result;
+}

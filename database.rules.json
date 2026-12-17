@@ -216,6 +216,87 @@
     "matchData": {
       ".read": true,
       ".write": "auth != null && ((auth != null && auth.uid == 'KiGSLePv2NXMuQqBponbsOv88u13') || (auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() == 'director' && root.child('accountAccess/roles').child(auth.uid).child('email').val() == (auth.token.email == null ? '' : auth.token.email)))",
+      "teamEvents": {
+        "$eventId": {
+          ".validate": "$eventId.matches(/^[A-Za-z0-9_-]{20}$/) && newData.hasChildren(['title','date','teamA','teamB','rule','roster','games','createdAt']) && newData.child('teamA').val() != newData.child('teamB').val()",
+          "title": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "date": {
+            ".validate": "newData.isString() && newData.val().matches(/^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/)"
+          },
+          "teamA": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+          },
+          "teamB": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24"
+          },
+          "rule": {
+            ".validate": "newData.val() == 'winsGames' || newData.val() == 'games'"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now"
+          },
+          "roster": {
+            "$memberId": {
+              ".validate": "$memberId.matches(/^m_[A-Za-z0-9_-]{1,70}$/) && newData.hasChildren(['name','side'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 60"
+              },
+              "side": {
+                ".validate": "newData.val() == 'a' || newData.val() == 'b'"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "games": {
+            "$game": {
+              ".validate": "$game.matches(/^g([1-9]|[1-9][0-9]|1[01][0-9]|120)$/) && newData.hasChildren(['round','court','a','b'])",
+              "round": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 12"
+              },
+              "court": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 10"
+              },
+              "a": {
+                ".validate": "newData.hasChildren(['0','1']) && newData.child('0').val() != newData.child('1').val()",
+                "$slot": {
+                  ".validate": "$slot.matches(/^[01]$/) && newData.isString() && newData.val().matches(/^m_[A-Za-z0-9_-]{1,70}$/) && newData.parent().parent().parent().parent().child('roster').child(newData.val()).child('side').val() == 'a'"
+                }
+              },
+              "b": {
+                ".validate": "newData.hasChildren(['0','1']) && newData.child('0').val() != newData.child('1').val()",
+                "$slot": {
+                  ".validate": "$slot.matches(/^[01]$/) && newData.isString() && newData.val().matches(/^m_[A-Za-z0-9_-]{1,70}$/) && newData.parent().parent().parent().parent().child('roster').child(newData.val()).child('side').val() == 'b'"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "scores": {
+            "$game": {
+              ".write": "((auth != null && root.child('accountAccess/roles').child(auth.uid).child('role').val() != 'revoked' && root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').isString() && root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('id').val() == root.child('accountAccess/memberAutoRoles').child(auth.uid).child('id').val() && root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('phone').val() == root.child('accountAccess/memberAutoRoles').child(auth.uid).child('phone').val() && root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('name').val() == root.child('accountAccess/memberAutoRoles').child(auth.uid).child('name').val() && (root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('status').val() == '남성' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('status').val() == '여성' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('status').val() == '부부(남)' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('status').val() == '부부(여)'))) && (root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '회장' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '부회장' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '(부)회장' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '총무' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '부총무' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '(부)총무' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '재무이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '경기이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '부경기이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '(부)경기이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '시설이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '여성이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '홍보이사' || root.child('clubData/members_acc').child(root.child('accountAccess/memberAutoRoles').child(auth.uid).child('slot').val()).child('role').val() == '대외홍보이사') && $eventId.matches(/^[A-Za-z0-9_-]{20}$/) && $game.matches(/^g([1-9]|[1-9][0-9]|1[01][0-9]|120)$/) && newData.exists() && root.child('matchData/teamEvents').child($eventId).child('games').child($game).exists()",
+              ".validate": "$game.matches(/^g([1-9]|[1-9][0-9]|1[01][0-9]|120)$/) && newData.hasChildren(['a','b']) && newData.parent().parent().child('games').child($game).exists()",
+              "a": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "b": {
+                ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 0 && newData.val() <= 99"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "tennisHistory": {
         "$matchId": {
           "matches": {
