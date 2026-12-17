@@ -17,10 +17,11 @@ function btn(text,fn,primary=false){
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function pairText(pair,roster){ return pair.map(id=>roster[id]?.name||'미지정').join(' / '); }
 
-export function installTeamEvents({isManager,canRecord,roster,attendance,readEvents,readDrafts,saveDraft,createEvent,writeScore,openKdk}) {
+export function installTeamEvents({isManager,canRecord,roster,attendance,readEvents,readDrafts,readDraftList,saveDraft,createEvent,writeScore,openKdk}) {
     const $=id=>document.getElementById(id);
     const dialog=$('teamEventDialog'), content=$('teamEventContent'), status=$('teamEventStatus');
     let records={}, savedDrafts={}, selected=null, draft=null, ticket=0, busy=false, slug='';
+    let publicDrafts={}, upcomingDrafts=null, upcomingEvents=null;
     const say=text=>{status.textContent=text;};
     function show(){
         if(!dialog.open)dialog.showModal();
@@ -29,6 +30,25 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
     dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
     dialog.addEventListener('close',()=>{ticket++;selected=null;draft=null;slug='';say('');content.replaceChildren();});
 
+    function renderUpcoming(){
+        if(!upcomingDrafts||!upcomingEvents)return;
+        const entries=Object.entries(upcomingDrafts).filter(([id])=>!Object.hasOwn(upcomingEvents,id))
+            .sort(([,a],[,b])=>Number(b.updatedAt)-Number(a.updatedAt));
+        document.querySelectorAll('[data-team-drafts]').forEach(section=>{
+            section.hidden=!entries.length;
+            section.replaceChildren();
+            if(!entries.length)return;
+            section.append(element('h3','준비 중인 팀 이벤트'));
+            for(const [id,event] of entries){
+                const row=element('article','',{class:'te-upcoming-row'}), info=element('div');
+                info.append(element('strong',event.title),element('p',`준비 중 · ${event.date||'날짜 미정'} · 참가 ${event.count||0}명`));
+                row.append(info);
+                if(isManager())row.append(btn('수정·확정',()=>openHistory(id,true),true));
+                section.append(row);
+            }
+        });
+    }
+
     function list(){
         selected=null;draft=null;slug='list';
         $('teamEventTitle').textContent='팀 이벤트 대회';
@@ -36,12 +56,16 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         tools.append(btn('기록 새로고침',()=>openHistory()));
         if(isManager())tools.append(btn('＋ 팀 이벤트 만들기',()=>create(),true));
         content.replaceChildren(tools,element('p','청백전 등 고정 팀 대회 기록입니다. KDK 개인 순위와 월례대회 MVP에는 합산되지 않습니다.',{class:'te-muted'}));
-        const drafts=isManager()?Object.entries(savedDrafts).filter(([id])=>!Object.hasOwn(records,id)).sort(([,a],[,b])=>b.updatedAt-a.updatedAt):[];
+        const previewDrafts={...publicDrafts};
+        if(isManager())for(const [id,event] of Object.entries(savedDrafts))
+            previewDrafts[id]={title:event.title,date:event.date,count:Object.keys(event.assign||{}).length,updatedAt:event.updatedAt};
+        const drafts=Object.entries(previewDrafts).filter(([id])=>!Object.hasOwn(records,id))
+            .sort(([,a],[,b])=>Number(b.updatedAt)-Number(a.updatedAt));
         if(drafts.length)content.append(element('h3','임시저장한 대회'));
         for(const [id,event] of drafts){
             const card=element('article','',{class:'te-card te-draft'});
-            card.append(element('h3',event.title),element('p',`임시저장 · ${event.date||'날짜 미정'} · 참가 ${Object.keys(event.assign||{}).length}명`),
-                btn('이어서 수정',()=>create(id),true));
+            card.append(element('h3',event.title),element('p',`임시저장 · ${event.date||'날짜 미정'} · 참가 ${event.count||0}명`));
+            if(isManager()&&Object.hasOwn(savedDrafts,id))card.append(btn('이어서 수정',()=>create(id),true));
             content.append(card);
         }
         const entries=Object.entries(records).sort((a,b)=>String(b[1]?.date).localeCompare(String(a[1]?.date))||Number(b[1]?.createdAt)-Number(a[1]?.createdAt));
@@ -52,18 +76,20 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             card.append(btn('대진표 · 결과 보기',()=>detail(id)));content.append(card);
         }
     }
-    async function openHistory(id=null){
+    async function openHistory(id=null,edit=false){
         if(busy)return;
         show();slug='loading';selected=null;draft=null;
         const idLoad=++ticket;
         content.replaceChildren();$('teamEventTitle').textContent='팀 이벤트 대회';say('기록을 불러오는 중…');
         try{
             const manage=isManager();
-            const [fresh,privateDrafts]=await Promise.all([readEvents(),manage?readDrafts().then(value=>({value}),()=>({failed:true})):null]);
+            const [fresh,privateDrafts,visibleDrafts]=await Promise.all([readEvents(),
+                manage?readDrafts().then(value=>({value}),()=>({failed:true})):null,
+                readDraftList().catch(()=>upcomingDrafts||{})]);
             if(ticket!==idLoad||!dialog.open)return;
-            records=fresh||{};savedDrafts=isManager()?privateDrafts?.value||{}:{};
+            records=fresh||{};publicDrafts=visibleDrafts||{};savedDrafts=isManager()?privateDrafts?.value||{}:{};
             say(isManager()&&privateDrafts?.failed?'임시저장 목록을 불러오지 못했습니다. 기록 새로고침을 눌러 주세요.':'');
-            if(id&&records[id])detail(id);else list();
+            if(id&&records[id])detail(id);else if(edit&&isManager()&&savedDrafts[id])create(id);else list();
         }catch{
             if(ticket!==idLoad||!dialog.open)return;
             list();say('기록을 불러오지 못했습니다. 연결을 확인하고 새로고침해 주세요.');
@@ -221,7 +247,8 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                 const saved=await saveDraft(id,data,previous?.revision||0);
                 if(!saved){say('다른 기기에서 임시저장 내용이 바뀌었습니다. 기록을 다시 열어 주세요.');return;}
                 busy=false;await openHistory();
-                if(slug==='list')say('임시저장했습니다. 기록에서 ‘이어서 수정’을 누르면 됩니다.');
+                if(slug==='list')say(saved==='private-only'?'임시저장했습니다. 공개 목록 반영에 실패했습니다. 기록을 다시 열면 반영을 재시도합니다.':
+                    '임시저장했습니다. 시합 목록에서 바로 이어서 수정할 수 있습니다.');
             }catch{say('임시저장하지 못했습니다. 권한과 연결을 확인해 주세요.');}
             finally{busy=draftBtn.disabled=save.disabled=false;}
         });
@@ -312,7 +339,12 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             content.append(card);
         }
     }
-    return {openHistory,choose,refreshPermissions(){
+    return {openHistory,choose,updateUpcoming(kind,value){
+        if(kind==='drafts')upcomingDrafts=value||{};else upcomingEvents=value||{};
+        renderUpcoming();
+    },refreshPermissions(){
+        if(!isManager())savedDrafts={};
+        renderUpcoming();
         if(!dialog.open||busy)return;
         if(slug==='detail'&&selected)detail(selected);
         else if(!isManager()&&['choose','create'].includes(slug))list();

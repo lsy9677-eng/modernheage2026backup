@@ -13,6 +13,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('http://example.test/', route=>route.fulfill({contentType:'text/html',body:`
      <meta charset=utf-8><style>${readFileSync('match/team-events.css','utf8')}</style>
+     <section data-team-drafts hidden></section>
      <button id="attendanceBtn">대회 참석</button>
      ${take('<dialog id="teamEventDialog"','</dialog>')}</dialog>
      ${take('<div id="attendanceModal"','<div id="mvpFullReportModal"')}
@@ -28,7 +29,7 @@ try{
    const ref=(_,path)=>({path,key:path.split('/').at(-1)});
    const push=base=>ref(db,base.path+'/TEST___________00001');
    const serverTimestamp=()=>Date.now();
-   const key='mockDb';
+   const key='mockDb', watchers=[];
    const data=()=>JSON.parse(localStorage.getItem(key)||'{}');
    function read(path){return path.split('/').reduce((v,k)=>v?.[k],data())??null;}
    async function get(node){if(node.path.startsWith('matchPrivate/')&&!window.isAdmin)throw Error('denied');const v=read(node.path);return {val:()=>v,exists:()=>v!==null};}
@@ -36,11 +37,13 @@ try{
      const d=data(),parts=node.path.split('/'),last=parts.pop(),parent=parts.reduce((v,k)=>v[k]??={},d);
      if(value===null)delete parent[last];else parent[last]=value;
      localStorage.setItem(key,JSON.stringify(d));
+     for(const w of watchers)if(node.path.startsWith(w.node.path)||w.node.path.startsWith(node.path))get(w.node).then(w.callback,w.reject);
    }
-   function onValue(node,callback,reject){get(node).then(callback,reject);return ()=>{};}
-   async function runTransaction(node,change){const next=change(read(node.path));if(next===undefined)return{committed:false};await set(node,next);return{committed:true};}
+   function onValue(node,callback,reject){const w={node,callback,reject};watchers.push(w);get(node).then(callback,reject);return ()=>{const i=watchers.indexOf(w);if(i>=0)watchers.splice(i,1);};}
+   async function runTransaction(node,change){const next=change(read(node.path));if(next===undefined)return{committed:false};await set(node,next);return{committed:true,snapshot:{val:()=>read(node.path)}};}
    window.isAdmin=true;window.canRecordMatch=true;window.unifiedRosterReady=true;
    window.allMembers=Array.from({length:4},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:n<2?'A':'B',status:'남성'}));
+   const remove=node=>set(node,null);
    window.readTest=read;
  `;
  async function boot(){
@@ -76,8 +79,8 @@ try{
  await shown('임시저장 · 날짜 미정 · 참가 0명');
  assert.equal(await page.evaluate(()=>window.readTest('matchData/teamEvents')),null);
  await boot();
- await page.evaluate(()=>window.openTeamEventHistory());
- await button('이어서 수정').click();
+ await page.locator('[data-team-drafts]').getByText('현장 청백전').waitFor();
+ await button('수정·확정').click();
  assert.equal(await page.getByLabel('이벤트 이름').inputValue(),'현장 청백전');
  assert.equal(await page.getByLabel('대회 날짜').inputValue(),'');
  for(let n=0;n<4;n++)await page.getByRole('checkbox',{name:'테스트'+n+' 참가'}).check();
@@ -87,9 +90,14 @@ try{
  await button('임시저장 업데이트').click();
  await shown('임시저장 · 날짜 미정 · 참가 4명');
  await boot();
- await page.evaluate(()=>{window.isAdmin=false;window.openTeamEventHistory();});
+ await page.evaluate(()=>{window.isAdmin=false;teamEventUI.refreshPermissions();window.openTeamEventHistory();});
  await shown('확정된 팀 이벤트가 없습니다.');
  assert.equal(await button('이어서 수정').count(),0);
+ assert.equal(await button('수정·확정').count(),0);
+ await shown('임시저장 · 날짜 미정 · 참가 4명');
+ const publicDraft=Object.values(await page.evaluate(()=>window.readTest('matchData/teamEventDraftSummaries')))[0];
+ assert.deepEqual(Object.keys(publicDraft).sort(),['count','date','revision','title','updatedAt']);
+ assert.equal(publicDraft.count,4);
  await page.evaluate(()=>{window.isAdmin=true;window.openTeamEventHistory();});
  await button('이어서 수정').click();
  assert.equal(await page.getByLabel('테스트0 팀',{exact:true}).inputValue(),'a');
@@ -112,6 +120,8 @@ try{
  await shown('최종 결과 · 청팀 승리');
  assert.equal(Object.keys(await page.evaluate(()=>window.readTest('matchData/teamEvents'))).length,1);
  assert.deepEqual(await page.evaluate(()=>window.readTest('matchPrivate/teamEventDrafts')),{});
+ assert.deepEqual(await page.evaluate(()=>window.readTest('matchData/teamEventDraftSummaries')),{});
+ assert.equal(await page.locator('[data-team-drafts]').isVisible(),false);
  assert.deepEqual(errors,[]);
- console.log('Live attendance counts, title-only private draft, saved edits, locked guest, restored pairings, unique final event and result passed.');
+ console.log('Live attendance counts, title-only private draft, saved edits, read-only public list and private roster, restored pairings, unique final event and result passed.');
 }finally{await browser.close();}

@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>모던 테니스매니저 [Online] 🎾</title>
-    <link rel="stylesheet" href="./team-events.css?v=20261217">
+    <link rel="stylesheet" href="./team-events.css?v=20261217-list1">
     <script>
       const APP_VERSION = "2026-08-24-member-status-groups-v1";
       (function forceUpdateOnNewVersion() {
@@ -1747,6 +1747,7 @@
             </div>
             <div class="card-subtitle">KDK 개인전과 별도로 팀 이벤트 기록을 관리합니다.</div>
             <button type="button" class="btn-action bg-blue" onclick="openTeamEventHistory()">팀 이벤트 대회 · 대진과 결과</button>
+            <section class="te-upcoming" data-team-drafts hidden aria-label="준비 중인 팀 이벤트"></section>
             <div class="folder-item folder-guest" onclick="openFolder('Guest Zone')">
                 <div style="display:flex; align-items:center;">
                     <span style="font-size:1.8rem; margin-right:10px;">🎉</span>
@@ -1770,6 +1771,7 @@
                 </div>
                 <button class="btn-action bg-gray" style="width:auto; padding:6px 12px; margin:0; font-size:0.9rem;" onclick="closeFolder()">⬅ 뒤로</button>
             </div>
+            <section class="te-upcoming" data-team-drafts hidden aria-label="준비 중인 팀 이벤트"></section>
             <div id="matchesInFolderArea"></div>
             <button id="btnCreateMatchInFolder" class="btn-action bg-yellow admin-only" onclick="createNewMatchInFolder()">+ 이 폴더에 매치 추가</button>
         </div>
@@ -2255,7 +2257,7 @@ import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/fi
 import { rememberMonthlyReturn, monthlyAccountLabel } from "../monthly-login.mjs?v=20261215_match_account";
 import { sessionLogin } from "../account-directory.mjs?v=20261215_member_admin";
 import { ACCESS_ROOT, resolveRole, canManageMatch } from "../access-policy.js?v=20261215_social";
-import { installTeamEvents } from "./team-events.mjs?v=20261217-prep1";
+import { installTeamEvents } from "./team-events.mjs?v=20261217-list1";
 import { mayRecordMatchScores, scorePatch, projectGameStatistics } from "./match-score-policy.mjs?v=20261217_roles";
 import { createMemberId, isPhoneValue, privatizeMatchTree } from "../member-privacy.js?v=20261030_04";
 
@@ -3760,6 +3762,21 @@ window.deleteMatch = (e, id) => {
 };
     const TEAM_EVENT_ROOT=ROOT+'teamEvents';
     const TEAM_DRAFT_ROOT='matchPrivate/teamEventDrafts';
+    const TEAM_DRAFT_LIST=ROOT+'teamEventDraftSummaries';
+    const readDraftList=async()=>(await get(ref(db,TEAM_DRAFT_LIST))).val()||{};
+    async function publishDraftSummary(id,entry){
+        if(!/^[A-Za-z0-9_-]{20}$/.test(id)||!entry||typeof entry.title!=='string'||!entry.title.trim())return;
+        const summary={title:entry.title.trim().slice(0,100),date:/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(entry.date)?entry.date:'',
+            count:Math.min(64,Object.keys(entry.assign||{}).length),revision:Number(entry.revision)||0,updatedAt:Number(entry.updatedAt)||0};
+        const path=ref(db,TEAM_DRAFT_LIST+'/'+id);
+        await runTransaction(path,old=>old&&old.revision>=summary.revision?undefined:summary,{applyLocally:false});
+    }
+    async function syncDraftList(){
+        if(!window.isAdmin||!auth.currentUser)return;
+        const [drafts,live,events]=await Promise.all([get(ref(db,TEAM_DRAFT_ROOT)),readDraftList(),readTeamEvents()]);
+        await Promise.all(Object.entries(drafts.val()||{}).filter(([id,d])=>!Object.hasOwn(events,id)&&
+            (!live[id]||live[id].revision<(Number(d?.revision)||0))).map(([id,d])=>publishDraftSummary(id,d)));
+    }
     const readTeamEvents=async()=>(await get(ref(db,TEAM_EVENT_ROOT))).val()||{};
     async function transactDraft(path,transform){
         // Keep a listener until commit: get() alone can leave the first transaction value null.
@@ -3778,6 +3795,7 @@ window.deleteMatch = (e, id) => {
         roster:()=>window.unifiedRosterReady ? window.allMembers : [],
         attendance:()=>window.attendanceSet || new Set(),
         readEvents:readTeamEvents,
+        readDraftList,
         readDrafts:async()=>(await get(ref(db,TEAM_DRAFT_ROOT))).val()||{},
         saveDraft:async(id,event,revision)=>{
             if(!window.isAdmin||!auth.currentUser)throw Error('권한 없음');
@@ -3789,6 +3807,10 @@ window.deleteMatch = (e, id) => {
             const result=await transactDraft(path,old=>(old?.revision||0)===revision?{
                 ...event,revision:revision+1,updatedAt:serverTimestamp()
             }:undefined);
+            if(result.committed){
+                try{await publishDraftSummary(path.key,result.snapshot.val());}
+                catch(e){console.warn('임시저장 목록 반영 실패:',e);return 'private-only';}
+            }
             return result.committed;
         },
         createEvent:async(event,draftId,revision)=>{
@@ -3803,6 +3825,8 @@ window.deleteMatch = (e, id) => {
             // Keep an independently edited draft intact; a confirmed ID always wins in the list.
             try{await transactDraft(source,old=>old?.revision===revision?null:undefined);}
             catch(e){console.warn('확정된 임시저장 정리 실패:',e);}
+            try{await remove(ref(db,TEAM_DRAFT_LIST+'/'+draftId));}
+            catch(e){console.warn('확정된 대회 목록 정리 실패:',e);}
             return record.key;
         },
         writeScore:async(id,gameId,score,expected)=>{
@@ -3816,7 +3840,12 @@ window.deleteMatch = (e, id) => {
         },
         openKdk:folder=>{if(window.isAdmin){window.currentFolder=folder;goToMatchSetup();}}
     });
-    window.openTeamEventHistory = () => teamEventUI.openHistory();
+    onValue(ref(db,TEAM_DRAFT_LIST),snap=>teamEventUI.updateUpcoming('drafts',snap.val()));
+    onValue(ref(db,TEAM_EVENT_ROOT),snap=>teamEventUI.updateUpcoming('events',snap.val()));
+    window.openTeamEventHistory = () => {
+        if(window.isAdmin)syncDraftList().catch(e=>console.warn('기존 임시저장 목록 동기화 실패:',e));
+        return teamEventUI.openHistory();
+    };
     window.createNewFolderMatch = () => { if(window.isAdmin) teamEventUI.choose(null); };
     window.createNewMatchInFolder = () => { if(window.isAdmin) teamEventUI.choose(window.currentFolder); };
 
@@ -4132,7 +4161,10 @@ window.deleteMatch = (e, id) => {
             for(const id of ['newMemberPhone','currentEditPhone']) {const input=document.getElementById(id);if(input)input.value='';}
         }
         updateRosterSubscription(version);refreshMatchScoreAccess();updateAdminUI();
-        if(wasManager!==window.isAdmin)teamEventUI.refreshPermissions();
+        if(wasManager!==window.isAdmin){
+            teamEventUI.refreshPermissions();
+            if(window.isAdmin)syncDraftList().catch(e=>console.warn('기존 임시저장 목록 동기화 실패:',e));
+        }
     }
     async function recordMonthlyLogin(user,version){
         try{

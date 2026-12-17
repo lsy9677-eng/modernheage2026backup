@@ -22,3 +22,10 @@
 .te-score { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) auto; gap:5px; align-items:end; }
 .te-score p { grid-column:1/-1; }
 .te-preview h4 { margin-bottom:3px; }
+.te-upcoming { margin:12px 0; padding:10px; border:1px solid #d9e2ed; border-radius:10px; background:#f5f8fc; }
+.te-upcoming h3 { margin:0 0 7px; font-size:.96rem; color:#193555; }
+.te-upcoming-row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px; background:#fff; border:1px solid #e1e8f1; border-radius:7px; }
+.te-upcoming-row + .te-upcoming-row { margin-top:5px; }
+.te-upcoming-row div { min-width:0; overflow-wrap:anywhere; }
+.te-upcoming-row p { margin:3px 0 0; font-size:.82rem; color:#445c76; }
+.te-upcoming-row button { flex:none; min-height:36px; padding:4px 9px; border:1px solid #154c94; border-radius:6px; background:#154c94; color:#fff; font-weight:700; cursor:pointer; }
