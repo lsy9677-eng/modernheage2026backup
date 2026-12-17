@@ -4,58 +4,81 @@ import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const read=f=>readFileSync(f,'utf8');
 const source=read('index.html');
+const take=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)+start.length));
 const inline=source.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1];
-const header=source.slice(source.indexOf('<thead>',source.indexOf('<table id="memTable"')),source.indexOf('</thead>',source.indexOf('<table id="memTable"')))+ '</thead>';
-const months=`<div class="mem-months">${Array.from({length:12},(_,i)=>`<span class="mem-month mem-month--outside"><span>${i+1}</span><b>–</b></span>`).join('')}</div>`;
-const cases=[['가나다', '일반 탈회', '', '', true],['라마바','제명','','',false],['테스트회원','휴회','홍보이사','✓ 완납',true],['아주긴테스트이름길이확인','회비 면제','여성이사','',true]];
-const rows=cases.map(([name,status,role,badge,check],i)=>`
-<tr><td class="mem-person"><div class="m-cell">
-    ${check ? '<input type="checkbox" class="mem-chk">' : ''}
-    <span class="m-idx">${i+1}</span><div class="m-name-box"><div class="mem-name-line">
-        <button class="m-name" title="${name}">${name}</button>${badge ? '<span class="full-paid-badge">'+badge+'</span>' : ''}
-    </div>${role ? '<span class="m-role">'+role+'</span>' : ''}</div>
-    <span class="m-status" style="background:#607488">${status}</span></div>
-    <span class="mem-lifecycle-line">탈회일 2026-04-01</span></td>
-    <td class="mem-month-column"><div class="mem-progress">${months}</div></td>
-    ${['납부','미납','찬조','최종 납부'].map((label,j)=>`<td class="mem-value"><span class="mem-mobile-only mem-value-label">${label}</span><span>${j===3?'12월':'13만'}</span></td>`).join('')}
-</tr>`).join('');
+const markup=take('<div id="page-members"','<div id="page-analysis"');
+const render=take('    window.renderMembers =','    // Export the current roster');
+const sortControls=take('    const MEMBER_SORT_KEYS =','    function escapeHtmlText');
+const sort=take('    function sortMemberView(','    function memberPaymentMeter(');
+const labels=take('    function memberStatusBadge(','    function memberReadSummary(');
+const bulk=take('    window.toggleAllMemCheck =','    window.sendBulkSMS =');
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
 <style>${inline}\n${read('finance.css')}\n${read('ui-polish.css')}\n${read('member-roster.css')}</style>
-<div class="app-container"><div class="page active" id="page-members"><div class="member-table-wrap" id="memTableArea"><table id="memTable">${header}<tbody>${rows}</tbody></table></div></div></div>`;
+<div class="app-container">${markup}<button id="btnBulkSMS"></button></div>`;
 const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM || undefined,headless:true,args:['--no-sandbox']});
 try {
     const page=await browser.newPage();
     await page.setContent(html);
-    for (const width of [1457,1024,760,621,620,480,320]) for (const level of ['', 'largest']) {
+    await page.addScriptTag({content:`
+        const EXCLUDED_STATUSES=['휴회','탈회'];
+        const withdrawalHistory=m=>m.history||[];
+        const withdrawalKindLabel=k=> k==='expelled'?'제명':'일반 탈회';
+        const escapeHtmlText=x=>String(x ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+        const syncWithdrawalYears=()=>{},archivedWithdrawalYear=()=>null,updateChipCounts=()=>{};
+        const formatShort=x=>x>=10000?Math.floor(x/10000)+'만':x.toLocaleString();
+        window.isAdmin=true;
+        window.memFilters={onlyRole:false,statuses:new Set(['all'])};
+        window.selectedRoleGroups=new Set();
+        window.sortState={key:'name',order:'asc'};
+        const members=[
+          {id:1,name:'가나다',status:'남성',role:'경기이사',phone:'01000000001',row:{dues:480000,unpaid:{amount:0},donation:10000000,lastPaid:11,fullPaid:true}},
+          {id:2,name:'라마바',status:'휴회',phone:'01000000002',row:{dues:180000,unpaid:{amount:0},donation:50000,lastPaid:5,fullPaid:false}},
+          {id:3,name:'다라라',status:'탈회',history:[{kind:'ordinary',reason:'비공개 사유'}],row:{dues:280000,unpaid:{amount:0},donation:50000,lastPaid:6,fullPaid:false}},
+          {id:4,name:'아주긴테스트이름길이확인',status:'탈회',history:[{kind:'expelled',reason:'비공개 제명사유'}],row:{dues:0,unpaid:{amount:0},donation:0,lastPaid:-1,fullPaid:false}},
+          {id:5,name:'다다다',status:'여성',role:'총무',row:{dues:0,unpaid:{amount:0},donation:0,lastPaid:-1,waived:'role'}}
+        ];
+        const buildMemberViewMetrics=()=>new Map(members.map(m=>[m,m.row]));
+        const getFilteredMembersForDisplay=()=>[...members];
+        window.openModal=(id,name)=>{window.clicked=[id,name];};
+        ${labels}${sortControls}${sort}${render}${bulk}
+        document.getElementById('page-members').classList.add('active');
+        renderMembers();
+    `});
+    assert.equal(await page.locator('#memBody .mem-months').count(),0);
+    for (const status of ['완납','휴회','일반 탈회','제명','회비 면제']) assert.ok((await page.locator('#memBody').innerText()).includes(status));
+    assert.doesNotMatch(await page.locator('#memBody').innerText(),/비공개/);
+    await page.setViewportSize({width:390,height:800});
+    await page.getByRole('checkbox',{name:'가나다 문자 선택'}).check();
+    await page.locator('#memSortKey').selectOption('don');
+    assert.ok(await page.getByRole('checkbox',{name:'가나다 문자 선택'}).isChecked());
+    assert.match(await page.locator('#memBody tr').first().innerText(),/가나다/);
+    await page.getByRole('button',{name:'가나다 개인 현황'}).click();
+    assert.deepEqual(await page.evaluate(()=>window.clicked),['1','가나다']);
+    for(const width of [1457,1024,760,621,620,480,320]) for(const level of ['', 'largest']) {
         await page.setViewportSize({width,height:800});
-        await page.evaluate(level=>{document.documentElement.dataset.textSize=level},level);
-        const layout=await page.evaluate(()=>{
-            const rows=[...document.querySelectorAll('#memTable tbody tr')];
+        const layout=await page.evaluate(level=>{
+            document.documentElement.dataset.textSize=level;
             const table=document.getElementById('memTableArea');
             const rect=e=>e.getBoundingClientRect();
-            return {overflow:table.scrollWidth-table.clientWidth, pageOverflow:document.documentElement.scrollWidth-window.innerWidth,
-                rows:rows.map(row=>{
-                    const name=row.querySelector('.m-name'), status=row.querySelector('.m-status'), first=row.querySelector('.mem-person');
-                    const range=document.createRange();range.selectNodeContents(name);
+            return {
+                overflow:table.scrollWidth-table.clientWidth,
+                pageOverflow:document.documentElement.scrollWidth-window.innerWidth,
+                rows:[...document.querySelectorAll('#memBody tr')].map(row=>{
+                    const name=row.querySelector('.m-name'),cell=row.querySelector('.mem-person');
                     return {
-                        lines:new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size,elided:name.scrollWidth>name.clientWidth+1,
-                        mode:getComputedStyle(row.querySelector('.m-cell')).display,
-                        nameWithin:rect(name).right<=rect(first).right+1, statusWithin:rect(status).right<=rect(first).right+1,
-                        title:name.title, monthCount:row.querySelector('.mem-months').children.length
+                        nameWithin:rect(name).right<=rect(cell).right+1,
+                        noIntersect:[...row.querySelectorAll('.mem-value')].every(value=>value.scrollWidth<=value.clientWidth+1),
+                        values:[...row.querySelectorAll('.mem-value')].length
                     };
-                })};
-        });
-        assert.ok(layout.overflow<=1,JSON.stringify({width,level,layout}));
-        assert.ok(layout.pageOverflow<=1,JSON.stringify({width,level,layout}));
-        assert.equal(layout.rows[0].mode,width>620?'grid':'flex');
-        for(const [i,row] of layout.rows.entries()) {
-            assert.ok(row.nameWithin && row.statusWithin);
-            assert.equal(row.monthCount,12);
-            if (width<=620) continue;
-            assert.equal(row.lines,1,JSON.stringify({width,level,i,row}));
-            assert.equal(row.title,cases[i][0]);
-            if(i<3) assert.equal(row.elided,false,JSON.stringify({width,level,i,row}));
-        }
+                })
+            };
+        },level);
+        assert.ok(layout.overflow<=1&&layout.pageOverflow<=1,JSON.stringify({width,level,layout}));
+        assert.ok(layout.rows.every(r=>r.nameWithin&&r.noIntersect&&r.values===4),JSON.stringify({width,level,layout}));
     }
-    console.log('Desktop names stay horizontal with long status badges; mobile cards and twelve columns fit across viewport and text sizes.');
+    await page.evaluate(()=>{window.isAdmin=false;renderMembers();});
+    assert.doesNotMatch(await page.locator('#memBody').innerText(),/제명|일반 탈회|비공개/);
+    assert.equal(await page.locator('#memBody .mem-chk').count(),0);
+    assert.equal(await page.locator('.mem-sms-all').isVisible(),false);
+    console.log('Compact roster fits desktop and phones; status badges, sorting, details and SMS selection work.');
 } finally { await browser.close(); }

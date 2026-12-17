@@ -746,7 +746,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261217_desktop_names">
+    <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261216_01"></script>
@@ -1207,19 +1207,15 @@ th:first-child, td:first-child {
             </select>
             <button id="memSortOrder" type="button" onclick="toggleMemSort(window.sortState.key)">가나다순 ↑</button>
         </div>
-        <div class="mem-month-legend" aria-label="월별 회비 표시 범례">
-            <strong>월별 납부</strong><span>✓ 납부</span><span>면 회비 면제</span><span>! 미납</span><span>∕ 휴회</span><span>– 대상 아님</span><span>· 기한 전</span><span>? 기간 미기록</span>
-        </div>
         <div class="member-table-wrap" id="memTableArea">
             <table id="memTable" role="table" aria-label="회원별 회비 납부 현황">
                 <thead>
                     <tr>
-                        <th scope="col" onclick="if (matchMedia('(min-width:621px)').matches) toggleMemSort('name')"><label class="mem-sms-all" onclick="event.stopPropagation()"><input id="memAllCheck" type="checkbox" onchange="toggleAllMemCheck(this)" aria-label="현재 명부 전체 문자 선택">SMS<span class="mem-mobile-only"> 전체 선택</span></label> <span class="mem-desktop-only">이름</span> <span id="sort_name"></span></th>
-                        <th class="mem-month-heading" scope="col">월별 납부 (1~12월)</th>
-                        <th style="color:var(--income);" onclick="toggleMemSort('dues')">납부 <span id="sort_dues"></span></th>
-                        <th style="color:red;" onclick="toggleMemSort('unpaid')">미납 <span id="sort_unpaid"></span></th>
-                        <th style="color:var(--accent);" onclick="toggleMemSort('don')">찬조 <span id="sort_don"></span></th>
-                        <th onclick="toggleMemSort('lastPaid')">최종납부 <span id="sort_lastPaid"></span></th>
+                        <th scope="col"><label class="mem-sms-all" hidden><input id="memAllCheck" type="checkbox" onchange="toggleAllMemCheck(this)" aria-label="현재 명부 전체 문자 선택">SMS<span class="mem-mobile-only"> 전체 선택</span></label> <button type="button" class="mem-sort-header mem-desktop-only" onclick="toggleMemSort('name')">이름 <span id="sort_name"></span></button></th>
+                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('dues')">납부 <span id="sort_dues"></span></button></th>
+                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('unpaid')">미납 <span id="sort_unpaid"></span></button></th>
+                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('don')">찬조 <span id="sort_don"></span></button></th>
+                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('lastPaid')">최종 납부 <span id="sort_lastPaid"></span></button></th>
                     </tr>
                 </thead>
                <tbody id="memBody"></tbody>
@@ -1369,6 +1365,8 @@ th:first-child, td:first-child {
                 <a id="memberCallAction">전화 걸기</a>
                 <a id="memberSmsAction">문자 보내기</a>
             </div>
+            <details id="memberAdminDetails" class="member-admin-details" hidden>
+            <summary>회원 정보 수정 · 관리</summary>
             <div id="memberEditFields">
             <input type="hidden" id="editId">
             <input type="text" id="editName" placeholder="이름" oninput="refreshRejoinHistoryLookup()">
@@ -1461,6 +1459,7 @@ th:first-child, td:first-child {
                 <button class="btn-main" style="background:#eee; color:#333;" onclick="closeModal()">취소(닫기)</button>
             </div>
             <button id="btnDelMem" class="admin-only" onclick="delMember()" style="width:100%; margin-top:10px; border:none; background:none; color:red; text-decoration:underline;">삭제</button>
+            </details>
             <button class="btn-main" id="btnCloseMemView" onclick="closeModal()" style="display:none; background:#eee; color:#333;">닫기</button>
         </div>
     </div>
@@ -4529,21 +4528,30 @@ function checkRoleMatch(memberRole, groupKey) {
     function lifecycleInfoHtml(member,today) {
         return memberLifecycleLines(member,today).map(line=>`<span class="mem-lifecycle-line">${escapeHtmlText(line)}</span>`).join('');
     }
-    const duesPaymentBadge = row => row.waived ? '<span class="dues-exemption-badge">회비 면제</span>' :
-        row.fullPaid ? '<span class="full-paid-badge">✓ 완납</span>' : '';
+    function memberStatusBadge(member) {
+        const inactive=EXCLUDED_STATUSES.includes(member.status);
+        const exit=window.isAdmin && member.status==='탈회' ? withdrawalHistory(member).at(-1)?.kind : '';
+        const label=exit ? withdrawalKindLabel(exit) : member.status;
+        const cls=member.status==='휴회' ? ' mem-badge--pause' : member.status==='탈회' ? ' mem-badge--withdrawn' : ' mem-badge--group';
+        return label ? `<span class="mem-badge${cls}">${inactive ? '<span aria-hidden="true">'+(member.status==='휴회'?'Ⅱ':'×')+'</span> ' : ''}${escapeHtmlText(label)}</span>` : '';
+    }
+    const duesPaymentBadge = (row,member) => EXCLUDED_STATUSES.includes(member.status) ? '' :
+        row.waived ? '<span class="mem-badge mem-badge--waived">회비 면제</span>' :
+        row.fullPaid ? '<span class="mem-badge mem-badge--complete">✓ 완납</span>' : '';
     function memberReadSummary(member,row,calendar) {
         return `<p class="member-summary-meta">${escapeHtmlText(member.name)} · ${escapeHtmlText(member.role || '일반 회원')} · ${calendar.year}년</p>
+            <div class="member-summary-badges">${memberStatusBadge(member)}${duesPaymentBadge(row,member)}</div>
             ${lifecycleInfoHtml(member,formatKoreaISODate())}
             <dl class="member-summary-totals">
                 <div><dt>납부 (가입비 포함)</dt><dd>${formatStandard(row.dues)}</dd></div>
                 <div><dt>기한 지난 미납</dt><dd>${formatStandard(row.unpaid.amount)}</dd></div>
+                <div><dt>찬조</dt><dd>${formatStandard(row.donation)}</dd></div>
                 <div><dt>최종 납부월</dt><dd>${row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '기록 없음'}</dd></div>
             </dl>
-            ${duesPaymentBadge(row)}
             ${row.unpaid.amount>0 ? '<p class="member-summary-note">미납월: '+row.unpaid.months.join(', ')+'</p>' : ''}
-            <h3 class="member-summary-subtitle">월별 납부</h3>
+            <h3 class="member-summary-subtitle">월별 납부 · 1~12월</h3>
             ${memberPaymentMeter(row.member,row,calendar)}
-            <p class="member-summary-note">✓ 납부 · ! 미납 · 면 회비 면제 · · 기한 전 · – 대상 아님 · ∕ 휴회</p>`;
+            <p class="member-summary-note">✓ 납부 · ! 미납 · 면 회비 면제 · · 기한 전 · – 대상 아님 · ∕ 휴회 · ? 미기록</p>`;
     }
     window.openMyDues = () => {
         const m = myDuesMember();
@@ -4581,7 +4589,6 @@ function checkRoleMatch(memberRole, groupKey) {
 
     window.renderMembers = () => {
         const metrics = buildMemberViewMetrics();
-        const calendar = getKoreaParts(), today=formatKoreaISODate();
         syncWithdrawalYears();
         const archive=archivedWithdrawalYear();
         updateChipCounts();
@@ -4591,7 +4598,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
         const checked = new Set([...tb.querySelectorAll('.mem-chk:checked')].map(c=>c.dataset.memberKey));
         let sumDues=0, sumUnpaid=0, sumDon=0;
-        const cell = (label, value, cls='') => `<td class="mem-value ${cls}"><span class="mem-mobile-only mem-value-label">${label}</span><span>${value}</span></td>`;
+        const cell = (label, value, cls='') => `<td class="mem-value ${cls}"><span class="mem-mobile-only mem-value-label">${label}</span><span class="mem-value-amount">${value}</span></td>`;
         tb.innerHTML = list.map((m, idx) => {
             const row = metrics.get(m);
             sumDues+=row.dues; sumUnpaid+=row.unpaid.amount; sumDon+=row.donation;
@@ -4599,28 +4606,26 @@ function checkRoleMatch(memberRole, groupKey) {
             const key = escapeHtmlText(JSON.stringify([String(m.id ?? ''),m.name]));
             const memberId = escapeHtmlText(m.id ?? '');
             const phone = escapeHtmlText(m.phone || '');
-            const badge = duesPaymentBadge(row);
-            const exit=window.isAdmin && m.status==='탈회' ? withdrawalHistory(m).at(-1)?.kind : '';
-            const statusText=exit ? withdrawalKindLabel(exit) : m.status;
-            return `<tr class="${row.fullPaid ? 'mem-row-fullpaid' : ''}"><td class="mem-person">
+            const rowKey = JSON.stringify([String(m.id ?? ''),m.name]);
+            return `<tr><td class="mem-person">
                 <div class="m-cell">
-                    ${window.isAdmin && phone && !archive ? `<input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(JSON.stringify([String(m.id ?? ''),m.name])) ? 'checked' : ''}>` : ''}
+                    ${window.isAdmin && phone && !archive ? `<input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(rowKey) ? 'checked' : ''}>` : ''}
                     <span class="m-idx">${idx+1}</span>
-                    <div class="m-name-box"><div class="mem-name-line"><button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" title="${name}" aria-label="${name} 회원 정보와 연락">${name}</button>${badge}</div>
+                    <div class="mem-name-line">
+                        <button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" title="${name}" aria-label="${name} 개인 현황">${name}</button>
                         ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
+                        ${memberStatusBadge(m)}${duesPaymentBadge(row,m)}
                     </div>
-                    <span class="m-status" style="background:${BADGE_COLOR[m.status]||'#999'}">${escapeHtmlText(statusText)}</span>
                 </div>
-                ${lifecycleInfoHtml(m,today)}
-                </td><td class="mem-month-column"><div class="mem-progress">${memberPaymentMeter(m,row,calendar)}</div></td>
+                </td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
                 ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
                 ${cell('최종 납부',row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '—','mem-last-paid')}
             </tr>`;
         }).join('');
-        if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="6">조건에 맞는 회원이 없습니다.</td></tr>';
-        tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td><td class="mem-desktop-only"></td>
+        if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="5">조건에 맞는 회원이 없습니다.</td></tr>';
+        tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td>
             ${cell('납부',formatShort(sumDues),'money-cell mem-dues')}
             ${cell('미납',formatShort(sumUnpaid),'money-cell mem-unpaid')}
             ${cell('찬조',formatShort(sumDon),'money-cell mem-donation')}
@@ -4704,6 +4709,7 @@ function checkRoleMatch(memberRole, groupKey) {
         all.checked = count > 0 && checked === count;
         all.indeterminate = checked > 0 && checked < count;
         all.disabled = count === 0;
+        all.closest('.mem-sms-all').hidden = count === 0;
         const btn = document.getElementById('btnBulkSMS');
         if(checked > 0) { btn.style.display = 'block'; btn.innerText = `📩 선택 문자발송 (${checked}명)`; } else btn.style.display = 'none';
     }
@@ -7270,7 +7276,7 @@ window.uploadReceipt = async () => {
     }
 
    // --- 회원 정보 모달 열기 (ID가 없어도 이름으로 찾는 버전) ---
-    window.openModal = (id, name) => {
+    window.openModal = (id, name, {edit=false}={}) => {
     if (!window.isAdmin && !['viewer','auditor','director','ledgerEditor'].includes(window.accountRole)) return;
 
     // 관리자 모드 UI 처리
@@ -7292,19 +7298,24 @@ window.uploadReceipt = async () => {
         if(matches.length===1) m = matches[0];
     }
     if (!m && !window.isAdmin) return;
-    document.getElementById('memModal').style.display = 'flex';
+    const modal=document.getElementById('memModal');
+    modal.style.display='flex';
+    const adminDetails = document.getElementById('memberAdminDetails');
+    adminDetails.hidden = !window.isAdmin;
+    adminDetails.open = !!window.isAdmin && (!m || edit);
+    modal.querySelector('.modal').scrollTop=0;
 
     const phone = normalizePhone(m?.phone);
     const validPhone = !!window.isAdmin && /^0[0-9]{8,10}$/.test(phone);
     document.getElementById('memberContactActions').hidden = !validPhone;
     const readCard = document.getElementById('memberReadCard');
-    readCard.hidden = window.isAdmin || !m;
+    readCard.hidden = !m;
     readCard.replaceChildren();
     document.getElementById('memberEditFields').hidden = !window.isAdmin;
-    if (!window.isAdmin && m) {
+    if (m) {
         const row = buildMemberViewMetrics({personal:true}).get(m);
         if(row) readCard.innerHTML = memberReadSummary(m,row,getKoreaParts());
-        if(!validPhone) {
+        if(!window.isAdmin) {
             const notice = document.createElement('p');
             notice.className = 'member-summary-note';
             notice.textContent = '연락처는 관리자·총무에게만 표시됩니다.';
@@ -7336,7 +7347,7 @@ window.uploadReceipt = async () => {
     }
 
     if (m) {
-        document.getElementById('modalTitle').innerText = m.name + " 정보";
+        document.getElementById('modalTitle').innerText = m.name + " 개인 현황";
         document.getElementById('editId').value = m.id || '';
         document.getElementById('editName').value = m.name;
         document.getElementById('editRole').value = m.role || '';
@@ -7435,6 +7446,10 @@ window.uploadReceipt = async () => {
             duesExemptions={...duesExemptions,[year]:byId};
             renderAll();
             refreshMyDues();
+            if (selectedExemptionMember() === member && document.getElementById('memModal').style.display === 'flex') {
+                const row=buildMemberViewMetrics({personal:true}).get(member);
+                if (row) document.getElementById('memberReadCard').innerHTML=memberReadSummary(member,row,getKoreaParts());
+            }
             message=manual?'별도 면제를 해제했습니다.':'연회비 면제를 등록했습니다.';
         } catch {
             message='면제 상태를 저장하지 못했습니다. 다시 시도해 주세요.';
@@ -7497,7 +7512,7 @@ window.uploadReceipt = async () => {
         const member=lookupRosterHistory(id);
         if(!member) return;
         window.closeAccountPopups?.();
-        window.openModal(String(member.id),member.name);
+        window.openModal(String(member.id),member.name,{edit:true});
         document.getElementById('memberPrivateHistory').open=true;
     };
     window.refreshRejoinHistoryLookup = () => {
@@ -7517,7 +7532,7 @@ window.uploadReceipt = async () => {
         const last=withdrawalHistory(m).at(-1);
         result.textContent=(last?.kind==='expelled'?'이전 제명 기록이 있습니다. ':'기존 명부에 같은 회원이 있습니다. ')+'새로 추가하지 말고 기존 이력을 열어 확인하세요.';
         button.hidden=false;
-        button.onclick=()=>{if(window.isAdmin) window.openModal(String(m.id),m.name);};
+        button.onclick=()=>{if(window.isAdmin) window.openModal(String(m.id),m.name,{edit:true});};
     };
     function resetDatedPauseRows(member) {
         document.getElementById('memberPauseDateRows').replaceChildren();
