@@ -178,6 +178,15 @@ function archivePatch(id,m){
  const path=motionPath(id);
  return {...(m.closedAt?{}:{[path+'/closedAt']:serverTimestamp()}),[path+'/archivedAt']:serverTimestamp()};
 }
+function showAdminPanel(panel){
+ const create=panel==='create';
+ $('signCreatePanel').hidden=!create;
+ $('signStatusPanel').hidden=create;
+ for(const [id,active] of [['showSignCreate',create],['showSignStatus',!create]]){
+  const button=$(id);button.setAttribute('aria-pressed',String(active));button.classList.toggle('secondary',!active);
+ }
+ if(create)$('printout').hidden=true;
+}
 function editor(m=null,id=null){
  const f=$('create');
  f.reset();$('recipients').replaceChildren();editorFeedback('');
@@ -190,6 +199,7 @@ function editor(m=null,id=null){
  const previousPeople=Object.values(m?.people||{});
  renderRoster(m ? previousPeople : standingMembersForMotion(roster,standingIds));
  if(!m)return;
+ showAdminPanel('create');
  for(const field of ['title','body','mode','auditYear'])f.elements[field].value=m[field]||'';
  const currentDate=shortDate(new Date(m.expiresAt));
  if(currentDate>=f.elements.deadline.min&&currentDate<=f.elements.deadline.max&&m.expiresAt>Date.now())f.elements.deadline.value=currentDate;
@@ -242,7 +252,9 @@ async function showMotions(expandId=null){
     try {
      const [rawResponses,rawAudience]=await Promise.all([read('committeeResponses/'+id),read(audiencePath(id))]);
      const responses=rawResponses||{}, mapped=rawAudience||{};if(!activeManager)return;
-     area.replaceChildren(button('회원 공유용 결과표',()=>report(m,responses,!!m.closedAt||Date.now()>=m.expiresAt)));
+     const keys=Object.keys(m.people);
+     const answered=keys.filter(key=>responses[key]).length;
+     area.replaceChildren(elt('p',`응답 ${answered}명 / 대상 ${keys.length}명 · 미응답 ${keys.length-answered}명`,'count'),button('회원 공유용 결과표',()=>report(m,responses,!!m.closedAt||Date.now()>=m.expiresAt)));
      if(!m.closedAt&&Date.now()<m.expiresAt){
       const registered=new Set(Object.values(mapped));
       const open=Object.keys(m.people).filter(token=>!responses[token]);
@@ -356,8 +368,10 @@ if(routeId!==null){
  const form=$('create');
  form.elements.deadline.min=shortDate(new Date());form.elements.deadline.max=shortDate(new Date(Date.now()+13*86400000));
  editor();
- $('cancelEdit').onclick=()=>{if(!motionBusy)editor();};
- $('add').onclick=()=>addRow();$('refresh').onclick=showMotions;
+ $('cancelEdit').onclick=()=>{if(!motionBusy){editor();showAdminPanel('status');$('showSignStatus').focus();}};
+ $('showSignStatus').onclick=()=>{if(!motionBusy)showAdminPanel('status');};
+ $('showSignCreate').onclick=()=>{if(!motionBusy)showAdminPanel('create');};
+ $('add').onclick=()=>addRow();$('refresh').onclick=()=>showMotions();
  $('standingSelectAll').onclick=()=>{standingChecks().forEach((box,i)=>{box.checked=i<maxOfficers;});updateStandingCount();};
  $('standingClear').onclick=()=>{standingChecks().forEach(box=>{box.checked=false;});updateStandingCount();};
  $('standingSave').onclick=async()=>{
@@ -392,7 +406,7 @@ if(routeId!==null){
    if(user)try{grant=await read('accountAccess/roles/'+user.uid);}catch{}
    if(user!==viewer)return;
    if(!user||!canManage(resolveRole(user,grant))) {$('needAccess').hidden=false;return;}
-   activeManager=true;$('admin').hidden=false;editorFeedback('임원 명부를 불러오는 중…');
+   activeManager=true;showAdminPanel(search.get('view'));$('admin').hidden=false;void showMotions();editorFeedback('임원 명부를 불러오는 중…');
    try{
     const [publicMembers,saved]=await Promise.all([
       read('clubData/membersPublic'),
@@ -414,7 +428,6 @@ if(routeId!==null){
     renderRoster(editing ? Object.values(editing.m.people||{}) : standingMembersForMotion(roster,standingIds));
     editorFeedback(saved?'':'사전 지정 명단을 불러오지 못했습니다. 이 안건의 대상을 직접 선택할 수 있어요.');
    }catch{if(viewer===user)editorFeedback('임원 명부를 불러오지 못했습니다. 페이지를 새로고침해 주세요.',true);}
-   if(viewer===user&&activeManager)void showMotions();
  });
  form.onsubmit=async e=>{
    e.preventDefault();if(!activeManager||motionBusy||standingBusy)return;
@@ -441,7 +454,7 @@ if(routeId!==null){
    const submit=$('saveMotion');
    motionBusy=true;submit.disabled=true;submit.textContent='저장 중…';editorFeedback('서버에 저장하고 있어요.');
    try{
-    await update(ref(db),patch);editor();$('printout').hidden=true;
+    await update(ref(db),patch);editor();showAdminPanel('status');$('printout').hidden=true;
     await showMotions(id);status(previous?'수정했습니다. 열린 안건의 새 공용 링크를 공유해 주세요. 이전 응답은 보존했습니다.':'저장했습니다. 열린 안건에서 공용 링크를 복사하세요.');
    }catch{editorFeedback('저장하지 못했습니다. 다른 관리자 화면에서 먼저 수정·마감했다면 새로고침한 뒤 다시 시도하세요.',true);}
    finally{motionBusy=false;submit.disabled=false;submit.textContent=editing?'수정 저장 및 새 링크 발급':'안건 저장 및 링크 만들기';}

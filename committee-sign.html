@@ -7,6 +7,10 @@
 <section id="needAccess" class="card" hidden><h2>관리자·총무용</h2><p>모던 회계 앱에서 관리자 또는 총무로 로그인한 다음 다시 열어주세요.</p><a class="button" href="./">모던 회계 앱 열기</a></section>
 <section id="admin" hidden>
 <a class="button secondary" href="./">회계 앱으로</a>
+<div class="tools" role="group" aria-label="전자서명 관리">
+  <button type="button" id="showSignStatus" aria-controls="signStatusPanel" aria-pressed="true">서명 현황 보기</button>
+  <button type="button" id="showSignCreate" class="secondary" aria-controls="signCreatePanel" aria-pressed="false">전자서명 링크 만들기</button>
+</div>
 <details class="card" id="standingPanel" hidden>
 <summary><strong>운영위원 사전 지정</strong> <span class="muted" id="standingCount"></span></summary>
 <p class="muted">로그인 기록이 없는 임원도 명부에서 미리 지정하세요. 저장하면 새 안건의 서명 대상에 자동 선택됩니다. 이미 저장한 안건의 대상은 바뀌지 않습니다.</p>
@@ -15,7 +19,7 @@
 <div id="standingRoster" class="grid"></div>
 <p role="status" id="standingStatus" class="banner"></p>
 </details>
-<div class="card"><h2 id="editorTitle">새 서명 링크 만들기</h2><p id="editorNote" class="muted" hidden>수정하면 새 서명 링크가 발급됩니다. 이전 링크는 닫히고, 기존 서명·의결 기록은 보관됩니다.</p>
+<div class="card" id="signCreatePanel" hidden><h2 id="editorTitle">새 서명 링크 만들기</h2><p id="editorNote" class="muted" hidden>수정하면 새 서명 링크가 발급됩니다. 이전 링크는 닫히고, 기존 서명·의결 기록은 보관됩니다.</p>
 <form id="create" novalidate><label>안건 제목 <input name="title" required maxlength="100"></label><label>안건 내용 / 의결 기준 <textarea name="body" required maxlength="4000" rows="5"></textarea></label>
 <div class="grid"><label>응답 방식 <select name="mode"><option value="vote">찬성·반대·기권과 서명</option><option value="sign">서명만</option></select></label><label>마감일 (한국시간, 해당일 23:59) <input type="date" name="deadline" required></label><label>관련 결산 연도 (선택)<input name="auditYear" inputmode="numeric" pattern="[0-9]{4}" maxlength="4"></label></div>
 <h3>서명 요청 대상</h3><p class="muted">사전 지정된 운영위원은 새 안건에 자동 선택됩니다. 안건마다 대상을 조정할 수 있어요.</p>
@@ -24,7 +28,7 @@
 <div id="roster" class="grid"></div></fieldset>
 <div id="recipients"></div><div class="tools"><button type="button" id="add" class="secondary">직접 추가</button><button id="saveMotion">안건 저장 및 링크 만들기</button><button type="button" id="cancelEdit" class="secondary" hidden>수정 취소</button></div>
 <p id="editorStatus" role="status" class="banner"></p><p class="muted">안건당 공용 링크 하나를 발급합니다. 지정된 임원만 로그인해 본인 응답을 한 번 제출할 수 있습니다.</p></form></div>
-<div class="card"><h2>저장된 안건</h2><button id="refresh" type="button" class="secondary">새로고침</button><div id="motions"></div><details id="archiveList" hidden><summary>보관한 안건</summary><p class="muted">수정 이전 기록과 예전에 보관한 기록입니다. 필요하면 펼쳐서 완전 삭제할 수 있습니다.</p><div id="archivedMotions"></div></details></div>
+<div class="card" id="signStatusPanel"><h2>서명 현황</h2><p class="muted">저장된 안건을 펼치면 응답과 미응답을 확인할 수 있어요.</p><button id="refresh" type="button" class="secondary">새로고침</button><div id="motions"></div><details id="archiveList" hidden><summary>보관한 안건</summary><p class="muted">수정 이전 기록과 예전에 보관한 기록입니다. 필요하면 펼쳐서 완전 삭제할 수 있습니다.</p><div id="archivedMotions"></div></details></div>
 </section>
 <section id="recipientLogin" class="card" hidden><h2>로그인 후 서명</h2><p>안건에 지정된 임원만 본인 계정으로 서명할 수 있습니다.</p><a class="button" id="signInForMotion" href="/?login=1">모던 회계 로그인</a></section>
 <section id="recipientVerify" class="card" hidden>
@@ -52,4 +56,4 @@
 <form id="purgeForm"><label>확인하려면 <strong>삭제</strong>를 입력하세요.<input id="purgeConfirm" autocomplete="off"></label>
 <div class="tools"><button type="submit" class="danger" id="purgeCommit" disabled>완전 삭제</button><button type="button" id="purgeCancel" class="secondary">취소</button></div>
 <p id="purgeStatus" role="status"></p></form></dialog>
-</main><script type="module" src="./committee-sign.mjs?v=20261217_standing"></script></body></html>
+</main><script type="module" src="./committee-sign.mjs?v=20261218_status"></script></body></html>

@@ -1128,7 +1128,10 @@ th:first-child, td:first-child {
             </div>
             <div id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true" hidden>
                 <div class="audit-h3">운영위 승인 기록 및 서명부</div>
-                <p><a id="committeeLinkMaker" class="btn-sub" href="./committee-sign.html">전자서명 링크 만들기</a></p>
+                <p style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <a class="btn-sub" href="./committee-sign.html?view=status">서명 현황 보기</a>
+                    <a id="committeeLinkMaker" class="btn-sub" href="./committee-sign.html?view=create">전자서명 링크 만들기</a>
+                </p>
                 <div id="auditElectronicControls" hidden>
                     <label for="auditElectronicMotion">PDF·이미지에 포함할 전자서명 안건</label>
                     <select id="auditElectronicMotion" style="max-width:100%;display:block;margin:6px 0;"></select>
@@ -1745,7 +1748,7 @@ th:first-child, td:first-child {
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
-    import { installAccountAccess } from './account-access.js?v=20261217_standing';
+    import { installAccountAccess } from './account-access.js?v=20261218_committee_status';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
     import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
@@ -5820,7 +5823,7 @@ function initReportYears() {
     async function readCommittee(session) {
         if (!committeeEligible(session)) return;
         auditEl('committeeAuditPage').hidden = false;
-        auditEl('committeeLinkMaker').href = `./committee-sign.html?year=${encodeURIComponent(session.year)}`;
+        auditEl('committeeLinkMaker').href = `./committee-sign.html?view=create&year=${encodeURIComponent(session.year)}`;
         auditEl('committeeAuditSubtitle').textContent = `${session.year}년도 감사보고서 별지`;
         auditEl('committeeAuditPrivate').hidden = false;
         if (!session.signedAudit) {
