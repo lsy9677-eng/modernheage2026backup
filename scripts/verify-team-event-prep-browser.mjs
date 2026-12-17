@@ -1,0 +1,117 @@
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
+const source=readFileSync('match/index.html','utf8');
+function take(a,b) {
+ const i=source.indexOf(a),j=source.indexOf(b,i+a.length);
+ assert.ok(i>=0&&j>i);return source.slice(i,j);
+}
+const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM||undefined,headless:true,args:['--no-sandbox']});
+try{
+ const page=await browser.newPage({viewport:{width:360,height:740}});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('http://example.test/', route=>route.fulfill({contentType:'text/html',body:`
+     <meta charset=utf-8><style>${readFileSync('match/team-events.css','utf8')}</style>
+     <button id="attendanceBtn">대회 참석</button>
+     ${take('<dialog id="teamEventDialog"','</dialog>')}</dialog>
+     ${take('<div id="attendanceModal"','<div id="mvpFullReportModal"')}
+ `}));
+ const model=readFileSync('match/team-event-model.mjs','utf8').replace(/^export /gm,'');
+ const ui=readFileSync('match/team-events.mjs','utf8').replace(/^import[\s\S]+?;\n/,'').replace(/^export /gm,'');
+ const app=take("    const TEAM_EVENT_ROOT=", "    window.openHistoryDetail");
+ const attendance=take("window.attendanceSet = new Set(JSON.parse(localStorage.getItem('attendanceSet')", "// [신규] 입력한 순서대로");
+ const mock=`
+   const db={},auth={currentUser:{uid:'synthetic'}},ROOT='matchData/',ACTIVE_TIERS=['A','B'];
+   const currentMemberTier=m=>m.tier,isPhoneValue=()=>false,updateAdminUI=()=>{},renderBoard=()=>{},renderMemberSelector=()=>{};
+   const closeModal=id=>document.getElementById(id).style.display='none';
+   const ref=(_,path)=>({path,key:path.split('/').at(-1)});
+   const push=base=>ref(db,base.path+'/TEST___________00001');
+   const serverTimestamp=()=>Date.now();
+   const key='mockDb';
+   const data=()=>JSON.parse(localStorage.getItem(key)||'{}');
+   function read(path){return path.split('/').reduce((v,k)=>v?.[k],data())??null;}
+   async function get(node){if(node.path.startsWith('matchPrivate/')&&!window.isAdmin)throw Error('denied');const v=read(node.path);return {val:()=>v,exists:()=>v!==null};}
+   async function set(node,value){
+     const d=data(),parts=node.path.split('/'),last=parts.pop(),parent=parts.reduce((v,k)=>v[k]??={},d);
+     if(value===null)delete parent[last];else parent[last]=value;
+     localStorage.setItem(key,JSON.stringify(d));
+   }
+   function onValue(node,callback,reject){get(node).then(callback,reject);return ()=>{};}
+   async function runTransaction(node,change){const next=change(read(node.path));if(next===undefined)return{committed:false};await set(node,next);return{committed:true};}
+   window.isAdmin=true;window.canRecordMatch=true;window.unifiedRosterReady=true;
+   window.allMembers=Array.from({length:4},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:n<2?'A':'B',status:'남성'}));
+   window.readTest=read;
+ `;
+ async function boot(){
+   await page.goto('http://example.test/');
+   await page.addScriptTag({content:model+'\n'+ui+'\n'+mock+'\n'+app+'\n'+attendance});
+ }
+ const button=name=>page.getByRole('button',{name,exact:true});
+ const shown=async text=>page.getByText(text,{exact:true}).waitFor();
+ await boot();
+ await page.evaluate(()=>window.openAttendanceModal());
+ const checks=page.locator('#attendanceCheckArea input');
+ await shown('전체 참석 0명');
+ await checks.nth(0).check();
+ await shown('전체 참석 1명');
+ assert.deepEqual(await page.locator('.attendance-tier-count').allTextContents(),['참석 1명','참석 0명']);
+ await checks.nth(2).check();
+ await shown('전체 참석 2명');
+ assert.deepEqual(await page.locator('.attendance-tier-count').allTextContents(),['참석 1명','참석 1명']);
+ await checks.nth(0).uncheck();
+ await shown('전체 참석 1명');
+ await button('전체 선택').click();
+ await shown('전체 참석 4명');
+ assert.deepEqual(await page.locator('.attendance-tier-count').allTextContents(),['참석 2명','참석 2명']);
+ await button('전체 해제').click();
+ await shown('전체 참석 0명');
+ await button('닫기').click();
+
+ await page.evaluate(()=>window.createNewFolderMatch());
+ await button('팀 이벤트 · 청백전 등').click();
+ await page.getByLabel('이벤트 이름').fill('현장 청백전');
+ for(const label of ['대회 날짜','A팀 이름','B팀 이름','라운드 수','동시 코트 수'])await page.getByLabel(label).fill('');
+ await button('임시저장').click();
+ await shown('임시저장 · 날짜 미정 · 참가 0명');
+ assert.equal(await page.evaluate(()=>window.readTest('matchData/teamEvents')),null);
+ await boot();
+ await page.evaluate(()=>window.openTeamEventHistory());
+ await button('이어서 수정').click();
+ assert.equal(await page.getByLabel('이벤트 이름').inputValue(),'현장 청백전');
+ assert.equal(await page.getByLabel('대회 날짜').inputValue(),'');
+ for(let n=0;n<4;n++)await page.getByRole('checkbox',{name:'테스트'+n+' 참가'}).check();
+ await shown('전체 참가 4명 · A팀 0명 / B팀 0명 · 팀 미지정 4명');
+ await page.getByLabel('테스트0 팀',{exact:true}).selectOption('a');
+ await shown('전체 참가 4명 · A팀 1명 / B팀 0명 · 팀 미지정 3명');
+ await button('임시저장 업데이트').click();
+ await shown('임시저장 · 날짜 미정 · 참가 4명');
+ await boot();
+ await page.evaluate(()=>{window.isAdmin=false;window.openTeamEventHistory();});
+ await shown('확정된 팀 이벤트가 없습니다.');
+ assert.equal(await button('이어서 수정').count(),0);
+ await page.evaluate(()=>{window.isAdmin=true;window.openTeamEventHistory();});
+ await button('이어서 수정').click();
+ assert.equal(await page.getByLabel('테스트0 팀',{exact:true}).inputValue(),'a');
+ await button('두 팀 무작위 균등 배정').click();
+ await page.getByLabel('대회 날짜').fill('2026-12-19');
+ await page.getByLabel('A팀 이름').fill('청팀');
+ await page.getByLabel('B팀 이름').fill('백팀');
+ await page.getByLabel('라운드 수').fill('1');
+ await page.getByLabel('동시 코트 수').fill('1');
+ await button('복식 대진표 만들기').click();
+ await shown('대진표 확인 · 총 1경기');
+ await button('임시저장 업데이트').click();
+ await button('이어서 수정').click();
+ await shown('대진표 확인 · 총 1경기');
+ await button('대회와 대진표 확정').click();
+ await shown('진행 중 · 결과는 모든 경기를 기록한 뒤 확정');
+ await page.getByLabel('1라운드 코트 1 청팀 점수').fill('6');
+ await page.getByLabel('1라운드 코트 1 백팀 점수').fill('4');
+ await button('점수 저장').click();
+ await shown('최종 결과 · 청팀 승리');
+ assert.equal(Object.keys(await page.evaluate(()=>window.readTest('matchData/teamEvents'))).length,1);
+ assert.deepEqual(await page.evaluate(()=>window.readTest('matchPrivate/teamEventDrafts')),{});
+ assert.deepEqual(errors,[]);
+ console.log('Live attendance counts, title-only private draft, saved edits, locked guest, restored pairings, unique final event and result passed.');
+}finally{await browser.close();}

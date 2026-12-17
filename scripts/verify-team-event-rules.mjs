@@ -5,7 +5,7 @@ import {OWNER_UID} from '../access-policy.js';
 if(!process.env.FIREBASE_DATABASE_EMULATOR_HOST?.startsWith('127.0.0.1:'))throw Error('Local emulator only');
 const require=createRequire(process.env.AUDIT_EMULATOR_DEPS+'/package.json');
 const {initializeTestEnvironment,assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
-const {ref,get,set,update,remove,serverTimestamp,runTransaction}=require('firebase/database');
+const {ref,get,set,update,remove,onValue,push,serverTimestamp,runTransaction}=require('firebase/database');
 const env=await initializeTestEnvironment({projectId:'demo-team-event',database:{rules:readFileSync('database.rules.json','utf8')}});
 const account=(uid,claims)=>env.authenticatedContext(uid,claims).database();
 const owner=account(OWNER_UID), director=account('director',{email:'director@example.test'}), officer=account('officer'), regular=account('regular'), guest=env.unauthenticatedContext().database();
@@ -47,5 +47,31 @@ try{
  await assertFails(set(ref(officer,eventRoot+'/roster/m_1/name'),'다른 사람'));
  await assertSucceeds(set(ref(owner,'clubData/members_acc/1/status'),'휴회'));
  await assertFails(set(ref(officer,score),{a:0,b:1}));
+ const app=readFileSync('match/index.html','utf8');
+ const adapterSource=app.slice(app.indexOf('    const TEAM_EVENT_ROOT='),app.indexOf('    window.openTeamEventHistory'));
+ const adapter=(db,isAdmin=true)=>new Function('db','ROOT','window','auth','installTeamEvents','ref','get','set','onValue','push','serverTimestamp','runTransaction',adapterSource+'\nreturn teamEventUI;')(
+   db,'matchData/',{isAdmin,canRecordMatch:isAdmin},{currentUser:{uid:'fixture'}},options=>options,ref,get,set,onValue,push,serverTimestamp,runTransaction
+ );
+ const draftRef='matchPrivate/teamEventDrafts';
+ const demo=adapter(director);
+ await assertSucceeds(demo.saveDraft(null,{title:'현장 청백전',date:'',games:null,assign:{}},0));
+ const list=await demo.readDrafts();
+ const draftId=Object.keys(list)[0];
+ assert.equal(list[draftId].title,'현장 청백전');
+ assert.equal((await get(ref(guest,'matchData/teamEvents/'+draftId))).exists(),false);
+ for(const actor of [officer,regular,guest]){
+   await assertFails(get(ref(actor,draftRef)));
+   await assertFails(set(ref(actor,draftRef+'/'+draftId),{title:'denied'}));
+ }
+ const partial={title:'현장 청백전',date:'2026-12-19',assign:{m_1:'',m_2:'a'},games:null};
+ assert.equal(await demo.saveDraft(draftId,partial,1),true);
+ assert.equal(await demo.saveDraft(draftId,{...partial,title:'stale'},1),false);
+ assert.equal((await demo.readDrafts())[draftId].assign.m_1,'');
+ assert.equal(await demo.createEvent(data,draftId,1),null);
+ assert.equal(await demo.createEvent(data,draftId,2),draftId);
+ assert.equal(await demo.createEvent(data,draftId,2),null);
+ assert.equal(await demo.saveDraft(draftId,partial,2),false);
+ assert.equal((await demo.readDrafts())[draftId],undefined);
+ assert.equal((await get(ref(guest,'matchData/teamEvents/'+draftId))).val().title,data.title);
  console.log('Team event rules: director creation, officer score only and current membership, open results with no contact fields.');
 } finally{await env.cleanup();}
