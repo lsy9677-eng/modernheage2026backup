@@ -748,7 +748,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_vivid">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_manage">
     <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261217_ledgerfilters"></script>
@@ -1739,7 +1739,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
-    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_scope';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_manage';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -3685,6 +3685,33 @@ async function saveLedgerCalendarEvent(date,rawTitle){
     }
 }
 
+// The calendar is a native modal; temporarily close it for the existing editors.
+async function runLedgerDayAction(dialog, date, launch, modalIds=[]){
+    const uid=auth.currentUser?.uid;
+    if(!uid || !window.isAdmin || !dialog.open)return;
+    const scroll=dialog.scrollTop;
+    const restore=()=>{
+        if(!window.isAdmin || auth.currentUser?.uid!==uid || dialog.open)return;
+        const dateButton=document.querySelector('#ledgerCalendar [data-cal-key="'+date+'"]');
+        if(!dateButton)return;
+        dateButton.focus({preventScroll:true});
+        dateButton.click(); // Read current rows and filters, not the pre-edit snapshot.
+        if(dialog.open)dialog.scrollTop=scroll;
+    };
+    dialog.close();
+    try{await launch();}
+    catch(e){console.error(e);alert('작업을 완료하지 못했습니다. 다시 시도해 주세요.');}
+    const modals=modalIds.map(id=>document.getElementById(id)).filter(Boolean);
+    const isVisible=()=>modals.some(el=>el.style.display==='flex');
+    if(!isVisible()){restore();return;}
+    const observer=new MutationObserver(()=>{
+        if(isVisible())return;
+        observer.disconnect();
+        restore();
+    });
+    modals.forEach(el=>observer.observe(el,{attributes:true,attributeFilter:['style']}));
+}
+
 window.renderLedger = () => {
     const list = document.getElementById('ledgerList');
     if (!list) return;
@@ -3756,7 +3783,16 @@ window.renderLedger = () => {
                 if(dayDialog)openLedgerDay(dayDialog,{day,
                     rows:calendarRows.filter(t=>t.date===day.date).sort(compareLedgerNewestFirst),
                     balances,readPhotos:id=>getAllReceiptsForTransaction(id).flatMap(receiptPhotos),
-                    saveSchedule:window.isAdmin?saveLedgerCalendarEvent:null});
+                    saveSchedule:window.isAdmin?saveLedgerCalendarEvent:null,
+                    manage:window.isAdmin?{
+                        edit:t=>runLedgerDayAction(dayDialog,day.date,()=>window.openEditTrans(t.id),['transModal']),
+                        remove:t=>runLedgerDayAction(dayDialog,day.date,()=>window.deleteTransDirect(t.id)),
+                        receipts:t=>getAllReceiptsForTransaction(t.id),
+                        editReceipt:(t,id)=>runLedgerDayAction(dayDialog,day.date,()=>{
+                            if(getAllReceiptsForTransaction(t.id).some(r=>r.id===id))window.openReceiptEdit(id);
+                        },['receiptEditModal']),
+                        addReceipt:t=>runLedgerDayAction(dayDialog,day.date,()=>window.openLinkedReceiptModal(t.id),['linkedReceiptModal','imgModal','receiptEditModal'])
+                    }:null});
             }
         });
     }
@@ -7405,10 +7441,10 @@ window.uploadReceipt = async () => {
         if(!confirm('삭제하시겠습니까?')) return;
         const id = Number(document.getElementById('editTransId').value);
         const target = window.trans.find(x => x.id === id);
-        if(target && !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
+        if(!target || !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
         await createRestorePoint('장부 삭제 전', true);
-        window.trans = window.trans.filter(x => x.id !== id);
         try { await deleteTransItem(id); } catch(e) { return alert('삭제 저장 실패: ' + e.message); }
+        window.trans = window.trans.filter(x => String(x.id) !== String(id));
         renderAll(); closeTransModal();
     }
 // 리스트에서 쓰레기통 아이콘 클릭 시 즉시 삭제하는 함수 (추가 위치)
@@ -7416,16 +7452,14 @@ window.uploadReceipt = async () => {
         if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
         if(confirm('이 내역을 정말 삭제하시겠습니까?')) {
             const target = window.trans.find(x => String(x.id) === String(id));
-            if(target && !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
+            if(!target || !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
             await createRestorePoint('장부 삭제 전', true);
-            // 선택한 ID만 제외하고 데이터 배열을 다시 만듭니다
-            window.trans = window.trans.filter(x => x.id !== id);
-            
-            // 해당 장부 1건만 서버에서 삭제하고 삭제표시를 남깁니다
-            deleteTransItem(id).then(() => {
-                renderAll(); 
-                alert('삭제되었습니다.');
-            }).catch(e => alert('삭제 저장 실패: ' + e.message));
+            // Only remove from the screen after the server accepts the deletion.
+            try { await deleteTransItem(id); }
+            catch(e) { return alert('삭제 저장 실패: ' + e.message); }
+            window.trans = window.trans.filter(x => String(x.id) !== String(id));
+            renderAll();
+            alert('삭제되었습니다.');
         }
     };
     // --- 내역 수정 모달 닫기 ---

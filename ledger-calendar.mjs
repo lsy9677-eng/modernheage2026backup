@@ -189,7 +189,7 @@ const abbrev=text=>Array.from(text.replace(/\s+/g,'')).slice(0,3).join('');
 const won=amount=>integer.format(Math.abs(amount))+'원';
 const modalReady=new WeakSet();
 
-export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule}){
+export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule,manage}){
     const title=dialog.querySelector('#ledgerDayTitle'), body=dialog.querySelector('#ledgerDayContent');
     const [y,m,d]=day.date.split('-').map(Number);
     const dayTitle=m+'월 '+d+'일 ('+'일월화수목금토'[new Date(Date.UTC(y,m-1,d)).getUTCDay()]+')';
@@ -268,6 +268,21 @@ export function openLedgerDay(dialog,{day,rows,balances,readPhotos,saveSchedule}
                     node('small',t.receiptOmitted?'영수증 첨부 생략':'영수증 미등록');
                 receipt.dataset.receiptId=String(t.id);
                 card.append(receipt);
+            }
+            if(manage){
+                const actions=node('div','',{class:'lc-transaction-actions',role:'group','aria-label':'거래 관리'});
+                actions.append(action('거래 수정',()=>manage.edit(t)),
+                    action('거래 삭제',()=>manage.remove(t),'lc-danger'));
+                if(expense){
+                    const receipts=manage.receipts(t);
+                    receipts.forEach((r,i)=>{
+                        const btn=action('영수증 수정'+(receipts.length>1?' '+(i+1):''),()=>manage.editReceipt(t,r.id));
+                        if(receipts.length>1&&r.desc)btn.title=String(r.desc);
+                        actions.append(btn);
+                    });
+                    if(!receipts.length&&!t.receiptOmitted)actions.append(action('영수증 등록',()=>manage.addReceipt(t)));
+                }
+                card.append(actions);
             }
             body.append(card);
         }

@@ -17,7 +17,8 @@ try {
     '<style>'+app.match(/\.ledger-amount-value\.expense \{[^}]+\}/)[0]+'</style>'+
     take('    <div id="page-ledger"','        <div id="backupHealthBar"')+
     take('        <section class="filter-container ledger-filters"','    <div id="page-report"')+
-    take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">'));
+    take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">')+
+    ['transModal','receiptEditModal','linkedReceiptModal'].map(id=>'<div id="'+id+'" style="display:none"><button>테스트 닫기</button></div>').join(''));
  await page.addScriptTag({content:modules+`
    const ITEMS_PER_PAGE=30;
    const CATS={income:['회비'],expense:['코트']};
@@ -50,10 +51,22 @@ try {
    window.events=[{date:'2026-12-12',title:'모던 테니스 청백전'},{date:'2026-12-21',title:'저녁 정기 모임'}];
    const one='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAOSZbD0AAAAASUVORK5CYII=';
    const twoPix=one+'#second';
-   const getAllReceiptsForTransaction=id=>id===3?[{images:[one,twoPix]}]:[];
+   const getAllReceiptsForTransaction=id=>id===3?[{id:31,images:[one]},{id:32,images:[twoPix]}]:[];
+   for(const [name,modal] of [['openEditTrans','transModal'],['openReceiptEdit','receiptEditModal'],['openLinkedReceiptModal','linkedReceiptModal']]){
+     const panel=document.getElementById(modal);
+     window[name]=id=>{window.lastOpened=[name,id];panel.style.display='flex';};
+     panel.querySelector('button').onclick=()=>{panel.style.display='none';};
+   }
+   const renderAll=()=>renderLedger();
+   const createRestorePoint=async()=>{};
+   window.ensureAccountingMonthEditable=async()=>!window.testLocked;
+   const deleteTransItem=async id=>{window.deleteAttempts=(window.deleteAttempts||0)+1;if(window.testDeleteFail)throw Error('offline');window.deletedId=id;};
+   window.confirm=()=>window.testConfirm;
+   window.alert=message=>{window.lastAlert=message;};
    const receiptPhotos=receipt=>receipt.images;
    window.onLedgerSearchInput=()=>renderLedger();
- `+take('    function createFilterChips()','    // --- 회원 명부 ---')+'\ncreateFilterChips();renderLedger();'});
+ `+take('    function createFilterChips()','    // --- 회원 명부 ---')+
+    take('    window.deleteTransDirect = async (id)', '    // --- 내역 수정 모달 닫기 ---')+'\ncreateFilterChips();renderLedger();'});
  await page.addScriptTag({content:readFileSync('ui-polish.js','utf8')});
  assert.equal(await page.getByRole('heading',{name:'장부 검색·필터',exact:true}).isVisible(),true);
  assert.equal(await page.locator('#ledgerFilterOptions').evaluate(el=>el.open),true);
@@ -84,6 +97,7 @@ try {
  const dialog=page.getByRole('dialog');
  await dialog.getByRole('heading',{name:'12월 12일 (토) 거래·일정'}).waitFor();
  assert.equal(await dialog.locator('.lc-transaction').count(),2);
+ assert.equal(await dialog.getByRole('group',{name:'거래 관리'}).count(),0);
  assert.equal(await dialog.getByText('거래 후 잔액 208,000원',{exact:true}).count(),1);
  await dialog.getByText('모던 테니스 청백전',{exact:true}).waitFor();
  await dialog.getByRole('button',{name:'영수증 보기 (2장)',exact:true}).click();
@@ -181,6 +195,45 @@ try {
  assert.equal(await page.locator('#ledgerFilterCount').textContent(),'장부 3건');
  assert.equal(await chip('12월').getAttribute('aria-pressed'),'true');
  assert.equal(await page.locator('#receiptStatusChips [data-receipt="all"]').getAttribute('aria-pressed'),'true');
+ // Administrator/treasurer capability uses existing forms and returns to the selected day.
+ await page.getByRole('button',{name:/2026-12-12 거래/}).click();
+ const expenseDetail=dialog.locator('.lc-transaction').filter({hasText:'코트 대여'});
+ const incomeDetail=dialog.locator('.lc-transaction').filter({hasText:'회원 입금'});
+ assert.equal(await incomeDetail.getByRole('button',{name:/영수증/}).count(),0);
+ await expenseDetail.getByRole('button',{name:'거래 수정',exact:true}).click();
+ assert.equal(await dialog.isVisible(),false);
+ assert.deepEqual(await page.evaluate(()=>window.lastOpened),['openEditTrans',3]);
+ await page.evaluate(()=>{window.trans.find(row=>row.id===3).amt=43000;});
+ await page.locator('#transModal button').click();
+ await expenseDetail.getByText('−43,000원',{exact:true}).waitFor();
+ await expenseDetail.getByRole('button',{name:'영수증 수정 2',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>window.lastOpened),['openReceiptEdit',32]);
+ await page.locator('#receiptEditModal button').click();
+ await expenseDetail.getByRole('button',{name:'거래 삭제',exact:true}).waitFor();
+ const remove=expenseDetail.getByRole('button',{name:'거래 삭제',exact:true});
+ await remove.click(); // declined
+ await remove.waitFor();
+ assert.equal(await page.evaluate(()=>window.deleteAttempts||0),0);
+ await page.evaluate(()=>{window.testConfirm=true;window.testLocked=true;});
+ await remove.click();
+ await remove.waitFor();
+ assert.equal(await page.evaluate(()=>window.deleteAttempts||0),0);
+ await page.evaluate(()=>{window.testLocked=false;window.testDeleteFail=true;});
+ await remove.click();
+ await remove.waitFor();
+ assert.match(await page.evaluate(()=>window.lastAlert),/삭제 저장 실패/);
+ await page.evaluate(()=>{window.testDeleteFail=false;});
+ await remove.click();
+ await dialog.getByRole('heading',{name:'거래 1건',exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>window.deletedId),3);
+ assert.equal(await expenseDetail.count(),0);
+ await dialog.getByRole('button',{name:'닫기',exact:true}).click();
+ await page.getByRole('button',{name:/2026-12-19 거래/}).click();
+ await dialog.getByRole('button',{name:'영수증 등록',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>window.lastOpened),['openLinkedReceiptModal',4]);
+ await page.locator('#linkedReceiptModal button').click();
+ await dialog.getByText('예정 대관',{exact:true}).waitFor();
+ assert.equal(await page.evaluate(()=>document.querySelector('#ledgerDayDialog').scrollWidth<=document.querySelector('#ledgerDayDialog').clientWidth),true);
  assert.deepEqual(errors,[]);
  await page.close();
  }
