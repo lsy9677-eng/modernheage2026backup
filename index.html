@@ -29,7 +29,7 @@
             --text-main: #2d3436;
             --text-sub: #636e72;
             --income: #0984e3; 
-            --expense: #d63031;
+            --expense: #d81432;
             --income-bg: #eff6ff;
             --expense-bg: #fef2f2;
             --holiday-text: #e74c3c;
@@ -244,7 +244,7 @@ th:first-child, td:first-child {
         .autocomplete-history-meta { font-size:0.72rem; color:#636e72; margin-top:3px; display:flex; gap:8px; flex-wrap:wrap; }
         .autocomplete-history-badge { font-size:0.68rem; padding:2px 7px; border-radius:999px; background:#f1f3f5; color:#636e72; font-weight:700; }
         .autocomplete-history-amount { color:#0984e3; font-weight:800; white-space:nowrap; }
-        .autocomplete-history-expense .autocomplete-history-amount { color:#d63031; }
+        .autocomplete-history-expense .autocomplete-history-amount { color:var(--expense); }
         .autocomplete-recent-title { padding:9px 12px 6px; font-size:.72rem; color:#636e72; font-weight:800; background:#f8f9fa; border-bottom:1px solid #f1f2f6; }
         .autocomplete-recent-title b { color:#2d3436; }
         /* 2026-09-23 2단계: 세부내용 기반 카테고리 추천 */
@@ -744,12 +744,12 @@ th:first-child, td:first-child {
 
 </style>
     <meta name="theme-color" content="#172e52">
-    <link rel="stylesheet" href="./finance.css?v=20261216_ledger_color">
+    <link rel="stylesheet" href="./finance.css?v=20261217_vivid">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
-    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_scope">
-    <link rel="stylesheet" href="./ledger-filters.css?v=20261217">
+    <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_vivid">
+    <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261217_ledgerfilters"></script>
 </head>
@@ -806,7 +806,7 @@ th:first-child, td:first-child {
 </div>
         <div class="stats-row">
             <div class="stat-card"><span class="stat-label">수입</span><span class="stat-val" style="color:#74b9ff;" id="dispInc">0원</span></div>
-            <div class="stat-card"><span class="stat-label">지출</span><span class="stat-val" style="color:#ff7675;" id="dispExp">0원</span></div>
+            <div class="stat-card"><span class="stat-label">지출</span><span class="stat-val" style="color:var(--expense);" id="dispExp">0원</span></div>
             <div class="stat-card"><span class="stat-label" style="color:var(--accent);">찬조금</span><span class="stat-val" style="color:var(--accent);" id="dispDon">0원</span></div>
         </div>
     </header>
@@ -935,11 +935,14 @@ th:first-child, td:first-child {
             <div class="chip-group" id="monthChips" role="group" aria-labelledby="ledgerMonthLabel">
                 <button type="button" class="filter-chip" data-month="all" onclick="toggleMonth(this, 'all')">전체 기간</button>
             </div>
-            <span class="filter-label" id="ledgerCategoryLabel">항목 선택</span>
+            <div class="ledger-category-heading">
+                <span class="filter-label" id="ledgerCategoryLabel">항목 선택</span>
+                <span class="ledger-kind-key"><span class="lc-income">+ 수입</span><span class="lc-expense">− 지출</span></span>
+            </div>
             <div class="chip-group" id="catChips" role="group" aria-labelledby="ledgerCategoryLabel">
                 <button type="button" class="filter-chip active" data-category="all" onclick="toggleCat(this, 'all')">전체</button>
-                <button type="button" class="filter-chip group-btn" data-category="income_all" onclick="toggleCat(this, 'income_all')">수입 전체</button>
-                <button type="button" class="filter-chip group-btn" data-category="expense_all" onclick="toggleCat(this, 'expense_all')">지출 전체</button>
+                <button type="button" class="filter-chip group-btn" data-category="income_all" data-category-kind="income" onclick="toggleCat(this, 'income_all')"><span class="ledger-kind-mark" aria-hidden="true">+</span>수입 전체</button>
+                <button type="button" class="filter-chip group-btn" data-category="expense_all" data-category-kind="expense" onclick="toggleCat(this, 'expense_all')"><span class="ledger-kind-mark" aria-hidden="true">−</span>지출 전체</button>
             </div>
             <span class="filter-label" id="ledgerReceiptLabel">영수증 상태</span>
             <div class="chip-group" id="receiptStatusChips" role="group" aria-labelledby="ledgerReceiptLabel">
@@ -3550,8 +3553,14 @@ window.addTrans = async () => {
         const cCon = document.getElementById('catChips');
         cCon.querySelectorAll('[data-generated-category]').forEach(button=>button.remove());
         [...new Set([...CATS.income, ...CATS.expense])].forEach(c => {
-            const btn = document.createElement('button'); btn.type='button'; btn.className = 'filter-chip'; btn.textContent = c;
-            btn.dataset.category=c;btn.dataset.generatedCategory='';
+            const btn=document.createElement('button');btn.type='button';btn.className='filter-chip';
+            const kind=CATS.income.includes(c)?(CATS.expense.includes(c)?'both':'income'):'expense';
+            btn.dataset.category=c;btn.dataset.categoryKind=kind;btn.dataset.generatedCategory='';
+            const mark=document.createElement('span');
+            mark.className='ledger-kind-mark';
+            mark.setAttribute('aria-hidden','true');
+            mark.textContent=kind==='income'?'+':kind==='expense'?'−':'±';
+            btn.append(mark,document.createTextNode(c));
             btn.onclick = () => toggleCat(btn, c); cCon.appendChild(btn);
         });
     }
@@ -3635,8 +3644,8 @@ window.addTrans = async () => {
 
     function updateCatChipVisuals() {
         document.querySelectorAll('#catChips .filter-chip').forEach(b => {
-            if(b.classList.contains('group-btn') || b.innerText === '전체') return;
-            if(window.selectedCats.has(b.innerText)) b.classList.add('active'); else b.classList.remove('active');
+            if(b.classList.contains('group-btn') || b.dataset.category === 'all') return;
+            if(window.selectedCats.has(b.dataset.category)) b.classList.add('active'); else b.classList.remove('active');
         });
     }
 
@@ -3818,8 +3827,8 @@ window.renderLedger = () => {
     // 3. 요약 정보 계산 (수정 없음)
     const {income:sumInc,expense:sumExp}=ledgerTotals(filtered);
     document.getElementById('ledgerSummary').innerHTML = `
-        <div class="summary-row"><span style="color:var(--income)">수입</span><span>${formatStandard(sumInc)}</span></div>
-        <div class="summary-row"><span style="color:var(--expense)">지출</span><span>${formatStandard(sumExp)}</span></div>
+        <div class="summary-row ledger-summary-income"><span>+ 수입</span><span>${formatStandard(sumInc)}</span></div>
+        <div class="summary-row ledger-summary-expense"><span>− 지출</span><span>${formatStandard(sumExp)}</span></div>
         <div class="summary-row total"><span>합계</span><span>${formatStandard(sumInc-sumExp)}</span></div>
     `;
 
@@ -3867,7 +3876,7 @@ window.renderLedger = () => {
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
-                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span>${isFuture(t) ? '<span class="ledger-future-badge">미래 날짜</span>' : ''}<span class="ti-cat">${escapeHtmlText(t.cat)}</span></div>
+                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span>${isFuture(t) ? '<span class="ledger-future-badge">미래 날짜</span>' : ''}<span class="ti-cat">${t.type==='expense'?'<span aria-hidden="true">− </span>':t.type==='income'?'<span aria-hidden="true">+ </span>':''}${escapeHtmlText(t.cat)}</span></div>
                         <div class="ti-desc">${typeBadge}${escapeHtmlText(t.desc)}</div>
                     </div>
                     <div class="ledger-entry-side">
@@ -5333,7 +5342,7 @@ function initReportYears() {
                         ${incomeLegendHtml}
                     </div>
                     <div class="report-chart-card" style="text-align:center; border:1px solid #eee; border-radius:12px; background:#fff;">
-                        <h4 style="color:#d63031; margin:0 0 5px 0;">지출 구성</h4>
+                        <h4 style="color:var(--expense); margin:0 0 5px 0;">지출 구성</h4>
                         <div id="piechart_expense" class="report-pie-chart"></div>
                         <div style="font-size:0.78rem; color:#666; margin:2px 0 4px 0;">항목 · 금액 · 비중</div>
                         ${expenseLegendHtml}
@@ -5398,8 +5407,8 @@ function initReportYears() {
                 if (expenseKeys.length > 0) {
                     const borderStyle = incomeKeys.length > 0 ? "border-top:1px solid #eee;" : "";
                     rows += `<tr style="background:#fff5f5; border-bottom:1px solid #ffccd2; ${borderStyle}">
-                        <td style="font-weight:bold; color:#d63031; padding:10px 10px;">🔴 지출 내역</td>
-                        <td style="font-weight:bold; color:#d63031; text-align:right; font-size:1rem;">-${formatStandard(mTotalExp)}</td>
+                        <td style="font-weight:bold; color:var(--expense); padding:10px 10px;">− 지출 내역</td>
+                        <td style="font-weight:bold; color:var(--expense); text-align:right; font-size:1rem;">−${formatStandard(mTotalExp)}</td>
                         <td></td>
                     </tr>`;
 
@@ -5414,7 +5423,7 @@ function initReportYears() {
                             <td style="padding-left:20px;">${cat}</td>
                             <td class="money" style="color:red; text-align:right;">${formatStandard(amt)}</td>
                             <td class="ratio-cell" style="width:27%; padding:6px 6px; vertical-align:middle;">
-                                <div style="display:flex; align-items:center; font-size:0.75rem; color:#d63031; height:12px;">
+                                <div style="display:flex; align-items:center; font-size:0.75rem; color:var(--expense); height:12px;">
                                     <div style="flex:1; background:#dfe6e9; height:100%; border-radius:4px; margin-right:5px; overflow:visible; box-shadow:inset 1px 1px 3px rgba(0,0,0,0.1);">
                                         <div style="${barStyle}"></div>
                                     </div>

@@ -27,7 +27,7 @@
 .lc-future { font-size:.77em; }
 .lc-income,.lc-expense { font-weight:750; font-variant-numeric:tabular-nums; }
 .lc-income { color:#164a9d; }
-.lc-expense { color:#a22c3a; }
+.lc-expense { color:var(--expense,#d81432); }
 .lc-day .lc-income,.lc-day .lc-expense,.lc-event { white-space:nowrap; line-height:1.18; overflow:hidden; text-overflow:ellipsis; }
 .lc-short { display:none; }
 .lc-categories { display:flex; gap:2px; min-width:0; overflow:hidden; }

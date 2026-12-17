@@ -13,7 +13,8 @@ try {
  for(const width of [320,390,1100]){
  const page=await browser.newPage({viewport:{width,height:740}});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.setContent('<meta charset=utf-8><style>'+['ledger-calendar.css','ledger-filters.css','ui-polish.css'].map(f=>readFileSync(f,'utf8')).join('\n')+'</style>'+
+ await page.setContent('<meta charset=utf-8><style>'+['finance.css','ledger-calendar.css','ledger-filters.css','ui-polish.css'].map(f=>readFileSync(f,'utf8')).join('\n')+'</style>'+
+    '<style>'+app.match(/\.ledger-amount-value\.expense \{[^}]+\}/)[0]+'</style>'+
     take('    <div id="page-ledger"','        <div id="backupHealthBar"')+
     take('        <section class="filter-container ledger-filters"','    <div id="page-report"')+
     take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">'));
@@ -66,6 +67,16 @@ try {
  assert.equal(await page.getByText('예정 대관',{exact:false}).count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const initialRows=await page.locator('#ledgerList .trans-item').allTextContents();
+ const chipColors=await page.locator('#catChips [data-generated-category]').evaluateAll(buttons=>buttons.map(b=>[b.dataset.categoryKind,b.querySelector('.ledger-kind-mark').textContent,getComputedStyle(b).color]));
+ assert.deepEqual(chipColors,[['income','+','rgb(21, 89, 183)'],['expense','−','rgb(216, 20, 50)']]);
+ const expense=page.locator('#ledgerList [data-ledger-type="expense"]').first();
+ assert.equal(await expense.locator('.ti-cat').textContent(),'− 코트');
+ assert.equal(await expense.locator('.ti-desc').evaluate(e=>getComputedStyle(e).color),'rgb(216, 20, 50)');
+ assert.equal(await expense.locator('.ti-cat').evaluate(e=>getComputedStyle(e).color),'rgb(216, 20, 50)');
+ assert.match(await expense.locator('.ledger-amount-value.expense').textContent(),/^−/);
+ assert.equal(await expense.locator('.ledger-amount-value.expense').evaluate(e=>getComputedStyle(e).color),'rgb(216, 20, 50)');
+ assert.equal(await page.locator('.lc-month-summary .lc-expense').evaluate(e=>getComputedStyle(e).color),'rgb(216, 20, 50)');
+ assert.equal(await page.locator('#ledgerSummary .ledger-summary-expense').evaluate(e=>getComputedStyle(e).color),'rgb(216, 20, 50)');
  const day=page.getByRole('button',{name:'2026-12-12 거래 2건, 수입 150,000원, 지출 42,000원, 일정 1건: 모던 테니스 청백전, 토요일'});
  assert.equal(await day.locator('.lc-categories span').first().textContent(),'회비');
  assert.equal(await day.locator('.lc-event').textContent(),'◆ 모던테');

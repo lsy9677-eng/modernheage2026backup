@@ -49,7 +49,7 @@
         --text-main: #192b46;
         --text-sub: #617089;
         --income: #2563eb;
-        --expense: #d34857;
+        --expense: #d81432;
     }
     body { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
     button, input, select { font-family: inherit; }
@@ -83,7 +83,7 @@
     .stat-label, .stat-card .stat-label { color: #617089 !important; font-size: .75rem; font-weight: 500; opacity: 1; margin-bottom: 6px; }
     .stat-val { font-size: 1.08rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
     #dispInc { color: #2563eb !important; }
-    #dispExp { color: #d34857 !important; }
+    #dispExp { color: var(--expense) !important; }
     #dispDon { color: #137b76 !important; }
     .page { padding: 28px 24px; }
     .section-header { gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
@@ -109,7 +109,13 @@
     .monthly-overview-card.donation .monthly-overview-value { color: #137b76; }
     .trans-item { padding: 18px 0; }
     #ledgerList [data-ledger-type="income"] .ti-desc { color:#2058c7; }
-    #ledgerList [data-ledger-type="expense"] .ti-desc { color:#b8273b; }
+    #ledgerList [data-ledger-type="expense"] .ti-desc { color:var(--expense); }
+    #ledgerList [data-ledger-type="income"] .ti-cat { color:#1559b7; background:#eaf3ff; font-weight:750; }
+    #ledgerList [data-ledger-type="expense"] .ti-cat { color:var(--expense); background:#fff1f2; font-weight:750; }
+    #ledgerList [data-ledger-type="income"] .ledger-type-badge { color:#1559b7; }
+    #ledgerList [data-ledger-type="expense"] .ledger-type-badge { background:var(--expense); border-color:var(--expense); color:#fff; }
+    #ledgerSummary .ledger-summary-income { color:#1559b7; }
+    #ledgerSummary .ledger-summary-expense { color:var(--expense); }
     .ti-cat { background: #eef2f8; color: #52637d; font-weight: 500; }
     .ti-amt, .money-cell, .u-amt { font-variant-numeric: tabular-nums; }
     .dynamic-quick-box { background: #f6f8fd; border-color: #e3eaf5; }

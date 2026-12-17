@@ -19,3 +19,10 @@
 #ledgerFilters .filter-chip.active { background:#194777; color:white; border-color:#194777; transform:none; font-weight:750; }
 #ledgerFilters .filter-chip.active::before { content:""; display:inline-block; width:4px; height:8px; margin:0 5px 2px 0; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(42deg); }
 #ledgerFilters .filter-chip:focus-visible,#ledgerFilterOptions > summary:focus-visible,.ledger-filter-reset:focus-visible { outline:2px solid #1e4b87; outline-offset:2px; }
+.ledger-category-heading,.ledger-kind-key { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.ledger-kind-key { font-weight:750; font-size:.76rem; }
+.ledger-kind-mark { font-weight:850; margin-inline-end:4px; }
+#ledgerFilters #catChips [data-category-kind=income] { color:#1559b7; background:#eaf3ff; border-color:#9ab9df; }
+#ledgerFilters #catChips [data-category-kind=expense] { color:var(--expense,#d81432); background:#fff1f2; border-color:#ef97a6; }
+#ledgerFilters #catChips [data-category-kind=income].active { color:white; background:#1559b7; border-color:#1559b7; }
+#ledgerFilters #catChips [data-category-kind=expense].active { color:white; background:var(--expense,#d81432); border-color:var(--expense,#d81432); }
