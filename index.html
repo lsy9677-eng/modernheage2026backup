@@ -400,6 +400,25 @@ th:first-child, td:first-child {
         #auditExportToolbar { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;top:0;z-index:5001;padding:8px;background:#555; }
         #auditExportToolbar button { position:static;padding:10px 15px;font-size:1rem;box-shadow:none; }
         #auditExportToolbar button:disabled { opacity:.55;cursor:wait; }
+        /* Keep the app viewport device-width. Only the report adapts; print keeps its A4 layout. */
+        @media screen {
+            #auditReportPage { overflow-x:hidden; overscroll-behavior:contain; }
+            #auditReportPages { width:100%; min-width:0; }
+            #auditReportPages .a4-paper { box-sizing:border-box; max-width:calc(100% - 16px); }
+        }
+        @media screen and (max-width:600px) {
+            #auditReportPages .a4-paper { min-height:0; margin:8px auto 14px; padding:12px 8px; }
+            #auditReportPages .a4-title { font-size:clamp(1.2rem,5vw,1.5rem); letter-spacing:0; }
+            #auditReportPages .audit-h3 { font-size:1rem; }
+            #auditReportPages table { min-width:0; }
+            #auditReportPaper .audit-table { font-size:clamp(.65rem,2.85vw,.85rem); }
+            #auditReportPaper .audit-table :is(th,td) { padding:6px 2px; }
+            #auditReportPaper .audit-table td.money { white-space:normal; }
+            #auditExportToolbar { gap:5px; }
+            #auditExportToolbar button { font-size:.8rem; padding:9px 10px; }
+            #auditToolbarStatus { overflow-wrap:anywhere; }
+            #sigCanvas { max-width:100%; }
+        }
         #settlementExportToolbar { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;position:sticky;top:0;z-index:5001;padding:8px;background:#414449; }
         #settlementExportToolbar button { position:static;padding:8px 12px;font-size:.9rem;box-shadow:none; }
         #settlementExportToolbar .settlement-band-button { background:#126457;color:#fff; }
@@ -1815,7 +1834,7 @@ th:first-child, td:first-child {
     import { saveSettlementBandZip } from './settlement-band-export.mjs?v=20261218_chart_original';
     import { reportExportName, showReportExportName, resetReportExportName } from './report-export-name.mjs?v=20261218';
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
-    import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
+    import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint, auditChangeYears, hasStoredAuditApproval } from './audit-report.js?v=20261218_edit_guard';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
     import { memberYearMonths, memberYearFullyPaid, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261217_lifecycle';
     import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261217_private_history";
@@ -1960,14 +1979,6 @@ loadAccountingGovernance();
 
 const auth = getAuth(app);
 
-// 리스트에서 즉시 삭제하는 기능 추가
-    window.deleteTransDirect = (id) => {
-        if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
-        if(confirm('이 내역을 정말 삭제하시겠습니까?')) {
-            window.trans = window.trans.filter(x => x.id !== id);
-            deleteTransItem(id).then(renderAll).catch(e => alert('삭제 저장 실패: ' + e.message));
-        }
-    }
     window.trans = []; window.members = []; window.receipts = []; window.events = []; window.settings = null;
     window.auditState = { checked: false, name: "", sig: null }; 
 // [추가] 페이지 관리 변수
@@ -5744,8 +5755,6 @@ function initReportYears() {
         viewer.style.display = 'none';
         viewer.parentElement.classList.remove('settlement-print-root');
         document.body.classList.remove('settlement-report-open');
-        const metaViewport = document.querySelector('meta[name="viewport"]');
-        if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
     }
 
     let auditSession = null, auditViewerEpoch = 0, auditSaving = false, signatureDrawn = false;
@@ -6078,8 +6087,6 @@ function initReportYears() {
         const year = selectedReportYear();
         const epoch = ++auditViewerEpoch;
         clearCommittee();
-        const metaViewport = document.querySelector('meta[name="viewport"]');
-        if (metaViewport) metaViewport.setAttribute('content', 'width=1024, user-scalable=yes'); 
         const now = getKoreaParts();
         document.getElementById('auditTitle').innerText = `${year}년도 감사 보고서`;
         document.getElementById('auditDateLine').innerText = `${now.year}년 ${now.month}월 ${now.day}일`;
@@ -6216,8 +6223,6 @@ function initReportYears() {
         auditEl('auditReportPage').style.display = 'none';
         document.body.classList.remove('audit-report-open');
         auditEl('auditReportPage').parentElement.classList.remove('audit-print-root');
-        const metaViewport = document.querySelector('meta[name="viewport"]');
-        if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
     };
 
     window.unlockAuditMode = () => {
@@ -7583,6 +7588,45 @@ window.uploadReceipt = async () => {
         }, 350);
     };
 
+    async function confirmAuditLedgerChange(before, after, action) {
+        const years = auditChangeYears(before, after);
+        if (!years.length) return true;
+        const uid = auth.currentUser?.uid;
+        const role = window.accountRole;
+        if (!uid) return false;
+
+        // Read only through the existing audit-report permission. Do not disclose signatures
+        // to editors without that permission. If status is unknown, still warn before saving.
+        let signedYears = [], unknown = !canViewSignedAudits(role);
+        if (!unknown) {
+            let timer;
+            try {
+                const status = await Promise.race([
+                    Promise.all(years.map(async year => {
+                        try {
+                            const snap = await get(ref(db, `auditReports/${year}`));
+                            return hasStoredAuditApproval(snap.val()) ? year : null;
+                        } catch { return undefined; }
+                    })),
+                    new Promise(resolve => { timer = setTimeout(() => resolve(null), 5000); })
+                ]);
+                unknown = !status || status.includes(undefined);
+                signedYears = (status || []).filter(Boolean);
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+        if (uid !== auth.currentUser?.uid || role !== window.accountRole || !window.canEditLedger) return false;
+        const warning = '거래를 바꾸면 기존 감사 서명과 운영위원회 승인 기록이 변경된 보고서에 표시되지 않을 수 있습니다.';
+        if (signedYears.length) {
+            return confirm(`⚠ 감사 서명 완료된 장부 (${signedYears.map(year => year + '년').join(', ')})\n\n${warning}\n\n그래도 ${action}하시겠습니까?`);
+        }
+        if (unknown) {
+            return confirm(`⚠ 감사 서명 상태를 확인할 수 없습니다.\n\n이미 감사가 끝난 경우, ${warning}\n\n그래도 ${action}하시겠습니까?`);
+        }
+        return action !== '삭제' || confirm('이 내역을 정말 삭제하시겠습니까?');
+    }
+
     window.saveTransEdit = async () => {
         if (!window.canEditLedger) return;
         const id = Number(document.getElementById('editTransId').value); const t = window.trans.find(x => x.id === id); 
@@ -7590,7 +7634,6 @@ window.uploadReceipt = async () => {
             const newDate = document.getElementById('editTransDate').value;
             if(!(await window.ensureAccountingMonthEditable(t.date, '장부 수정'))) return;
             if(newDate !== t.date && !(await window.ensureAccountingMonthEditable(newDate, '장부 이동'))) return;
-            if (window.isAdmin) await createRestorePoint('장부 수정 전', true);
             const type = document.getElementById('editTransType').value;
             const cat = document.getElementById('editTransCat').value;
             const amt = Number(document.getElementById('editTransAmt').value);
@@ -7601,6 +7644,8 @@ window.uploadReceipt = async () => {
                 : null;
             const next = {...t,date:newDate,type,cat,amt,desc,memberId:matchedMember ? String(matchedMember.id ?? '') : '',
                 memberNameSnapshot:matchedMember ? String(matchedMember.name || '') : ''};
+            if (!(await confirmAuditLedgerChange(t, next, '수정'))) return;
+            if (window.isAdmin) await createRestorePoint('장부 수정 전', true);
             try { await persistTransItem(next); }
             catch(e) { return alert('수정 저장 확인 실패: ' + e.message); }
             window.trans = window.trans.map(row=>row.id===id?next:row);
@@ -7609,31 +7654,24 @@ window.uploadReceipt = async () => {
             closeTransModal();
         }
     }
-    window.delTransFromModal = async () => {
-        if(!window.isAdmin) return;
-        if(!confirm('삭제하시겠습니까?')) return;
-        const id = Number(document.getElementById('editTransId').value);
-        const target = window.trans.find(x => x.id === id);
-        if(!target || !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
+    async function removeLedgerTransaction(target) {
+        if (!target || !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return false;
+        if (!(await confirmAuditLedgerChange(target, null, '삭제')) || !window.isAdmin) return false;
         await createRestorePoint('장부 삭제 전', true);
-        try { await deleteTransItem(id); } catch(e) { return alert('삭제 저장 실패: ' + e.message); }
-        window.trans = window.trans.filter(x => String(x.id) !== String(id));
-        renderAll(); closeTransModal();
+        try { await deleteTransItem(target.id); }
+        catch(e) { alert('삭제 저장 실패: ' + e.message); return false; }
+        window.trans = window.trans.filter(x => String(x.id) !== String(target.id));
+        renderAll();
+        return true;
     }
-// 리스트에서 쓰레기통 아이콘 클릭 시 즉시 삭제하는 함수 (추가 위치)
+    window.delTransFromModal = async () => {
+        if (!window.isAdmin) return;
+        const id = document.getElementById('editTransId').value;
+        if (await removeLedgerTransaction(window.trans.find(x => String(x.id) === id))) closeTransModal();
+    };
     window.deleteTransDirect = async (id) => {
-        if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
-        if(confirm('이 내역을 정말 삭제하시겠습니까?')) {
-            const target = window.trans.find(x => String(x.id) === String(id));
-            if(!target || !(await window.ensureAccountingMonthEditable(target.date, '장부 삭제'))) return;
-            await createRestorePoint('장부 삭제 전', true);
-            // Only remove from the screen after the server accepts the deletion.
-            try { await deleteTransItem(id); }
-            catch(e) { return alert('삭제 저장 실패: ' + e.message); }
-            window.trans = window.trans.filter(x => String(x.id) !== String(id));
-            renderAll();
-            alert('삭제되었습니다.');
-        }
+        if (!window.isAdmin) return;
+        if (await removeLedgerTransaction(window.trans.find(x => String(x.id) === String(id)))) alert('삭제되었습니다.');
     };
     // --- 내역 수정 모달 닫기 ---
     window.closeTransModal = () => { document.getElementById('transModal').style.display='none'; }

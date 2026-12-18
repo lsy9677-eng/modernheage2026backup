@@ -7,7 +7,7 @@ function take(start,end){
  const a=app.indexOf(start),b=app.indexOf(end,a);
  assert.ok(a>=0&&b>a);return app.slice(a,b);
 }
-const modules=['ledger-calendar.mjs','ledger-balances.mjs'].map(file=>readFileSync(file,'utf8').replace(/^export /gm,'')).join('\n');
+const modules=['ledger-calendar.mjs','ledger-balances.mjs','audit-report.js'].map(file=>readFileSync(file,'utf8').replace(/^export /gm,'')).join('\n');
 const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM||undefined,headless:true,args:['--no-sandbox']});
 try {
  for(const width of [320,390,1100]){
@@ -25,6 +25,9 @@ try {
    const auth={currentUser:{uid:'test'}}, db={}, CLUB_ROOT='clubData';
    const visibleRoster=members=>members.filter(m=>m.active);
    const ref=(_,path)=>path;
+   const get=async path=>({val:()=>path==='auditReports/2026'?window.testAuditReports:null});
+   const canViewSignedAudits=role=>role==='owner';
+   window.accountRole='owner'; window.canEditLedger=true;
    const renderCalendar=()=>{window.scheduleTab=(window.events||[]).map(e=>e.title);};
    const scheduleAutoRestorePoint=()=>{},cacheCurrentData=()=>{};
    const runTransaction=async(path,fn)=>{
@@ -58,15 +61,19 @@ try {
      panel.querySelector('button').onclick=()=>{panel.style.display='none';};
    }
    const renderAll=()=>renderLedger();
+   const findMemberFromDesc=()=>null;
+   const persistTransItem=async item=>{window.saveAttempts=(window.saveAttempts||0)+1;};
+   window.closeTransModal=()=>{};
+
    const createRestorePoint=async()=>{};
    window.ensureAccountingMonthEditable=async()=>!window.testLocked;
    const deleteTransItem=async id=>{window.deleteAttempts=(window.deleteAttempts||0)+1;if(window.testDeleteFail)throw Error('offline');window.deletedId=id;};
-   window.confirm=()=>window.testConfirm;
+   window.confirm=message=>{window.lastConfirm=message;return window.testConfirm;};
    window.alert=message=>{window.lastAlert=message;};
    const receiptPhotos=receipt=>receipt.images;
    window.onLedgerSearchInput=()=>renderLedger();
  `+take('    function createFilterChips()','    // --- 회원 명부 ---')+
-    take('    window.deleteTransDirect = async (id)', '    // --- 내역 수정 모달 닫기 ---')+'\ncreateFilterChips();renderLedger();'});
+    take('    async function confirmAuditLedgerChange(', '    // --- 내역 수정 모달 닫기 ---')+'\ncreateFilterChips();renderLedger();'});
  await page.addScriptTag({content:readFileSync('ui-polish.js','utf8')});
  assert.equal(await page.getByRole('heading',{name:'장부 검색·필터',exact:true}).isVisible(),true);
  assert.equal(await page.locator('#ledgerFilterOptions').evaluate(el=>el.open),true);
@@ -212,7 +219,12 @@ try {
  await page.locator('#receiptEditModal button').click();
  await expenseDetail.getByRole('button',{name:'거래 삭제',exact:true}).waitFor();
  const remove=expenseDetail.getByRole('button',{name:'거래 삭제',exact:true});
+ await page.evaluate(()=>{
+   window.testAuditReports={audit:{checked:true,name:'테스트 감사',sig:'data:image/png;base64,AAAA',signedAt:123,reportHash:'a'.repeat(64)}};
+ });
  await remove.click(); // declined
+ await page.waitForFunction(()=>window.lastConfirm?.includes('감사 서명 완료된 장부 (2026년)'));
+
  await remove.waitFor();
  assert.equal(await page.evaluate(()=>window.deleteAttempts||0),0);
  await page.evaluate(()=>{window.testConfirm=true;window.testLocked=true;});
@@ -271,6 +283,28 @@ try {
  await page.locator('[data-cal-key="2026-12-14"]').click();
  await dialog.getByRole('button',{name:'팀 청백전 확정 일정 수정',exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>document.querySelector('#ledgerDayDialog').scrollWidth<=document.querySelector('#ledgerDayDialog').clientWidth),true);
+ await page.evaluate(()=>{
+   for(const [key,value] of Object.entries({Id:'4',Date:'2026-12-19',Type:'expense',Cat:'대회',Amt:'65000',Desc:'예정 대관'})){
+     const field=document.createElement('input');
+     field.id='editTrans'+key;
+     field.value=value;
+     document.body.append(field);
+   }
+   CATS.expense.push('대회');
+   window.testConfirm=false;
+ });
+ await page.evaluate(()=>window.saveTransEdit());
+ assert.match(await page.evaluate(()=>window.lastConfirm),/2026년.*[\s\S]*그래도 수정/);
+ assert.equal(await page.evaluate(()=>window.saveAttempts||0),0);
+ assert.equal(await page.evaluate(()=>window.trans.find(t=>t.id===4).cat),'코트');
+ await page.evaluate(()=>{window.testConfirm=true;});
+ await page.evaluate(()=>window.saveTransEdit());
+ assert.equal(await page.evaluate(()=>window.saveAttempts),1);
+ assert.equal(await page.evaluate(()=>window.trans.find(t=>t.id===4).cat),'대회');
+ await page.evaluate(()=>{window.testConfirm=false;window.lastConfirm='';document.getElementById('editTransDesc').value='메모만 수정';});
+ await page.evaluate(()=>window.saveTransEdit());
+ assert.equal(await page.evaluate(()=>window.lastConfirm),'');
+ assert.equal(await page.evaluate(()=>window.saveAttempts),2);
  assert.deepEqual(errors,[]);
  await page.close();
  }

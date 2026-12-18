@@ -8,9 +8,10 @@ import { createRequire } from 'node:module';
 const {chromium} = createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const source = fs.readFileSync('index.html','utf8');
 const css = source.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1] + fs.readFileSync('committee-disclosure.css','utf8');
-const markup = source.slice(source.indexOf('<div id="auditReportPage"'), source.indexOf('<div id="memberReportPage"'));
+const markup = source.slice(source.indexOf('<div id="auditReportPage"'), source.indexOf('<section id="memberReportPage"'));
 const flow = source.slice(source.indexOf('    let auditSession ='), source.indexOf('    function updateCommitteeSave'));
 const show = source.slice(source.indexOf('    const drawStoredAudit ='), source.indexOf('    window.openAuditReport ='));
+const viewerLifecycle=source.slice(source.indexOf('    window.openAuditReport ='),source.indexOf('    window.unlockAuditMode ='));
 const tablesStart=source.indexOf('        const filtered = window.trans.filter(t => t.date.startsWith(year));',source.indexOf('    window.openAuditReport ='));
 const tablesEnd=source.indexOf('        const user = auth.currentUser;',tablesStart);
 const tableLogic=source.slice(tablesStart,tablesEnd);
@@ -21,7 +22,7 @@ import {auditMotionChoices,initialAuditMotion,AUDIT_MOTION_EXCLUDED} from './aud
 import {disclosureFor} from './committee-disclosure.mjs';
 import {disclosureDetails} from './committee-disclosure-view.mjs';
 import {saveAuditReportPng} from './audit-image-export.mjs';
-import {reportExportName,showReportExportName} from './report-export-name.mjs';
+import {reportExportName,showReportExportName,resetReportExportName} from './report-export-name.mjs';
 const auth={currentUser:{uid:'owner'}}, db={}, ref=(_,key)=>key, canManage=role=>role==='owner';
 window.accountRole='owner';
 const inc=['찬조금','월회비','가입비','기타수입','전년도 이월금'];
@@ -36,6 +37,10 @@ function fixtureTables(){const year='2026';
 ` + tableLogic + `
 }
 window.print=()=>{window.printRequested=true;window.printName=document.title;};
+const selectedReportYear=()=> '2026', getKoreaParts=()=>({year:2026,month:12,day:18});
+const canViewSignedAudits=()=>false;
+const canvas=document.getElementById('sigCanvas'), ctx=canvas.getContext('2d');
+const disableAuditInputs=()=>{};
 const formatKoreaFileDate=()=> '20261216';
 const auditReportInput=()=> 'fixed';
 const get=async key=>({val:()=>key==='committeeMotions'?{[id]:motion}:key.startsWith('committeeMotions')?motion:answers});
@@ -45,7 +50,7 @@ const id=${JSON.stringify(id)}, submitted=Date.now()-3000,
  people:{one:{name:'공개동의테스트',role:'총무'},two:{name:'PERSONALDETAIL',role:'임원'},three:{},four:{}}};
 const answers={one:{name:'공개동의테스트',role:'총무',choice:'yes',share:true,at:submitted,memo:'PRIVATEMEMO'},
  two:{name:'PERSONALDETAIL',role:'임원',choice:'yes',share:false,at:submitted},three:{choice:'no'},four:{choice:'abstain'}};
-` + flow + show + capture + `
+` + flow + show + viewerLifecycle + capture + `
 window.fixtureOpen=async()=>{
  clearCommittee();
  fixtureTables();
@@ -63,11 +68,11 @@ window.fixtureOpen=async()=>{
  auditSession.signatureReady=drawStoredAudit('테스트 감사',cv.toDataURL(),true,0);
  return loadAuditMotionChoices(auditSession);
 };
-window.fixtureOpen();
+if (!location.search) window.fixtureOpen();
 `;
-const html = '<meta charset=utf-8><style>'+css+'</style><div><section id=app>UNRELATED</section>'+markup+'<div class="full-page-viewer">OTHERREPORT</div></div><script src="/html2canvas.js"></script><script type="module">'+script+'</script>';
+const html = '<meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=3"><style>'+css+'</style><div><section id=app>UNRELATED <button onclick="openAuditReport()">감사보고서 열기</button></section>'+markup+'<div class="full-page-viewer">OTHERREPORT</div></div><script type="module">'+script+'</script>';
 const server=http.createServer((req,res)=>{
-    if (req.url==='/') {res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
+    if (req.url==='/' || req.url==='/?mobile') {res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
     if (/^\/(audit-electronic-export|committee-disclosure|committee-disclosure-view|audit-image-export|report-export-name)\.mjs$/.test(req.url)) {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));}
     if (req.url==='/html2canvas.js') {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(process.env.MODERN_TEST_HTML2CANVAS || '../booking/node_modules/html2canvas/dist/html2canvas.min.js'));}
     res.statusCode=404;res.end();
@@ -154,6 +159,29 @@ try {
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#auditElectronicMotion').disabled);
     assert.equal(await page.locator('#auditElectronicResult').isVisible(),false);
+    for (const width of [320,390]) {
+        const mobile=await browser.newPage({viewport:{width,height:760},isMobile:true,hasTouch:true});
+        await mobile.goto('http://127.0.0.1:'+server.address().port+'/?mobile');
+        await mobile.waitForFunction(()=>typeof window.openAuditReport==='function');
+        const viewport=()=>mobile.evaluate(()=>[
+            document.querySelector('meta[name="viewport"]').content,
+            window.innerWidth, window.visualViewport.scale,
+        ]);
+        const baseline=await viewport();
+        assert.deepEqual(baseline.slice(1),[width,1]);
+        for(let i=0;i<2;i++){
+            await mobile.getByRole('button',{name:'감사보고서 열기'}).click();
+            await mobile.locator('#auditReportPaper').waitFor({state:'visible'});
+            assert.deepEqual(await viewport(),baseline);
+            assert.ok(await mobile.locator('#auditReportPaper').evaluate((el,w)=>el.getBoundingClientRect().width<=w, width));
+            assert.ok(await mobile.locator('#auditReportPage').evaluate(el=>el.scrollWidth<=el.clientWidth));
+            await mobile.getByRole('button',{name:'닫기',exact:true}).click();
+            await mobile.locator('#auditReportPage').waitFor({state:'hidden'});
+            assert.deepEqual(await viewport(),baseline);
+        }
+        await mobile.close();
+    }
+    console.log('Mobile audit open/close preserves width and zoom at 320px/390px.');
     console.log('Closed vote, same-version restore, PDF second page, stored auditor signature, PNG, and private-detail exclusion verified.');
 } finally {
     await browser?.close();
