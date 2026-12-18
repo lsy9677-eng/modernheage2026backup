@@ -15,7 +15,52 @@ function wrap(ctx,value,max) {
   return [...out,current];
  });
 }
-export function drawAuditReportImage({paper, appendix, settlement=false, bandPage=null, canvas=paper.ownerDocument.createElement('canvas')}){
+// Reuse the rendered chart artwork. Scaling the SVG viewport (not its viewBox)
+// retains the existing paths, percentage labels, slice depth, and colors.
+export async function prepareOriginalReportCharts(paper,isCurrent=()=>true) {
+ const doc=paper.ownerDocument, win=doc.defaultView;
+ const targets=Array.from(paper.querySelectorAll('.report-chart-card')).flatMap(card=>{
+  if(!card.querySelector('.report-legend-table')) return [];
+  const area=card.querySelector('.report-pie-chart');
+  return area?[area]:[];
+ });
+ const getSvg=area=>area.querySelector('svg');
+ const getPng=area=>{
+  const uri=area.dataset.chartUri;
+  return /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(uri||'')?uri:'';
+ };
+ for(let i=0;i<32 && targets.some(area=>!getSvg(area)&&!getPng(area));i++){
+  if(!isCurrent())return new Map();
+  await new Promise(r=>setTimeout(r,100));
+ }
+ if(!isCurrent())return new Map();
+ const decode=async uri=>{
+  const img=new win.Image();
+  img.src=uri;
+  await img.decode();
+  if(!img.naturalWidth||!img.naturalHeight)throw new Error('Invalid chart');
+  return img;
+ };
+ const entries=await Promise.all(targets.map(async area=>{
+  const svg=getSvg(area);
+  if(svg)try {
+   const copy=svg.cloneNode(true), rect=svg.getBoundingClientRect();
+   const w=Number(svg.getAttribute('width'))||rect.width,h=Number(svg.getAttribute('height'))||rect.height;
+   if(!(w>0&&h>0))throw new Error('Invalid chart size');
+   if(!copy.hasAttribute('viewBox')) copy.setAttribute('viewBox',`0 0 ${w} ${h}`);
+   copy.setAttribute('width',String(Math.ceil(w*3)));
+   copy.setAttribute('height',String(Math.ceil(h*3)));
+   copy.style.removeProperty('width');copy.style.removeProperty('height');
+   const raw=new win.XMLSerializer().serializeToString(copy);
+   return [area.id,await decode('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(raw))];
+  }catch{}
+  const png=getPng(area);
+  if(png)try{return [area.id,await decode(png)];}catch{}
+  throw new Error('원본 그래프가 아직 준비되지 않았어요. 수입·지출 그래프가 화면에 보이면 다시 저장해 주세요.');
+ }));
+ return new Map(entries);
+}
+export function drawAuditReportImage({paper, appendix, settlement=false, bandPage=null, chartImages=new Map(), canvas=paper.ownerDocument.createElement('canvas')}){
  const ctx=canvas.getContext('2d',{alpha:false});
  if(!ctx)throw new Error('이미지 도구를 준비하지 못했습니다.');
  let y=42;
@@ -36,25 +81,28 @@ export function drawAuditReportImage({paper, appendix, settlement=false, bandPag
   line(subtitle,{size:16,align:'center',fill:'#44536a',gap:15});
   background(LEFT,y,INNER,2,LINE);y+=21;
  }
- function table(el,{startX=LEFT,available=INNER,legend=false,palette=[]}={}){
+ function table(el,{startX=LEFT,available=INNER,legend=false}={}){
   const rows=[...el.rows], cols=Math.max(1,...rows.map(r=>[...r.cells].reduce((n,c)=>n+c.colSpan,0)));
-  const widths=legend?[.48,.32,.2]:settlement&&el.classList.contains('report-month-table')?[.42,.30,.28]:cols===5?[.12,.22,.22,.22,.22]:cols===4?[.25,.25,.25,.25]:cols===3?[.29,.35,.36]:cols===2?[.66,.34]:[1];
+  const widths=legend?[.52,.30,.18]:settlement&&el.classList.contains('report-month-table')?[.42,.30,.28]:cols===5?[.12,.22,.22,.22,.22]:cols===4?[.25,.25,.25,.25]:cols===3?[.29,.35,.36]:cols===2?[.66,.34]:[1];
   if(el.caption)line(text(el.caption),{size:17,bold:true,gap:5});
   const start=y;
-  for(const [rowIndex,row] of rows.entries()){
+  for(const row of rows){
    let col=0,left=startX;
    const head=row.parentElement.tagName==='THEAD', summary=row.parentElement.tagName==='TFOOT'||row.classList.contains('audit-category-total')||!!row.querySelector('#auditTotalBal');
    const cells=[...row.cells].map(c=>{
     const first=col;
     const width=available*widths.slice(col,col+c.colSpan).reduce((sum,v)=>sum+v,0);
     col+=c.colSpan;
-    const size=legend?14:15, bold=head||summary||c.classList.contains('money'), money=c.classList.contains('money');
+    const size=legend?14:15;
+    const bold=head||summary||legend||c.classList.contains('money');
+    const money=(legend&&first>0)||c.classList.contains('money');
     const pct=c.classList.contains('ratio-cell')?Number(text(c).replace(/[%\s]/g,'')):NaN;
     const ratio=Number.isFinite(pct)&&pct>0?Math.min(pct,100):0;
-    const dot=legend&&first===0&&palette.length?palette[rowIndex%palette.length]:null;
+    const leftAlign=legend&&first===0;
     setFont(ctx,size,bold);
-    const value=text(c), color=c.style.color==='red'?'#b91c32':c.style.color==='blue'?'#1758b0':INK;
-    const cell={left,width,bold,money,size,lines:wrap(ctx,value,width-(dot?32:16)),color,ratio,dot};left+=width;return cell;
+    const value=text(c), color=legend&&c.style.color?c.style.color:
+      c.style.color==='red'?'#b91c32':c.style.color==='blue'?'#1758b0':INK;
+    const cell={left,width,bold,money,size,lines:wrap(ctx,value,width-16),color,ratio,leftAlign};left+=width;return cell;
    });
    const top=y, step=settlement?18:21, height=Math.max(settlement?26:32,...cells.map(c=>c.lines.length*step+(settlement?7:10)));
    background(startX,top,available,height,head?'#edf1f5':summary?'#eaf3fd':'#fff');
@@ -62,11 +110,10 @@ export function drawAuditReportImage({paper, appendix, settlement=false, bandPag
    for(const c of cells){
     background(c.left,top,1,height,LINE);
     if(c.ratio)background(c.left+9,top+height/2-3,(c.width-65)*c.ratio/100,6,'#a4b7d0');
-    if(c.dot)background(c.left+8,top+height/2-4,8,8,c.dot);
     ops.push(()=>{
-     setFont(ctx,c.size,c.bold);ctx.fillStyle=c.color;ctx.textBaseline='middle';ctx.textAlign=(c.money||c.ratio)?'right':c.dot?'left':'center';
+     setFont(ctx,c.size,c.bold);ctx.fillStyle=c.color;ctx.textBaseline='middle';ctx.textAlign=(c.money||c.ratio)?'right':c.leftAlign?'left':'center';
      const ty=top+(height-(c.lines.length-1)*step)/2;
-     c.lines.forEach((l,i)=>ctx.fillText(l,(c.money||c.ratio)?c.left+c.width-9:c.dot?c.left+21:c.left+c.width/2,ty+i*step));
+     c.lines.forEach((l,i)=>ctx.fillText(l,(c.money||c.ratio)?c.left+c.width-9:c.leftAlign?c.left+8:c.left+c.width/2,ty+i*step));
     });
    }
    y+=height;
@@ -75,29 +122,26 @@ export function drawAuditReportImage({paper, appendix, settlement=false, bandPag
   y+=16;
  }
  function charts(cards){
-  const colors=[['#2563ab','#138475','#7c4eb3','#557ba5','#24a6a6','#658744'],
-   ['#af253d','#cf6338','#9e5985','#986f29','#6c5ba9','#be5261','#72777f','#40739e','#996d80']];
-  const top=y, span=(INNER-18)/2;let bottom=y;
+  const top=y, span=(INNER-14)/2;
+  let bottom=y;
   for(const [i,card] of cards.entries()){
-   const x=LEFT+i*(span+18), cx=x+span/2, cy=top+84;
-   const palette=colors[i%colors.length], heading=text(card.querySelector('h4'));
-   const legend=card.querySelector('table');
-   const values=[...(legend?.rows||[])].map(r=>Number(text(r.cells[1]).replace(/[^0-9.]/g,''))||0);
-   const total=values.reduce((a,b)=>a+b,0);
+   const x=LEFT+i*(span+14), cx=x+span/2;
+   const headingEl=card.querySelector('h4'), heading=text(headingEl);
+   const headingInk=headingEl?paper.ownerDocument.defaultView.getComputedStyle(headingEl).color:INK;
+   const legend=card.querySelector('table'), area=card.querySelector('.report-pie-chart'), chart=chartImages.get(area?.id);
+   const chartW=span-16, chartH=236;
    ops.push(()=>{
-    setFont(ctx,18,true);ctx.textBaseline='top';ctx.textAlign='center';ctx.fillStyle=INK;
+    setFont(ctx,18,true);ctx.textBaseline='top';ctx.textAlign='center';ctx.fillStyle=headingInk;
     ctx.fillText(heading,cx,top);
-    if(!total){setFont(ctx,15,false);ctx.fillText('내역 없음',cx,cy);return;}
-    let angle=-Math.PI/2;
-    values.forEach((value,j)=>{
-     if(!value)return;
-     const end=angle+2*Math.PI*value/total;
-     ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,52,angle,end);ctx.closePath();
-     ctx.fillStyle=palette[j%palette.length];ctx.fill();angle=end;
-    });
+    if(!chart){setFont(ctx,15,false);ctx.fillStyle=INK;ctx.fillText('내역 없음',cx,top+95);return;}
+    const factor=Math.min(chartW/chart.naturalWidth,chartH/chart.naturalHeight);
+    const w=chart.naturalWidth*factor,h=chart.naturalHeight*factor;
+    ctx.drawImage(chart,cx-w/2,top+25+(chartH-h)/2,w,h);
+    setFont(ctx,14,false);ctx.fillStyle='#5b616a';
+    ctx.fillText('항목 · 금액 · 비중',cx,top+25+chartH+4);
    });
-   y=top+145;
-   if(legend)table(legend,{startX:x,available:span,legend:true,palette});
+   y=top+25+chartH+26;
+   if(legend)table(legend,{startX:x,available:span,legend:true});
    bottom=Math.max(bottom,y);
   }
   y=bottom;
@@ -173,7 +217,9 @@ export async function saveAuditReportPng({paper,appendix,settlement=false,filena
  const doc=paper.ownerDocument;
  if(doc.fonts)await Promise.race([doc.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
  if(!isCurrent())return false;
- const canvas=drawAuditReportImage({paper,appendix,settlement});
+ const chartImages=settlement?await prepareOriginalReportCharts(paper,isCurrent):undefined;
+ if(!isCurrent())return false;
+ const canvas=drawAuditReportImage({paper,appendix,settlement,chartImages});
  try{
   const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
   if(!blob||!blob.size)throw new Error('PNG 파일을 만들지 못했습니다.');

@@ -1,4 +1,4 @@
-import {drawAuditReportImage} from './audit-image-export.mjs?v=20261218_report_band';
+import {drawAuditReportImage,prepareOriginalReportCharts} from './audit-image-export.mjs?v=20261218_chart_original';
 import {reportPngZip} from './report-png-zip.mjs?v=20261218';
 
 export function bandSettlementPages(paper){
@@ -18,11 +18,13 @@ export async function saveSettlementBandZip({paper,filename,stem,isCurrent=()=>t
  const doc=paper.ownerDocument;
  if(doc.fonts)await Promise.race([doc.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
  if(!isCurrent())return false;
+ const chartImages=await prepareOriginalReportCharts(paper,isCurrent);
+ if(!isCurrent())return false;
  const pages=bandSettlementPages(paper), files=[];
  for(const [i,page] of pages.entries()){
   if(!isCurrent())return false;
   onProgress(i+1,pages.length);
-  const canvas=drawAuditReportImage({paper,settlement:true,bandPage:{...page,index:i+1,count:pages.length}});
+  const canvas=drawAuditReportImage({paper,settlement:true,chartImages,bandPage:{...page,index:i+1,count:pages.length}});
   try{
    const png=await new Promise(r=>canvas.toBlob(r,'image/png'));
    if(!png?.size)throw new Error('이미지를 만들지 못했습니다.');

@@ -27,6 +27,16 @@ window.closeAuditReport=()=>{document.getElementById('auditReportPage').style.di
 window.print=()=>{window.printCalls=(window.printCalls||0)+1;window.printName=document.title;};
 `+js+`
 initReportYears();window.updateReport();
+// Distinct colors can only come from the existing SVG and PNG, not a redrawn pie.
+const income=document.querySelector('#piechart_income'),expense=document.querySelector('#piechart_expense');
+income.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="324" height="220"><defs><clipPath id="graph-ink"><rect width="324" height="220"/></clipPath></defs><g clip-path="url(#graph-ink)"><ellipse cx="162" cy="114" rx="91" ry="57" fill="#6a12ae"/><ellipse cx="162" cy="96" rx="91" ry="57" fill="#f00d90"/><path d="M162,96 L162,39 A91,57 0 0,1 253,96 Z" fill="#1384ef"/><text x="138" y="110" fill="#fff" font-size="16">27.5%</text></g></svg>';
+const original=document.createElement('canvas');original.width=324;original.height=220;
+const ec=original.getContext('2d');ec.fillStyle='#fff';ec.fillRect(0,0,324,220);
+ec.fillStyle='#00807b';ec.beginPath();ec.ellipse(162,112,88,55,0,0,Math.PI*2);ec.fill();
+ec.fillStyle='#19d658';ec.beginPath();ec.ellipse(162,95,88,55,0,0,Math.PI*2);ec.fill();
+ec.font='16px sans-serif';ec.fillStyle='#fff';ec.fillText('12.1%',147,104);
+expense.dataset.chartUri=original.toDataURL('image/png');
+
 // Reproduce a second overlay being activated by print CSS or leftover viewer state.
 document.getElementById('auditReportPage').style.display='block';
 `;
@@ -77,6 +87,11 @@ try{
  const quality=JSON.parse(execFileSync('python',['-c',
   "from PIL import Image; import sys,json; im=Image.open(sys.argv[1]).convert('RGB'); s=im.resize((350,1500)); p=list(s.getdata()); print(json.dumps(dict(width=im.width,height=im.height,white=sum(min(t)>245 for t in p)/len(p),ink=sum(max(t)<120 for t in p),color=sum(max(t)-min(t)>55 for t in p))))",imageFile],{encoding:'utf8'}));
  assert.ok(quality.width>=1500&&quality.height<=8190&&quality.white>.53&&quality.ink>1000&&quality.color>1000,JSON.stringify(quality));
+ function readExactColors(file,zip=false){
+  return JSON.parse(execFileSync('python',['-c',
+   "import io,sys,json,zipfile; from PIL import Image; p=sys.argv[1]; z=zipfile.ZipFile(p) if p.endswith('.zip') else None; a=Image.open(io.BytesIO(z.read(z.namelist()[0])) if z else p).convert('RGB'); d=a.crop((0,0,a.width,min(1700,a.height))).getcolors(2**24) or []; by={rgb:n for n,rgb in d}; print(json.dumps([by.get(c,0) for c in [(240,13,144),(106,18,174),(25,214,88),(0,128,123)]]))",file],{encoding:'utf8'}));
+ }
+ assert.ok(readExactColors(imageFile).every(n=>n>150),'Full PNG preserves the original SVG and PNG fills');
  console.log('12-month settlement PNG:',JSON.stringify(quality));
  const zipPromise=page.waitForEvent('download');
  await page.locator('#settlementBandExport').click();
@@ -86,6 +101,7 @@ try{
  const pieces=JSON.parse(execFileSync('python',['-c',
   "import io,sys,zipfile,json; from PIL import Image; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps([[n,*Image.open(io.BytesIO(z.read(n))).size] for n in z.namelist()]))",zipped],{encoding:'utf8'}));
  assert.equal(pieces.length,7);
+ assert.ok(readExactColors(zipped,true).every(n=>n>150),'BAND cover preserves the original SVG and PNG fills');
  assert.ok(pieces[0][0].endsWith('_요약.png'));
  for(let i=1;i<7;i++)assert.ok(pieces[i][0].endsWith(String(i*2-1).padStart(2,'0')+'월-'+String(i*2).padStart(2,'0')+'월.png'));
  assert.ok(pieces.every(([,w,h])=>w>=1500&&w<=1800&&h<2801),JSON.stringify(pieces));
