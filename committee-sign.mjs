@@ -4,6 +4,8 @@ import {getDatabase,ref,get,set,update,serverTimestamp} from 'https://www.gstati
 import {canManage,resolveRole,OWNER_UID} from './access-policy.js?v=20261215_social';
 import {inviteMessage,smsDraftUrl,tryDeviceShare,matchOfficerSlot,verifiedOfficerNumber,motionPurgePatch} from './committee-share.mjs?v=20261215_committee_batch';
 import {standingIdsFromRecord,eligibleCommitteeMembers,standingMembersForMotion} from './committee-standing.mjs?v=20261217';
+import {NOTICE_ROOT, disclosureFor, memberDisclosures} from './committee-disclosure.mjs?v=20261218_public';
+import {disclosureDetails} from './committee-disclosure-view.mjs?v=20261218_public';
 import {committeeRoute,rememberCommitteeReturn} from './committee-route.mjs?v=20261215_common_sign';
 const app=initializeApp({apiKey:"AIzaSyA3m3yVAGDsG_O-joG2TXAVn8akJJA_Q1s",authDomain:"modern-account-2026.firebaseapp.com",databaseURL:"https://modern-account-2026-default-rtdb.firebaseio.com",projectId:"modern-account-2026",appId:"1:533377628318:web:eef8c36ca949d54e85e38f"});
 const db=getDatabase(app),auth=getAuth(app),$=id=>document.getElementById(id), status=s=>$('status').textContent=s;
@@ -143,17 +145,69 @@ function groupDraft(m,id,people){
  const text=`[모던 테니스회] 운영위원회 전자서명 요청\n모던 회계에 로그인한 뒤 본인 응답을 제출해 주세요.\n마감: ${kst.format(m.expiresAt)} (한국시간)\n${motionUrl(id)}`;
  return prepareSms(null,text,people);
 }
-function report(m,votes,finalized=false){
- const list=Object.values(votes||{});const selected=list.filter(x=>x.share===true);
- const text=m.mode==='vote'?`찬성 ${list.filter(x=>x.choice==='yes').length}명 · 반대 ${list.filter(x=>x.choice==='no').length}명 · 기권 ${list.filter(x=>x.choice==='abstain').length}명`:`서명 ${list.length}명`;
- const out=$('printBody');out.replaceChildren(elt('small','모던 테니스회 · 회원 공유용'),elt('h1',m.title),elt('p',m.body,'pre'),
- elt('p',`${text} / 요청 ${Object.keys(m.people).length}명`),elt('p',finalized?'안건 마감 · 가결 여부는 회칙에 따라 별도 확인':'진행 중 · 중간 집계'));
- if(m.auditYear)out.append(elt('p',`관련 감사보고서: ${m.auditYear}년도`));
- out.append(elt('h2','공개에 동의한 서명'),elt('p','지정 임원이 제출한 기록입니다. 서명 원본 이미지와 전화번호, 개인별 찬반·메모는 포함하지 않습니다.'));
- selected.sort((a,b)=>a.at-b.at).forEach(x=>out.append(elt('p',`${x.role} ${x.name} · ${kst.format(x.at)}`)));
- if(!selected.length)out.append(elt('p','공개에 동의한 서명이 없습니다.'));
+function report(d, published=false){
+ const out=$('printBody');
+ out.replaceChildren(elt('small','모던 테니스회 · 회원 공유용'),elt('h1',d.title),
+  elt('p',published?'마감 · 회원 게시 기록':'마감 · 회원 공지용'),disclosureDetails(document,d));
  $('printout').hidden=false;$('printout').scrollIntoView({behavior:'smooth'});
 }
+function directResultLink(id){
+ return './committee-sign.html?view=results#result='+id;
+}
+async function saveDisclosure(id, label, existing=false){
+ const user=viewer;
+ if(!activeManager||!user||auth.currentUser?.uid!==user.uid||motionBusy)return;
+ const message=existing?'이 안건을 회원 공지에서 내릴까요? 기존 제출 기록과 이미 저장한 PDF는 변경되지 않습니다.'
+  :'이 안건의 내용, 응답 집계와 공개 동의자의 제출 기록을 앱에서 로그인한 열람 회원에게 게시할까요?';
+ if(!confirm(message))return;
+ motionBusy=true;
+ try{
+  if(existing){
+   await set(r(NOTICE_ROOT+'/'+id),null);
+  }else{
+   const [motion,answers]=await Promise.all([read(motionPath(id)),read('committeeResponses/'+id)]);
+   if(!activeManager||viewer!==user||auth.currentUser?.uid!==user.uid)return;
+   const result=disclosureFor(id,motion,answers);
+   if(!result){status('마감되고 응답이 있는 안건만 게시할 수 있습니다.');return;}
+   await set(r(NOTICE_ROOT+'/'+id),result);
+  }
+  if(viewer!==user)return;
+  $('printout').hidden=true;$('printBody').replaceChildren();
+  await showMotions(id);
+  status(existing?'회원 공지에서 내렸습니다.':`「${label}」을 회원 공지에 게시했습니다.`);
+ }catch{status('회원 공지를 저장하지 못했습니다. 로그인과 연결을 확인해 주세요.');}
+ finally{motionBusy=false;}
+}
+async function openMemberResults(user,generation){
+ const list=$('memberResultList');
+ list.replaceChildren();
+ if(!user){
+  const a=elt('a','모던 회계에서 로그인','button');a.href='./?login=1';
+  list.append(elt('p','로그인한 열람 회원만 승인 기록을 볼 수 있습니다.'),a);
+  return;
+ }
+ list.append(elt('p','승인 기록을 불러오는 중…'));
+ try{
+  const records=await read(NOTICE_ROOT);
+  if(generation!==memberGeneration||auth.currentUser?.uid!==user.uid)return;
+  const items=memberDisclosures(records),selected=queryHash.get('result');
+  list.replaceChildren();
+  if(!items.length){list.append(elt('p','아직 회원 공지에 게시된 승인 기록이 없습니다.'));return;}
+  if(selected&&!items.some(([id])=>id===selected))list.append(elt('p','요청한 승인 기록은 회원 공지에 게시되어 있지 않습니다.'));
+  const arranged=selected?[...items.filter(([id])=>id===selected),...items.filter(([id])=>id!==selected)]:items;
+  for(const [i,[id,d]] of arranged.entries()){
+   const details=elt('details',null,'card');details.open=selected?id===selected:i===0;
+   details.append(elt('summary',d.title),disclosureDetails(document,d),
+    button('결과표 인쇄 · PDF 저장',()=>report(d,true)));
+   list.append(details);
+  }
+ }catch{
+  if(generation!==memberGeneration||auth.currentUser?.uid!==user.uid)return;
+  list.replaceChildren(elt('p','승인 기록을 불러오지 못했습니다. 장부 열람 권한이나 연결 상태를 확인해 주세요.'),
+   button('다시 시도',()=>void openMemberResults(user,++memberGeneration)));
+ }
+}
+let memberGeneration=0;
 let viewer=null, activeManager=false, editing=null, motionBusy=false;
 const motionPath=id=>'committeeMotions/'+id;
 const audiencePath=id=>'committeeAudience/'+id;
@@ -225,7 +279,7 @@ $('purgeForm').onsubmit=async e=>{
  motionBusy=$('purgeCommit').disabled=$('purgeCancel').disabled=true;
  $('purgeStatus').textContent='삭제 중…';
  try{
-  await update(ref(db),motionPurgePatch(id,m));
+  await update(ref(db),{...motionPurgePatch(id,m),[NOTICE_ROOT+'/'+id]:null});
   if(editing?.id===id)editor();
   $('printout').hidden=true;$('printBody').replaceChildren();
   $('purgeDialog').close();purgeRequest=null;
@@ -250,11 +304,19 @@ async function showMotions(expandId=null){
    const area=elt('div');details.append(area);
    const load=async()=>{
     try {
-     const [rawResponses,rawAudience]=await Promise.all([read('committeeResponses/'+id),read(audiencePath(id))]);
+     const [rawResponses,rawAudience,notice]=await Promise.all([read('committeeResponses/'+id),read(audiencePath(id)),
+      read(NOTICE_ROOT+'/'+id).then(value=>({value})).catch(()=>null)]);
      const responses=rawResponses||{}, mapped=rawAudience||{};if(!activeManager)return;
      const keys=Object.keys(m.people);
      const answered=keys.filter(key=>responses[key]).length;
-     area.replaceChildren(elt('p',`응답 ${answered}명 / 대상 ${keys.length}명 · 미응답 ${keys.length-answered}명`,'count'),button('회원 공유용 결과표',()=>report(m,responses,!!m.closedAt||Date.now()>=m.expiresAt)));
+     area.replaceChildren(elt('p',`응답 ${answered}명 / 대상 ${keys.length}명 · 미응답 ${keys.length-answered}명`,'count'));
+     const result=disclosureFor(id,m,responses);
+     if(result)area.append(button('회원 공지용 결과표',()=>report(result,!!notice?.value)));
+     if(notice?.value){
+      const a=elt('a','회원 공개 화면 보기','button secondary');a.href=directResultLink(id);
+      area.append(elt('p','회원 공지에 게시됨','count'),a,button('회원 공개 내리기',()=>void saveDisclosure(id,m.title,true)));
+     }else if(result&&notice)area.append(button('회원 공지에 게시',()=>void saveDisclosure(id,m.title)));
+     else if(result)area.append(elt('p','게시 상태를 확인하지 못했습니다. 새로고침해 주세요.'));
      if(!m.closedAt&&Date.now()<m.expiresAt){
       const registered=new Set(Object.values(mapped));
       const open=Object.keys(m.people).filter(token=>!responses[token]);
@@ -349,7 +411,15 @@ async function loadSigner(user){
   if(version===signerGeneration)status(routeKind==='invite'?'사용할 수 없는 이전 링크입니다. 공용 링크를 받았는지 확인해 주세요.':'마감된 안건이거나 이 계정으로 서명할 수 없습니다.');
  }
 }
-if(routeId!==null){
+if(routeId===null&&search.get('view')==='results'){
+ document.title='운영위원회 승인 기록 | 모던 회계';
+ document.querySelector('header h1').textContent='회원 공지';
+ $('memberResults').hidden=false;
+ onAuthStateChanged(auth,user=>{
+  $('printout').hidden=true;$('printBody').replaceChildren();
+  void openMemberResults(user,++memberGeneration);
+ });
+}else if(routeId!==null){
  const verify=$('verifySigner');
  verify.onsubmit=async e=>{
   e.preventDefault();const user=auth.currentUser,b=e.submitter;

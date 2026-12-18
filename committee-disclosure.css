@@ -1,0 +1,23 @@
+.committee-result-link{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 15px;margin:0 0 12px;border:1px solid #bbceda;background:#f7fbff;color:#153a58;border-radius:12px;font-weight:750;text-decoration:none}
+.committee-result-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.committee-result-meta{font-size:.9em;line-height:1.5;margin:.45em 0}
+.committee-result-detail h4{margin:1em 0 .35em}
+.committee-result-table{table-layout:fixed;width:100%;border-collapse:separate;border-spacing:0;margin:12px 0 10px;font-size:.9em}
+.committee-result-table caption{font-weight:750;text-align:left;margin-bottom:6px}
+.committee-result-table th,.committee-result-table td{border:0;border-left:1px solid #5c6871;border-top:1px solid #5c6871;padding:6px 7px;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.committee-result-table th{background:#ebeff2;color:#172939}
+.committee-result-table tr > :last-child{border-right:1px solid #5c6871}
+.committee-result-table tbody tr:last-child td{border-bottom:1px solid #5c6871}
+.committee-totals-table th:nth-child(2){width:32%}
+.committee-person-table th:nth-child(1){width:25%}
+.committee-person-table th:nth-child(2){width:29%}
+.committee-person-table th:nth-child(3){width:46%}
+.committee-result-table thead{display:table-header-group}
+@media print{
+ #auditReportPages .committee-result-table{border-collapse:separate !important}
+ .committee-result-detail h4,.committee-result-table caption{break-after:avoid}
+ .committee-result-table tr{break-inside:avoid;page-break-inside:avoid}
+ .committee-result-table th{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #committeeAuditPage .committee-result-table{font-size:9.5pt}
+ #committeeAuditPage .committee-result-table th,#committeeAuditPage .committee-result-table td{padding:3px 6px}
+}

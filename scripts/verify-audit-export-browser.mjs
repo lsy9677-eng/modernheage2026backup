@@ -7,22 +7,28 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const {chromium} = createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const source = fs.readFileSync('index.html','utf8');
-const css = source.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1];
+const css = source.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1] + fs.readFileSync('committee-disclosure.css','utf8');
 const markup = source.slice(source.indexOf('<div id="auditReportPage"'), source.indexOf('<div id="memberReportPage"'));
 const flow = source.slice(source.indexOf('    let auditSession ='), source.indexOf('    function updateCommitteeSave'));
 const show = source.slice(source.indexOf('    const drawStoredAudit ='), source.indexOf('    window.openAuditReport ='));
 const capture = source.slice(source.indexOf('    window.captureElement ='), source.indexOf('    window.exportTableToExcel'));
 const id = 'a'.repeat(32);
 const script = `
-import {auditMotionChoices,publicAuditMotion} from './audit-electronic-export.mjs';
+import {auditMotionChoices} from './audit-electronic-export.mjs';
+import {disclosureFor} from './committee-disclosure.mjs';
+import {disclosureDetails} from './committee-disclosure-view.mjs';
 const auth={currentUser:{uid:'owner'}}, db={}, ref=(_,key)=>key, canManage=role=>role==='owner';
 window.accountRole='owner'; window.trans=[];
 window.print=()=>window.printRequested=true;
 const formatKoreaFileDate=()=> '20261216';
 const auditReportInput=()=> 'fixed';
 const get=async key=>({val:()=>key==='committeeMotions'?{[id]:motion}:key.startsWith('committeeMotions')?motion:answers});
-const id=${JSON.stringify(id)}, motion={title:'2026년 결산 승인 테스트',mode:'vote',auditYear:'2026',closedAt:Date.now()-1000,people:{one:{},two:{},three:{},four:{}}};
-const answers={one:{name:'PERSONALDETAIL',choice:'yes'},two:{choice:'yes'},three:{choice:'no'},four:{choice:'abstain'}};
+const id=${JSON.stringify(id)}, submitted=Date.now()-3000,
+ motion={title:'2026년 결산 승인 테스트',body:'공개 가능한 안건 상세',mode:'vote',auditYear:'2026',
+ expiresAt:Date.now()+1000,closedAt:Date.now()-1000,
+ people:{one:{name:'공개동의테스트',role:'총무'},two:{name:'PERSONALDETAIL',role:'임원'},three:{},four:{}}};
+const answers={one:{name:'공개동의테스트',role:'총무',choice:'yes',share:true,at:submitted,memo:'PRIVATEMEMO'},
+ two:{name:'PERSONALDETAIL',role:'임원',choice:'yes',share:false,at:submitted},three:{choice:'no'},four:{choice:'abstain'}};
 ` + flow + show + capture + `
 window.fixtureOpen=async()=>{
  clearCommittee();
@@ -45,7 +51,7 @@ window.fixtureOpen();
 const html = '<meta charset=utf-8><style>'+css+'</style><div><section id=app>UNRELATED</section>'+markup+'<div class="full-page-viewer">OTHERREPORT</div></div><script src="/html2canvas.js"></script><script type="module">'+script+'</script>';
 const server=http.createServer((req,res)=>{
     if (req.url==='/') {res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
-    if (req.url==='/audit-electronic-export.mjs') {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync('audit-electronic-export.mjs'));}
+    if (/^\/(audit-electronic-export|committee-disclosure|committee-disclosure-view)\.mjs$/.test(req.url)) {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));}
     if (req.url==='/html2canvas.js') {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(process.env.MODERN_TEST_HTML2CANVAS || '../booking/node_modules/html2canvas/dist/html2canvas.min.js'));}
     res.statusCode=404;res.end();
 });
@@ -59,7 +65,9 @@ try {
     await page.goto('http://127.0.0.1:'+server.address().port);
     await page.locator('#auditElectronicMotion').selectOption(id);
     await page.waitForFunction(()=>!document.querySelector('#auditElectronicResult').hidden);
-    assert.equal(await page.locator('#auditElectronicCounts').innerText(),'찬성 2명 · 반대 1명 · 기권 1명 / 응답 4명 · 요청 4명');
+    assert.equal(await page.locator('#auditElectronicDetails table').count(),2);
+    assert.equal(await page.locator('#auditElectronicDetails table').first().locator('tbody tr').count(),6);
+    assert.match(await page.locator('#auditElectronicDetails').innerText(),/공개동의테스트/);
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#auditElectronicResult').hidden);
     assert.equal(await page.locator('#auditElectronicMotion').inputValue(),id);
@@ -72,8 +80,8 @@ try {
     const report=pages.findIndex(x=>/2026\s*년도 감사 보고서/.test(x));
     const appendix=pages.findIndex(x=>x.includes('2026년 결산 승인 테스트'));
     assert.ok(report>=0&&appendix>report,txt);
-    assert.match(txt,/찬성 2명/);
-    assert.doesNotMatch(txt,/PERSONALDETAIL|PRIVATECONTROL|OTHERREPORT|PAPERRECORDABSENT/);
+    assert.match(txt,/찬성\s+2명/g);
+    assert.doesNotMatch(txt,/PERSONALDETAIL|PRIVATEMEMO|PRIVATECONTROL|OTHERREPORT|PAPERRECORDABSENT/);
     await page.emulateMedia({media:'print'});
     assert.equal(await page.locator('#sigCanvas').isVisible(),true);
     await page.emulateMedia({media:'screen'});
@@ -90,7 +98,7 @@ try {
     await page.locator('#auditImageExport').click();
     const png=path.join(tmp,'report.png');
     const download=await getDownload; await download.saveAs(png);
-    assert.match(await page.evaluate(()=>window.exportText),/찬성 2명/);
+    assert.match(await page.evaluate(()=>window.exportText),/찬성\s+2명/g);
     assert.equal(await page.evaluate(()=>window.imageControlsAbsent),true);
     assert.equal(fs.readFileSync(png).subarray(1,4).toString(),'PNG');
     assert.ok(fs.statSync(png).size>2000);

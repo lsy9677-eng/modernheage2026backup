@@ -16,6 +16,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+    <link rel="stylesheet" href="./committee-disclosure.css?v=20261218_public">
     <style>
         :root {
             --primary: #2d3436;
@@ -907,6 +908,10 @@ th:first-child, td:first-child {
             </section>
         </div>
 
+        <a class="committee-result-link" href="./committee-sign.html?view=results" aria-label="운영위원회 승인 기록 회원 공지">
+            <span>회원 공지 · 운영위원회 승인 기록</span><span aria-hidden="true">›</span>
+        </a>
+
         <section class="filter-container ledger-filters" id="ledgerFilters" aria-labelledby="ledgerFiltersTitle">
             <div class="ledger-filter-head">
                 <div>
@@ -977,6 +982,9 @@ th:first-child, td:first-child {
             <button class="btn-sub" onclick="goTab('ledger')">돌아가기</button>
         </div>
         
+        <a class="committee-result-link" href="./committee-sign.html?view=results">
+            <span>회원 공지 · 운영위원회 승인 기록</span><span aria-hidden="true">›</span>
+        </a>
         <div class="report-filter-bar" style="display:flex; gap:5px; margin-bottom:15px; padding:10px;">
             <select id="reportYear" style="flex:1; min-width:80px;"></select>
             <select id="reportMonth" style="flex:1; min-width:80px;">
@@ -1121,9 +1129,7 @@ th:first-child, td:first-child {
                 <section id="auditElectronicResult" hidden>
                     <h4>운영위원회 전자표결·전자서명 결과</h4>
                     <p id="auditElectronicTitle" style="font-weight:bold;overflow-wrap:anywhere;"></p>
-                    <p id="auditElectronicCounts"></p>
-                    <p id="auditElectronicDate"></p>
-                    <p>응답 집계입니다. 가결 여부는 운영위원회 의결 기록으로 확인하세요.</p>
+                    <div id="auditElectronicDetails"></div>
                 </section>
             </div>
             <div id="committeeAuditPrivate" class="audit-controls" data-html2canvas-ignore="true" hidden>
@@ -1136,7 +1142,7 @@ th:first-child, td:first-child {
                     <label for="auditElectronicMotion">PDF·이미지에 포함할 전자서명 안건</label>
                     <select id="auditElectronicMotion" style="max-width:100%;display:block;margin:6px 0;"></select>
                     <p id="auditElectronicStatus" role="status">감사 서명이 완료된 보고서에 마감된 안건을 첨부할 수 있어요.</p>
-                    <p>제목·마감 시각·집계만 저장됩니다. 서명부 사진이나 개인별 응답은 포함되지 않습니다.</p>
+                    <p>안건 내용·집계와 공개 동의자의 이름·직책·제출 시각이 표로 들어갑니다. 개인별 찬반·메모와 서명 원본은 포함되지 않습니다.</p>
                 </div>
                 <details><summary>종이 서명부로 승인한 경우만 기록하기</summary>
                 <p>사진은 관리자·총무만 조회할 수 있으며 인쇄·이미지 저장에는 포함되지 않습니다.</p>
@@ -1751,7 +1757,9 @@ th:first-child, td:first-child {
     import { installAccountAccess } from './account-access.js?v=20261218_committee_status';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
-    import { auditMotionChoices, publicAuditMotion } from './audit-electronic-export.mjs?v=20261216';
+    import { auditMotionChoices } from './audit-electronic-export.mjs?v=20261216';
+    import { disclosureFor, preserveNoticeSettings } from './committee-disclosure.mjs?v=20261218_public';
+    import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
     import { memberYearMonths, memberYearFullyPaid, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261217_lifecycle';
@@ -2095,7 +2103,8 @@ window.onload = () => {
             window.receipts = Array.from(receiptMap.values()).sort((a,b) => Number(b.id||0)-Number(a.id||0));
 
             window.events = data.events || [];
-            window.settings = data.settings || {};
+            window.settings = { ...(data.settings || {}) };
+            delete window.settings.committeeNotices; // Do not copy member notices into local cache or accounting backups.
             if(data.auditState) window.auditState = data.auditState;
             window.auditDataReady = auditMirrorReady && ['trans','transItems','deletedTrans'].every(key => Object.hasOwn(data, key));
 
@@ -2457,8 +2466,7 @@ window.restoreFromPoint = async (pointId) => {
         updates[`${CLUB_ROOT}/members_acc`]=point.members_acc||[];
         updates[`${CLUB_ROOT}/membersPublic`]=toPublicAccountMembers(point.members_acc);
         updates[`${CLUB_ROOT}/events`]=point.events||[];
-        const restoredSettings = { ...(point.settings||{}) }; delete restoredSettings.adminPwd;
-        updates[`${CLUB_ROOT}/settings`]=restoredSettings;
+        preserveNoticeSettings(updates,`${CLUB_ROOT}/settings`,point.settings);
         if(point.auditState) updates[`${CLUB_ROOT}/auditState`]=point.auditState;
         updates[`${SAFETY_ROOT}/meta/lastRestore`]={at:getKoreaTimestampISO(), pointId, sourceAt:point.createdAtText||''};
         await update(ref(db), updates);
@@ -2597,7 +2605,7 @@ function saveToFirebase() {
     updates[CLUB_ROOT + '/members_acc'] = window.members;
     updates[CLUB_ROOT + '/membersPublic'] = toPublicAccountMembers(window.members);
     updates[CLUB_ROOT + '/events'] = window.events;
-    updates[CLUB_ROOT + '/settings'] = window.settings;
+    preserveNoticeSettings(updates,`${CLUB_ROOT}/settings`,window.settings,['fees','bankAccount','sms']);
     if(window.auditState) updates[CLUB_ROOT + '/auditState'] = window.auditState;
     return update(ref(db), updates).then(() => {
         scheduleAutoRestorePoint('회원·일정·설정 변경 후');
@@ -5672,15 +5680,8 @@ function initReportYears() {
     function showAuditMotionResult(session, result = null) {
         auditMotionResult.hidden = !result;
         auditEl('committeeSummaryText').hidden = !!result && !session?.hasPaperApproval;
-        for (const id of ['auditElectronicTitle', 'auditElectronicCounts', 'auditElectronicDate'])
-            auditEl(id).textContent = '';
-        if (!result) return;
-        auditEl('auditElectronicTitle').textContent = result.title;
-        const counts = result.mode === 'vote'
-            ? `찬성 ${result.yes}명 · 반대 ${result.no}명 · 기권 ${result.abstain}명`
-            : `서명 ${result.signed}명`;
-        auditEl('auditElectronicCounts').textContent = `${counts} / 응답 ${result.total}명 · 요청 ${result.invited}명`;
-        auditEl('auditElectronicDate').textContent = `마감: ${auditCloseTime.format(result.at)} (한국시간)`;
+        auditEl('auditElectronicTitle').textContent = result?.title || '';
+        auditEl('auditElectronicDetails').replaceChildren(...(result?[disclosureDetails(document,result)]:[]));
     }
     async function chooseAuditMotion(session, id) {
         if (!committeeEligible(session) || !session.signedAudit || auditMotionSelect.disabled) return;
@@ -5702,7 +5703,9 @@ function initReportYears() {
                 get(ref(db, 'committeeMotions/' + id)), get(ref(db, 'committeeResponses/' + id))
             ]);
             if (!current()) return;
-            const result = publicAuditMotion(id, { [id]:motion.val() }, answers.val(), session.year);
+            const data = motion.val();
+            const result = data && (!data.auditYear || String(data.auditYear)===String(session.year))
+                ? disclosureFor(id, data, answers.val()) : null;
             if (!result) {
                 try { localStorage.removeItem(key); } catch {}
                 auditMotionSelect.value = '';
@@ -7396,7 +7399,7 @@ window.uploadReceipt = async () => {
                 (d.receipts||[]).forEach(x=>{ if(x&&x.id!=null){ const id=String(x.id); updates[`${CLUB_ROOT}/receiptItems/${id}`]=x; updates[`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`]=x; updates[`${CLUB_ROOT}/deletedReceipts/${id}`]=null; }});
                 if(Array.isArray(d.members)) { updates[`${CLUB_ROOT}/members_acc`]=d.members; updates[`${CLUB_ROOT}/membersPublic`]=toPublicAccountMembers(d.members); }
                 if(Array.isArray(d.events)) updates[`${CLUB_ROOT}/events`]=d.events;
-                if(d.settings) { delete d.settings.adminPwd; updates[`${CLUB_ROOT}/settings`]=d.settings; }
+                if(d.settings) preserveNoticeSettings(updates,`${CLUB_ROOT}/settings`,d.settings);
                 updates[`${SAFETY_ROOT}/meta/lastImport`]={at:getKoreaTimestampISO(), file:f.name, stamp};
                 await update(ref(db), updates);
                 alert('✅ 안전 병합 복구 완료');
