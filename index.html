@@ -568,8 +568,15 @@ th:first-child, td:first-child {
                 width: 100% !important; height: auto !important;
                 visibility: visible !important; overflow: visible !important;
                 background: white !important; z-index: 9999 !important;
-                display: block !important;
             }
+            body.settlement-report-open > :not(.settlement-print-root),
+            .settlement-print-root > :not(#settlementReportPage) { display:none !important; }
+            body.settlement-report-open .settlement-print-root {
+                display:block !important; width:100% !important;max-width:none !important;margin:0 !important;padding:0 !important;
+            }
+            body.settlement-report-open #settlementReportPage { position:static !important; display:block !important; }
+            body.audit-report-open #settlementReportPage,
+            body.settlement-report-open #auditReportPage { display:none !important; }
             .full-page-viewer * { visibility: visible !important; }
 
             /* 인쇄 시 버튼 등 숨김 */
@@ -666,13 +673,28 @@ th:first-child, td:first-child {
             word-break: normal !important;
             overflow-wrap: normal !important;
         }
+        #settlementReportPaper th, #settlementReportPaper td {
+            position:static; top:auto; left:auto; z-index:auto; min-width:0; max-width:none;
+        }
+        #settlementReportPaper .report-chart-empty { display:none; }
+        @media screen and (max-width:600px) {
+            #settlementReportPaper { width:100%;min-height:0;padding:14px !important;margin:0; }
+            #settlementReportPaper .report-chart-grid {grid-template-columns:minmax(0,1fr) !important;}
+            #settlementReportPaper .audit-table th, #settlementReportPaper .audit-table td {padding-left:5px !important;padding-right:5px !important;}
+        }
         @media print {
-            #settlementReportPaper {
-                padding: 0 !important;
-            }
-            #settlementReportPaper .report-chart-grid {
-                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
-            }
+            #settlementReportPaper { padding:0 !important; min-height:0 !important; }
+            #settlementReportPaper .report-chart-grid { grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important; }
+            #settlementReportPaper .report-pie-chart:empty { display:none; }
+            #settlementReportPaper .a4-header { padding-bottom:10px; margin-bottom:14px; }
+            #settlementReportPaper .audit-section { margin-bottom:16px !important; }
+            #settlementReportPaper table { border-collapse:separate !important; border-spacing:0; }
+            #settlementReportPaper table :is(th,td) { border:0 !important; border-left:1px solid #69717b !important;
+                border-top:1px solid #69717b !important; padding:4px 6px !important; }
+            #settlementReportPaper table tr > :last-child { border-right:1px solid #69717b !important; }
+            #settlementReportPaper table > :last-child tr:last-child > :is(th,td) { border-bottom:1px solid #69717b !important; }
+            #settlementReportPaper .audit-h3 { break-after:avoid; }
+            #settlementReportPaper thead { display:table-header-group; }
         }
 
 
@@ -1055,7 +1077,7 @@ th:first-child, td:first-child {
 
     <div id="settlementReportPage" class="full-page-viewer">
         <button class="viewer-close-btn" onclick="closeSettlementReport()">닫기</button>
-        <button class="viewer-print-btn" onclick="window.print()">🖨 인쇄</button>
+        <button class="viewer-print-btn" onclick="printSettlementReport()">🖨 인쇄 · PDF 저장</button>
         <button class="viewer-image-btn" onclick="captureElement('settlementReportPaper', '결산통계보고서')">📸 이미지 저장</button>
         <div class="a4-paper" id="settlementReportPaper">
             </div>
@@ -1079,7 +1101,7 @@ th:first-child, td:first-child {
         <div id="auditReportPages">
         <div class="a4-paper" id="auditReportPaper">
             <div class="a4-header">
-                <div class="a4-title" id="auditTitle">2024년도 감사 보고서</div>
+                <div class="a4-title" id="auditTitle">감사 보고서</div>
                 <div class="a4-subtitle">모던 테니스 클럽</div>
             </div>
 
@@ -1124,7 +1146,7 @@ th:first-child, td:first-child {
                     </label>
                 </div>
                 <p id="auditApprovalStatus" role="status" aria-live="polite" style="font-size:0.9rem;"></p>
-                <p id="auditDateLine" style="margin-bottom:20px;">2024년 00월 00일</p>
+                <p id="auditDateLine" style="margin-bottom:20px;"></p>
                 
                 <div class="signature-box">
                     <span style="font-size:14pt; font-weight:bold;">감 사 : </span>
@@ -1779,7 +1801,7 @@ th:first-child, td:first-child {
     import { installAccountAccess } from './account-access.js?v=20261218_committee_status';
     import { isSheet, MAX_SHEETS, prepareCommitteePhoto, approvalFields, selectCommitteeRecord } from './committee-audit.mjs?v=20261215_01';
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
-    import { auditMotionChoices } from './audit-electronic-export.mjs?v=20261216';
+    import { auditMotionChoices, initialAuditMotion, AUDIT_MOTION_EXCLUDED } from './audit-electronic-export.mjs?v=20261218_report';
     import { disclosureFor, preserveNoticeSettings } from './committee-disclosure.mjs?v=20261218_public';
     import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_audit_png';
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
@@ -5305,44 +5327,42 @@ const mmdd = date.substring(5);
 
     // [5] 결산/감사 보고서
 function initReportYears() {
-        const ySel = document.getElementById('reportYear');
-        const eSel = document.getElementById('eventListYear'); 
-        ySel.innerHTML = ''; eSel.innerHTML = '';
-        
         const currentYear = getKoreaParts().year;
-        // 2023년부터 현재+2년까지 목록 생성
-        for(let y = currentYear + 1; y >= 2025; y--) { 
-            const opt = `<option value="${y}">${y}년</option>`;
-            ySel.innerHTML += opt;
-            eSel.innerHTML += opt;
+        const selectable = [];
+        for(let y=currentYear+1;y>=Math.min(currentYear,2025);y--) selectable.push(y);
+        for (const el of [document.getElementById('reportYear'), document.getElementById('eventListYear')]) {
+            if(!el) continue;
+            el.replaceChildren(...selectable.map(y=>new Option(`${y}년`,String(y))));
+            el.value=String(currentYear);
         }
-        
-        // [수정됨] 두 목록 모두 '올해'를 기본값으로 선택
-        eSel.value = currentYear;
-        ySel.value = currentYear; 
+    }
+    function selectedReportYear() {
+        const control=document.getElementById('reportYear');
+        if(!control.options.length) initReportYears();
+        const year=/^20\d{2}$/.test(control.value)?control.value:String(getKoreaParts().year);
+        control.value=year;
+        return year;
     }
 
-// Google Charts 라이브러리 로드 (메모리 미리 적재)
-    google.charts.load("current", {packages:["corechart"]});
+    try { window.google?.charts?.load("current",{packages:["corechart"]}); } catch {}
     window.__reportChartsPending = 0;
     window.__reportChartsReady = true;
+    let settlementGeneration=0;
 
     window.updateReport = () => {
-        // [설정] 핀치 줌 허용
-        const metaViewport = document.querySelector('meta[name="viewport"]');
-        if (metaViewport) metaViewport.setAttribute('content', 'width=1024, user-scalable=yes'); 
-
-        const year = document.getElementById('reportYear').value;
-        const targetMonth = document.getElementById('reportMonth').value; 
+        window.closeAuditReport?.();
+        const generation=++settlementGeneration;
+        const year = selectedReportYear();
+        const targetMonth = document.getElementById('reportMonth').value;
         const targetCat = document.getElementById('reportCatFilter').value;
-        
+
         const paper = document.getElementById('settlementReportPaper');
         paper.innerHTML = '';
         window.__reportChartsReady = true;
         window.__reportChartsPending = 0;
 
         // --- 1. 데이터 집계 ---
-        let filtered = window.trans.filter(t => t.date.startsWith(year));
+        let filtered = window.trans.filter(t => t.date.startsWith(year+'-'));
         let summary = {}; 
         
         // 차트용 데이터 배열 (Google Charts 형식: ['항목', '금액'])
@@ -5603,16 +5623,21 @@ function initReportYears() {
         `;
 
         // 뷰어 열기
-        document.getElementById('settlementReportPage').style.display = 'block';
+        const viewer=document.getElementById('settlementReportPage');
+        viewer.style.display = 'block';
+        viewer.scrollTop=0;
+        viewer.parentElement.classList.add('settlement-print-root');
+        document.body.classList.add('settlement-report-open');
 
         // --- 5. Google Charts 그리기 (3D 옵션 적용) ---
-        if (targetCat === 'all' && (totalInc > 0 || totalExp > 0)) {
+        if (window.google?.charts?.setOnLoadCallback && targetCat === 'all' && (totalInc > 0 || totalExp > 0)) {
             window.__reportChartsReady = false;
             window.__reportChartsPending = (chartDataInc.length > 1 ? 1 : 0) + (chartDataExp.length > 1 ? 1 : 0);
             if (window.__reportChartsPending === 0) window.__reportChartsReady = true;
             google.charts.setOnLoadCallback(draw3DCharts);
 
             function draw3DCharts() {
+                if(generation!==settlementGeneration) return;
                 // 수입 차트
                 if(chartDataInc.length > 1) {
                     var dataInc = google.visualization.arrayToDataTable(chartDataInc);
@@ -5666,8 +5691,18 @@ function initReportYears() {
         }
     }
  // [신규] 결산보고서 뷰어 닫기
+    window.printSettlementReport = async () => {
+        const generation=settlementGeneration;
+        if(!document.body.classList.contains('settlement-report-open')) return;
+        for(let i=0;i<20 && !window.__reportChartsReady;i++) await new Promise(r=>setTimeout(r,100));
+        if(generation===settlementGeneration && document.body.classList.contains('settlement-report-open')) window.print();
+    };
     window.closeSettlementReport = () => {
-        document.getElementById('settlementReportPage').style.display = 'none';
+        settlementGeneration++;
+        const viewer=document.getElementById('settlementReportPage');
+        viewer.style.display = 'none';
+        viewer.parentElement.classList.remove('settlement-print-root');
+        document.body.classList.remove('settlement-report-open');
         const metaViewport = document.querySelector('meta[name="viewport"]');
         if (metaViewport) metaViewport.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover');
     }
@@ -5714,7 +5749,7 @@ function initReportYears() {
         showAuditMotionResult(session);
         const key = auditMotionStorageKey(session);
         if (!id) {
-            try { localStorage.removeItem(key); } catch {}
+            try { localStorage.setItem(key,AUDIT_MOTION_EXCLUDED); } catch {}
             auditMotionStatus('전자서명 안건을 포함하지 않습니다.');
             setAuditExportBusy(session, false);
             return;
@@ -5756,7 +5791,7 @@ function initReportYears() {
         auditMotionStatus('마감된 안건을 불러오는 중…');
         let remembered = '';
         try { remembered = localStorage.getItem(auditMotionStorageKey(session)) || ''; } catch {}
-        if (remembered) setAuditExportBusy(session, true);
+        setAuditExportBusy(session, true);
         try {
             const motions = (await get(ref(db, 'committeeMotions'))).val();
             if (!committeeEligible(session)) return;
@@ -5765,12 +5800,14 @@ function initReportYears() {
                 new Option(`${motion.title} · ${auditCloseTime.format(motion.closedAt || motion.expiresAt)} 마감`, id)));
             auditMotionSelect.disabled = !list.length;
             auditMotionStatus(list.length ? '이 감사보고서에 해당하는 안건을 선택하세요.' : '현재 연도에 첨부할 마감 안건이 없습니다.');
-            if (list.some(([id]) => id === remembered)) {
-                auditMotionSelect.value = remembered;
-                await chooseAuditMotion(session, remembered);
+            const initial = initialAuditMotion(list, session.year, remembered);
+            if (initial) {
+                auditMotionSelect.value = initial;
+                await chooseAuditMotion(session, initial);
                 return;
             }
-            if (remembered) try { localStorage.removeItem(auditMotionStorageKey(session)); } catch {}
+            if (remembered === AUDIT_MOTION_EXCLUDED) auditMotionStatus('이 기기에서는 전자서명 안건을 포함하지 않도록 선택했습니다.');
+            else if (remembered) try { localStorage.removeItem(auditMotionStorageKey(session)); } catch {}
             setAuditExportBusy(session, false);
         } catch {
             if (!committeeEligible(session)) return;
@@ -5995,8 +6032,8 @@ function initReportYears() {
     };
 
     window.openAuditReport = async () => {
-        const year = auditEl('reportYear').value;
-        if (!/^\d{4}$/.test(year)) return;
+        window.closeSettlementReport?.();
+        const year = selectedReportYear();
         const epoch = ++auditViewerEpoch;
         clearCommittee();
         const metaViewport = document.querySelector('meta[name="viewport"]');

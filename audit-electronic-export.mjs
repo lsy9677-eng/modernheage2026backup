@@ -25,3 +25,13 @@ export function publicAuditMotion(id, motions, responses, year, now = Date.now()
     if (!total) return null;
     return { title: motion.title, mode: motion.mode, at: closedAt(motion, now), invited: invited.length, total, ...counts };
 }
+
+// Only auto-include a uniquely attributable, closed vote for this exact year.
+// Ambiguous or yearless motions still require an explicit administrator choice.
+export const AUDIT_MOTION_EXCLUDED = '__excluded__';
+export function initialAuditMotion(choices, year, remembered = '') {
+    if (remembered === AUDIT_MOTION_EXCLUDED) return '';
+    if (choices.some(([id]) => id === remembered)) return remembered;
+    const exact = choices.filter(([,motion]) => String(motion.auditYear) === String(year) && motion.mode === 'vote');
+    return exact.length === 1 ? exact[0][0] : '';
+}

@@ -1,0 +1,63 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT||'playwright');
+const app=fs.readFileSync('index.html','utf8');
+const style=app.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1];
+const markup=app.slice(app.indexOf('<div id="page-report"'),app.indexOf('<div id="auditReportPage"'));
+const js= app.slice(app.indexOf('function initReportYears() {'),app.indexOf('    let auditSession ='));
+const script=`
+const CATS={income:['전년도 이월금','월회비','가입비','찬조금','기타수입'],expense:['월례대회 관련','볼구입','간식','식대','코트비','기타지출','창립기념대회','단체전 관련','비품']};
+const formatKoreaDateText=()=> '2026년 12월 18일';
+const getKoreaParts=()=>({year:2026});
+const formatStandard=n=>n.toLocaleString('en-US')+'원';
+window.trans=Array.from({length:12},(_,i)=>{
+ const date='2026-'+String(i+1).padStart(2,'0')+'-05';
+ return [...CATS.income.map((cat,j)=>({date,type:'income',cat,amt:301004+i*501+j})),
+ ...CATS.expense.map((cat,j)=>({date,type:'expense',cat,amt:102001+i*402+j}))];
+}).flat();
+window.closeAuditReport=()=>{document.getElementById('auditReportPage').style.display='none';};
+window.print=()=>window.printCalls=(window.printCalls||0)+1;
+`+js+`
+initReportYears();window.updateReport();
+// Reproduce a second overlay being activated by print CSS or leftover viewer state.
+document.getElementById('auditReportPage').style.display='block';
+`;
+const html='<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>'+style+'</style><div class="app-container">'+markup+
+ '<div id="auditReportPage" class="full-page-viewer"><div class="a4-paper">감사 보고서 PRIVATEAUDIT</div></div><select id="eventListYear"></select></div><script>'+script+'</script>';
+const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html);});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'modern-settlement-'));
+let browser;
+try{
+ browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM||undefined,headless:true,args:['--disable-background-networking']});
+ const page=await browser.newPage({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+ page.on('pageerror',e=>console.error(e));
+ await page.goto('http://127.0.0.1:'+server.address().port);
+ await page.locator('#settlementReportPaper .a4-title').waitFor({state:'attached'});
+ assert.equal(await page.locator('#reportYear').inputValue(),'2026');
+ assert.match(await page.locator('#settlementReportPaper .a4-title').textContent(),/2026년도/);
+ assert.equal(await page.evaluate(()=>document.querySelector('#settlementReportPaper').getBoundingClientRect().width<=innerWidth),true);
+ await page.evaluate(()=>window.printSettlementReport());
+ assert.equal(await page.evaluate(()=>window.printCalls),1);
+ const pdf=path.join(tmp,'settlement.pdf');
+ await page.emulateMedia({media:'print'});
+ assert.equal(await page.locator('#auditReportPage').isVisible(),false);
+ await page.pdf({path:pdf,preferCSSPageSize:true});
+ const txt=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'});
+ assert.doesNotMatch(txt,/감사 보고서|PRIVATEAUDIT|결산통계 보고서 조회|PDF 저장/);
+ assert.match(txt,/2026\s*년도 결산 통계 보고서/);
+ for(let mo=1;mo<=12;mo++)assert.ok(txt.includes(String(mo).padStart(2,'0')+'월 누적 잔액'));
+ assert.match(txt,/누적 잔액/);
+ await page.emulateMedia({media:'screen'});
+ await page.evaluate(()=>{document.getElementById('reportYear').value='2025';window.updateReport();});
+ assert.match(await page.locator('#settlementReportPaper .a4-title').textContent(),/2025년도/);
+ console.log('Mobile current-year and explicit past year, print-only selected report and all 12 months verified.');
+}finally{
+ await browser?.close();server.close();
+ if(process.env.KEEP_SETTLEMENT_TEST_FILES)console.log(tmp);else fs.rmSync(tmp,{recursive:true,force:true});
+}

@@ -17,7 +17,7 @@ const tableLogic=source.slice(tablesStart,tablesEnd);
 const capture = source.slice(source.indexOf('    window.captureElement ='), source.indexOf('    window.exportTableToExcel'));
 const id = 'a'.repeat(32);
 const script = `
-import {auditMotionChoices} from './audit-electronic-export.mjs';
+import {auditMotionChoices,initialAuditMotion,AUDIT_MOTION_EXCLUDED} from './audit-electronic-export.mjs';
 import {disclosureFor} from './committee-disclosure.mjs';
 import {disclosureDetails} from './committee-disclosure-view.mjs';
 import {saveAuditReportPng} from './audit-image-export.mjs';
@@ -79,7 +79,8 @@ try {
     const page=await browser.newPage({viewport:{width:1024,height:820},acceptDownloads:true});
     page.on('pageerror', e=>console.error(e));
     await page.goto('http://127.0.0.1:'+server.address().port);
-    await page.locator('#auditElectronicMotion').selectOption(id);
+    // Fresh browser: the unique explicitly linked closed vote is included without local storage.
+    await page.waitForFunction(()=>document.querySelector('#auditElectronicMotion').value === 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
     await page.waitForFunction(()=>!document.querySelector('#auditElectronicResult').hidden);
     assert.equal(await page.locator('#auditElectronicDetails table').count(),2);
     assert.equal(await page.locator('#auditElectronicDetails table').first().locator('tbody tr').count(),6);
@@ -136,6 +137,17 @@ try {
     assert.ok(stats.width>=1800 && stats.height<=8190,JSON.stringify(stats));
     assert.ok(stats.white>.65 && stats.ink>1500 && stats.signature>25,JSON.stringify(stats));
     await page.locator('#auditElectronicMotion').selectOption('');
+    assert.equal(await page.locator('#auditElectronicResult').isVisible(),false);
+    // Compare decoded PNG heights, proving the automatically chosen appendix
+    // was physically included in the mobile download rather than just the UI.
+    const bareDownload=page.waitForEvent('download');
+    await page.locator('#auditImageExport').click();
+    const bare=path.join(tmp,'report-without-appendix.png');
+    await (await bareDownload).saveAs(bare);
+    const bareHeight=fs.readFileSync(bare).readUInt32BE(20);
+    assert.ok(stats.height>bareHeight+150,JSON.stringify({withAppendix:stats.height,bareHeight}));
+    await page.reload();
+    await page.waitForFunction(()=>!document.querySelector('#auditElectronicMotion').disabled);
     assert.equal(await page.locator('#auditElectronicResult').isVisible(),false);
     console.log('Closed vote, same-version restore, PDF second page, stored auditor signature, PNG, and private-detail exclusion verified.');
 } finally {

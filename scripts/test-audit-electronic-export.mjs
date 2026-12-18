@@ -24,3 +24,14 @@ test('aggregate contains no responses for uninvited members or personal identifi
     assert.equal(publicAuditMotion(id,{[id]:basic},null,'2026',now),null);
     assert.equal(publicAuditMotion(id,{[id]:{...basic,mode:'sign'}},response,'2026',now).signed,1);
 });
+
+test('fresh devices attach only the uniquely matched closed vote and honor explicit exclusion',async()=>{
+    const {initialAuditMotion,AUDIT_MOTION_EXCLUDED}=await import('../audit-electronic-export.mjs');
+    const single=[[id,basic],[second,{...basic,auditYear:''}]];
+    assert.equal(initialAuditMotion(single,2026),id);
+    assert.equal(initialAuditMotion(single,2026,second),second);
+    assert.equal(initialAuditMotion(single,2026,AUDIT_MOTION_EXCLUDED),'');
+    assert.equal(initialAuditMotion([[id,basic],[second,{...basic}]],2026),'');
+    assert.equal(initialAuditMotion([[id,{...basic,mode:'sign'}]],2026),'');
+    assert.equal(initialAuditMotion(single,2027),'');
+});
