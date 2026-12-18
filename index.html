@@ -431,6 +431,33 @@ th:first-child, td:first-child {
         .audit-table th { background: #f0f0f0 !important; font-weight: 700; color:#333; }
         .audit-table td.money { text-align: right; font-family: 'Pretendard Variable', sans-serif; padding-right: 10px; font-weight:600;}
         
+        /* Cell-owned borders survive Chromium PDF pagination and image capture. */
+        #auditReportPaper .audit-table { border-collapse:separate !important; border-spacing:0; }
+        #auditReportPaper .audit-table :is(th,td) {
+            position:static; left:auto; top:auto; z-index:auto;
+            min-width:0; max-width:none; width:auto;
+            border:0;
+            border-left:1px solid #4b5563;
+            border-top:1px solid #4b5563;
+            white-space:normal;
+            overflow-wrap:anywhere;
+            word-break:keep-all;
+        }
+        #auditReportPaper .audit-table tr > :last-child { border-right:1px solid #4b5563; }
+        #auditReportPaper .audit-table tbody:last-child tr:last-child > td { border-bottom:1px solid #4b5563; }
+        #auditReportPaper .audit-table .money { white-space:nowrap; font-variant-numeric:tabular-nums; }
+        #auditReportPaper .audit-category-table col { width:25%; }
+        #auditReportPaper .audit-category-table thead tr:first-child th+th,
+        #auditReportPaper .audit-category-table tr > :nth-child(3) { border-left-width:2px; }
+        #auditReportPaper .audit-category-table .audit-category-total td {
+            background:#e3f2fd; font-weight:bold; border-top-width:2px;
+        }
+        @media print {
+            #auditReportPaper .audit-h3 { break-after:avoid; }
+            #auditReportPaper .audit-table thead { display:table-header-group; break-inside:avoid; }
+            #auditReportPaper .audit-table tr, #auditReportPaper .signature-area { break-inside:avoid; page-break-inside:avoid; }
+        }
+
         .signature-area { margin-top: 40px; text-align: right; padding: 0 10px; }
         .signature-box { display: inline-block; text-align: left; margin-top: 15px; position:relative; vertical-align: bottom; }
         .signature-pad { border: 1px solid #999; background: #fff; width: 250px; height: 120px; display: block; margin-top: 10px; cursor: crosshair; touch-action: none; border-radius: 4px; }
@@ -1059,10 +1086,12 @@ th:first-child, td:first-child {
             <div class="audit-section">
                 <div class="audit-h3">1. 총괄 결산</div>
                 <table class="audit-table">
-                    <tr><th style="width:30%">구분</th><th style="width:40%">금액</th><th>비고</th></tr>
+                    <thead><tr><th style="width:30%">구분</th><th style="width:40%">금액</th><th>비고</th></tr></thead>
+                    <tbody>
                     <tr><td>총 수입</td><td class="money" id="auditTotalInc">0원</td><td></td></tr>
                     <tr><td>총 지출</td><td class="money" id="auditTotalExp">0원</td><td></td></tr>
                     <tr style="background:#f0f8ff;"><td><b>현재 잔액</b></td><td class="money" style="font-weight:bold; color:blue;" id="auditTotalBal">0원</td><td>수입-지출</td></tr>
+                    </tbody>
                 </table>
             </div>
 
@@ -1076,18 +1105,11 @@ th:first-child, td:first-child {
 
             <div class="audit-section">
                 <div class="audit-h3">3. 항목별 결산 (세부 내역)</div>
-                <table class="audit-table">
+                <table class="audit-table audit-category-table">
+                    <colgroup><col><col><col><col></colgroup>
                     <thead>
-                        <tr style="background:#f0f0f0;">
-                            <th colspan="2" style="border-right: 2px solid #ccc; width:50%;">수입 내역 (+)</th>
-                            <th colspan="2" style="width:50%;">지출 내역 (-)</th>
-                        </tr>
-                        <tr>
-                            <th style="width:25%">항목</th>
-                            <th style="width:25%; border-right: 2px solid #ccc;">금액</th>
-                            <th style="width:25%">항목</th>
-                            <th style="width:25%">금액</th>
-                        </tr>
+                        <tr><th colspan="2">수입 내역 (+)</th><th colspan="2">지출 내역 (-)</th></tr>
+                        <tr><th>항목</th><th>금액</th><th>항목</th><th>금액</th></tr>
                     </thead>
                     <tbody id="auditCatMergedBody"></tbody>
                 </table>
@@ -1759,6 +1781,7 @@ th:first-child, td:first-child {
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
     import { auditMotionChoices } from './audit-electronic-export.mjs?v=20261216';
     import { disclosureFor, preserveNoticeSettings } from './committee-disclosure.mjs?v=20261218_public';
+    import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_audit_png';
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
@@ -5757,17 +5780,38 @@ function initReportYears() {
     }
     window.exportSignedAudit = async type => {
         const session = auditSession;
-        if (!session || session.motionPending) return;
+        if (!session || session.motionPending || session.imageSaving) return;
         if (!auditMotionResult.hidden && (!committeeEligible(session) ||
             auditReportInput(session.year, window.trans) !== session.input)) {
             alert('권한 또는 거래 내역이 변경됐어요. 보고서를 다시 열어 주세요.');
             return;
         }
         if (type === 'pdf') return window.print();
-        const disabled = auditMotionSelect.disabled;
+        const button = auditEl('auditImageExport'), original = button.textContent;
+        const disabled = auditMotionSelect.disabled, expectedRole=window.accountRole;
+        const current = () => session === auditSession && session.uid === auth.currentUser?.uid &&
+            expectedRole === window.accountRole && auditReportInput(session.year, window.trans) === session.input;
+        session.imageSaving = true;
+        button.disabled = true;
+        button.textContent = '이미지 저장 중…';
         auditMotionSelect.disabled = true;
-        try { await window.captureElement('auditReportPages', '감사승인보고서'); }
-        finally { if (session === auditSession) auditMotionSelect.disabled = disabled; }
+        try {
+            if (session.signatureReady && !await session.signatureReady)
+                throw new Error('저장된 감사 서명을 불러오지 못했습니다. 보고서를 다시 열어 주세요.');
+            await saveAuditReportPng({
+                paper:auditEl('auditReportPaper'), appendix:auditEl('committeeAuditPage'),
+                filename:`감사승인보고서_${formatKoreaFileDate()}.png`, isCurrent:current
+            });
+        } catch(error) {
+            if (current()) alert(error.message || '이미지 저장에 실패했습니다. 다시 시도해 주세요.');
+        } finally {
+            session.imageSaving = false;
+            button.textContent = original;
+            if (session === auditSession) {
+                button.disabled = !!session.motionPending;
+                auditMotionSelect.disabled = disabled;
+            } else button.disabled = !!auditSession?.motionPending || !!auditSession?.imageSaving;
+        }
     };
     function clearCommittee() {
         committeeVersion++;
@@ -5937,13 +5981,16 @@ function initReportYears() {
         context.clearRect(0, 0, pad.width, pad.height);
         if (typeof signature === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(signature)) {
             const img = new Image();
-            img.onload = () => {
-                if (epoch === auditViewerEpoch && !window.isAuditMode) {
+            return new Promise(resolve => {
+                img.onload = () => {
+                    if (epoch !== auditViewerEpoch || window.isAuditMode) return resolve(false);
                     context.drawImage(img, 0, 0, pad.width, pad.height);
                     if (checked === true) pad.dataset.storedSignature = 'true';
-                }
-            };
-            img.src = signature;
+                    resolve(true);
+                };
+                img.onerror = () => resolve(false);
+                img.src = signature;
+            });
         }
     };
 
@@ -5995,9 +6042,9 @@ function initReportYears() {
             for(let i=0; i<maxRows; i++) {
                 const iKey = incKeys[i] || ''; const iVal = iKey ? formatStandard(catsInc[iKey]) : '';
                 const eKey = expKeys[i] || ''; const eVal = eKey ? formatStandard(catsExp[eKey]) : '';
-                mergedHtml += `<tr><td style="background:#f9f9f9;">${auditLabel(iKey)}</td><td class="money" style="color:blue; border-right: 2px solid #ccc;">${iVal}</td><td style="background:#f9f9f9;">${auditLabel(eKey)}</td><td class="money" style="color:red;">${eVal}</td></tr>`;
+                mergedHtml += `<tr><td style="background:#f9f9f9;">${auditLabel(iKey)}</td><td class="money" style="color:blue;">${iVal}</td><td style="background:#f9f9f9;">${auditLabel(eKey)}</td><td class="money" style="color:red;">${eVal}</td></tr>`;
             }
-            mergedHtml += `<tr style="background:#e3f2fd; font-weight:bold; border-top:2px solid #aaa;"><td style="text-align:center;">수입 합계</td><td class="money" style="color:blue; border-right: 2px solid #ccc;">${formatStandard(totalInc)}</td><td style="text-align:center;">지출 합계</td><td class="money" style="color:red;">${formatStandard(totalExp)}</td></tr>`;
+            mergedHtml += `<tr class="audit-category-total"><td>수입 합계</td><td class="money" style="color:blue;">${formatStandard(totalInc)}</td><td style="text-align:center;">지출 합계</td><td class="money" style="color:red;">${formatStandard(totalExp)}</td></tr>`;
         }
         document.getElementById('auditCatMergedBody').innerHTML = mergedHtml;
 
@@ -6047,7 +6094,7 @@ function initReportYears() {
             Object.assign(auditSession, { hash, ready: true });
             const approvals = snapshot.val();
             const approved = selectAuditApproval(approvals, hash, user.uid);
-            drawStoredAudit(approved?.name, approved?.sig, approved?.checked, epoch);
+            auditSession.signatureReady = drawStoredAudit(approved?.name, approved?.sig, approved?.checked, epoch);
             auditStatus(approved ? '감사 계정 서명 완료'
                 : approvals ? '보고서의 거래 내역이 바뀌었습니다. 변경된 내역을 확인한 뒤 서명해 주세요.'
                     : '이 연도의 감사 계정 서명이 아직 없습니다.');
