@@ -15,19 +15,19 @@ function wrap(ctx,value,max) {
   return [...out,current];
  });
 }
-export function drawAuditReportImage({paper, appendix, canvas=paper.ownerDocument.createElement('canvas')}){
+export function drawAuditReportImage({paper, appendix, settlement=false, canvas=paper.ownerDocument.createElement('canvas')}){
  const ctx=canvas.getContext('2d',{alpha:false});
  if(!ctx)throw new Error('이미지 도구를 준비하지 못했습니다.');
  let y=42;
  const ops=[];
  const background=(x,y,w,h,color)=>ops.push(()=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);});
- function line(value,{size=16,bold=false,align='left',fill=INK,gap=8}={}){
+ function line(value,{size=16,bold=false,align='left',fill=INK,gap=8,startX=LEFT,available=INNER}={}){
   if(!value)return;
   setFont(ctx,size,bold);
-  const lines=wrap(ctx,value,INNER), step=Math.ceil(size*1.45), base=y;
+  const lines=wrap(ctx,value,available), step=Math.ceil(size*1.45), base=y;
   ops.push(()=>{
    setFont(ctx,size,bold);ctx.textAlign=align;ctx.textBaseline='top';ctx.fillStyle=fill;
-   lines.forEach((l,i)=>ctx.fillText(l,align==='center'?W/2:align==='right'?W-LEFT:LEFT,base+i*step));
+   lines.forEach((l,i)=>ctx.fillText(l,align==='center'?startX+available/2:align==='right'?startX+available:startX,base+i*step));
   });
   y+=lines.length*step+gap;
  }
@@ -36,44 +36,99 @@ export function drawAuditReportImage({paper, appendix, canvas=paper.ownerDocumen
   line(subtitle,{size:16,align:'center',fill:'#44536a',gap:15});
   background(LEFT,y,INNER,2,LINE);y+=21;
  }
- function table(el){
+ function table(el,{startX=LEFT,available=INNER,legend=false,palette=[]}={}){
   const rows=[...el.rows], cols=Math.max(1,...rows.map(r=>[...r.cells].reduce((n,c)=>n+c.colSpan,0)));
-  const widths=cols===5?[.12,.22,.22,.22,.22]:cols===4?[.25,.25,.25,.25]:cols===3?[.29,.35,.36]:cols===2?[.66,.34]:[1];
+  const widths=legend?[.48,.32,.2]:settlement&&el.classList.contains('report-month-table')?[.42,.30,.28]:cols===5?[.12,.22,.22,.22,.22]:cols===4?[.25,.25,.25,.25]:cols===3?[.29,.35,.36]:cols===2?[.66,.34]:[1];
   if(el.caption)line(text(el.caption),{size:17,bold:true,gap:5});
   const start=y;
-  for(const row of rows){
-   let col=0,left=LEFT;
-   const head=row.parentElement.tagName==='THEAD', summary=row.classList.contains('audit-category-total')||!!row.querySelector('#auditTotalBal');
+  for(const [rowIndex,row] of rows.entries()){
+   let col=0,left=startX;
+   const head=row.parentElement.tagName==='THEAD', summary=row.parentElement.tagName==='TFOOT'||row.classList.contains('audit-category-total')||!!row.querySelector('#auditTotalBal');
    const cells=[...row.cells].map(c=>{
-    const width=INNER*widths.slice(col,col+c.colSpan).reduce((sum,v)=>sum+v,0);
+    const first=col;
+    const width=available*widths.slice(col,col+c.colSpan).reduce((sum,v)=>sum+v,0);
     col+=c.colSpan;
-    const size=15, bold=head||summary||c.classList.contains('money'), money=c.classList.contains('money');
+    const size=legend?14:15, bold=head||summary||c.classList.contains('money'), money=c.classList.contains('money');
+    const pct=c.classList.contains('ratio-cell')?Number(text(c).replace(/[%\s]/g,'')):NaN;
+    const ratio=Number.isFinite(pct)&&pct>0?Math.min(pct,100):0;
+    const dot=legend&&first===0&&palette.length?palette[rowIndex%palette.length]:null;
     setFont(ctx,size,bold);
     const value=text(c), color=c.style.color==='red'?'#b91c32':c.style.color==='blue'?'#1758b0':INK;
-    const cell={left,width,bold,money,size,lines:wrap(ctx,value,width-16),color};left+=width;return cell;
+    const cell={left,width,bold,money,size,lines:wrap(ctx,value,width-(dot?32:16)),color,ratio,dot};left+=width;return cell;
    });
-   const top=y, step=21, height=Math.max(32,...cells.map(c=>c.lines.length*step+10));
-   background(LEFT,top,INNER,height,head?'#edf1f5':summary?'#eaf3fd':'#fff');
-   background(LEFT,top,INNER,1,LINE);
+   const top=y, step=settlement?18:21, height=Math.max(settlement?26:32,...cells.map(c=>c.lines.length*step+(settlement?7:10)));
+   background(startX,top,available,height,head?'#edf1f5':summary?'#eaf3fd':'#fff');
+   background(startX,top,available,1,LINE);
    for(const c of cells){
     background(c.left,top,1,height,LINE);
+    if(c.ratio)background(c.left+9,top+height/2-3,(c.width-65)*c.ratio/100,6,'#a4b7d0');
+    if(c.dot)background(c.left+8,top+height/2-4,8,8,c.dot);
     ops.push(()=>{
-     setFont(ctx,c.size,c.bold);ctx.fillStyle=c.color;ctx.textBaseline='middle';ctx.textAlign=c.money?'right':'center';
+     setFont(ctx,c.size,c.bold);ctx.fillStyle=c.color;ctx.textBaseline='middle';ctx.textAlign=(c.money||c.ratio)?'right':c.dot?'left':'center';
      const ty=top+(height-(c.lines.length-1)*step)/2;
-     c.lines.forEach((l,i)=>ctx.fillText(l,c.money?c.left+c.width-9:c.left+c.width/2,ty+i*step));
+     c.lines.forEach((l,i)=>ctx.fillText(l,(c.money||c.ratio)?c.left+c.width-9:c.dot?c.left+21:c.left+c.width/2,ty+i*step));
     });
    }
    y+=height;
   }
-  if(rows.length){background(LEFT+INNER,start,1,y-start,LINE);background(LEFT,y,INNER+1,1,LINE);}
+  if(rows.length){background(startX+available,start,1,y-start,LINE);background(startX,y,available+1,1,LINE);}
   y+=16;
  }
- const q=(id)=>paper.querySelector('#'+id);
- title(text(q('auditTitle')),text(paper.querySelector('.a4-subtitle')));
- for(const section of paper.querySelectorAll('.audit-section')){
-  line(text(section.querySelector('.audit-h3')),{size:21,bold:true});
-  const grid=section.querySelector('table');if(grid)table(grid);
+ function charts(cards){
+  const colors=[['#2563ab','#138475','#7c4eb3','#557ba5','#24a6a6','#658744'],
+   ['#af253d','#cf6338','#9e5985','#986f29','#6c5ba9','#be5261','#72777f','#40739e','#996d80']];
+  const top=y, span=(INNER-18)/2;let bottom=y;
+  for(const [i,card] of cards.entries()){
+   const x=LEFT+i*(span+18), cx=x+span/2, cy=top+84;
+   const palette=colors[i%colors.length], heading=text(card.querySelector('h4'));
+   const legend=card.querySelector('table');
+   const values=[...(legend?.rows||[])].map(r=>Number(text(r.cells[1]).replace(/[^0-9.]/g,''))||0);
+   const total=values.reduce((a,b)=>a+b,0);
+   ops.push(()=>{
+    setFont(ctx,18,true);ctx.textBaseline='top';ctx.textAlign='center';ctx.fillStyle=INK;
+    ctx.fillText(heading,cx,top);
+    if(!total){setFont(ctx,15,false);ctx.fillText('내역 없음',cx,cy);return;}
+    let angle=-Math.PI/2;
+    values.forEach((value,j)=>{
+     if(!value)return;
+     const end=angle+2*Math.PI*value/total;
+     ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,52,angle,end);ctx.closePath();
+     ctx.fillStyle=palette[j%palette.length];ctx.fill();angle=end;
+    });
+   });
+   y=top+145;
+   if(legend)table(legend,{startX:x,available:span,legend:true,palette});
+   bottom=Math.max(bottom,y);
+  }
+  y=bottom;
  }
+ const q=(id)=>paper.querySelector('#'+id);
+ title(text(settlement?paper.querySelector('.a4-title'):q('auditTitle')),text(paper.querySelector('.a4-subtitle')));
+ const sections=[...paper.querySelectorAll('.audit-section')];
+ const months=settlement?sections.filter(s=>s.querySelector('.report-month-table')):[];
+ function drawSection(section,{startX=LEFT,available=INNER}={}){
+  line(text(section.querySelector('.audit-h3')),{size:21,bold:true,startX,available});
+  const cards=[...section.querySelectorAll('.report-chart-card')];
+  if(settlement&&cards.length)charts(cards);
+  else {const grid=section.querySelector('table');if(grid)table(grid,{startX,available});}
+ }
+ for(const section of sections)if(!months.includes(section))drawSection(section);
+ if(months.length===1)drawSection(months[0]);
+ // Pair months rather than shrinking one extremely tall annual image.
+ if(months.length>1){
+  const space=18, span=(INNER-space)/2;
+  for(let i=0;i<months.length;i+=2){
+   const top=y;
+   drawSection(months[i],{available:span});
+   if(months[i+1]){
+    const leftBottom=y;y=top;
+    drawSection(months[i+1],{startX:LEFT+span+space,available:span});
+    y=Math.max(leftBottom,y);
+   }
+  }
+ }
+ if(settlement&&!months.length)line('조회 조건에 해당하는 상세 내역이 없습니다.');
+ if(!settlement){
  y+=8;
  line(text(paper.querySelector('.signature-area > p')),{align:'right'});
  if(q('auditCheckReceipt')?.checked)line('증빙서류 일치 확인',{align:'right'});
@@ -102,6 +157,7 @@ export function drawAuditReportImage({paper, appendix, canvas=paper.ownerDocumen
    }
   }
  }
+ }
  const H=y+42, scale=Math.min(2480/W,8190/H,Math.sqrt(13_000_000/(W*H)));
  canvas.width=Math.floor(W*scale);canvas.height=Math.floor(H*scale);
  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -109,11 +165,11 @@ export function drawAuditReportImage({paper, appendix, canvas=paper.ownerDocumen
  for(const draw of ops)draw();
  return canvas;
 }
-export async function saveAuditReportPng({paper,appendix,filename,isCurrent=()=>true}){
+export async function saveAuditReportPng({paper,appendix,settlement=false,filename,isCurrent=()=>true}){
  const doc=paper.ownerDocument;
  if(doc.fonts)await Promise.race([doc.fonts.ready,new Promise(r=>setTimeout(r,1500))]);
  if(!isCurrent())return false;
- const canvas=drawAuditReportImage({paper,appendix});
+ const canvas=drawAuditReportImage({paper,appendix,settlement});
  try{
   const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));
   if(!blob||!blob.size)throw new Error('PNG 파일을 만들지 못했습니다.');

@@ -1078,7 +1078,7 @@ th:first-child, td:first-child {
     <div id="settlementReportPage" class="full-page-viewer">
         <button class="viewer-close-btn" onclick="closeSettlementReport()">닫기</button>
         <button class="viewer-print-btn" onclick="printSettlementReport()">🖨 인쇄 · PDF 저장</button>
-        <button class="viewer-image-btn" onclick="captureElement('settlementReportPaper', '결산통계보고서')">📸 이미지 저장</button>
+        <button class="viewer-image-btn" id="settlementImageExport" onclick="saveSettlementImage()">📸 고화질 이미지 저장</button>
         <div class="a4-paper" id="settlementReportPaper">
             </div>
     </div>
@@ -1803,7 +1803,8 @@ th:first-child, td:first-child {
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
     import { auditMotionChoices, initialAuditMotion, AUDIT_MOTION_EXCLUDED } from './audit-electronic-export.mjs?v=20261218_report';
     import { disclosureFor, preserveNoticeSettings } from './committee-disclosure.mjs?v=20261218_public';
-    import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_audit_png';
+    import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_report_names';
+    import { reportExportName, showReportExportName, resetReportExportName } from './report-export-name.mjs?v=20261218';
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
@@ -5624,6 +5625,7 @@ function initReportYears() {
 
         // 뷰어 열기
         const viewer=document.getElementById('settlementReportPage');
+        showReportExportName(viewer,reportExportName('settlement',year,targetMonth));
         viewer.style.display = 'block';
         viewer.scrollTop=0;
         viewer.parentElement.classList.add('settlement-print-root');
@@ -5697,9 +5699,24 @@ function initReportYears() {
         for(let i=0;i<20 && !window.__reportChartsReady;i++) await new Promise(r=>setTimeout(r,100));
         if(generation===settlementGeneration && document.body.classList.contains('settlement-report-open')) window.print();
     };
+    window.saveSettlementImage = async () => {
+        const viewer=document.getElementById('settlementReportPage'),generation=settlementGeneration;
+        const button=document.getElementById('settlementImageExport');
+        if(!viewer.dataset.exportName || button.disabled) return;
+        const previous=button.textContent, current=()=>generation===settlementGeneration &&
+            document.body.classList.contains('settlement-report-open');
+        button.disabled=true;button.textContent='이미지 저장 중…';
+        try {
+            await saveAuditReportPng({paper:document.getElementById('settlementReportPaper'), settlement:true,
+                filename:viewer.dataset.exportName+'.png',isCurrent:current});
+        } catch(error) {
+            if(current()) alert(error.message || '결산 통계 이미지를 저장하지 못했습니다.');
+        } finally { button.textContent=previous;button.disabled=false; }
+    };
     window.closeSettlementReport = () => {
         settlementGeneration++;
         const viewer=document.getElementById('settlementReportPage');
+        resetReportExportName(viewer);
         viewer.style.display = 'none';
         viewer.parentElement.classList.remove('settlement-print-root');
         document.body.classList.remove('settlement-report-open');
@@ -5823,6 +5840,7 @@ function initReportYears() {
             alert('권한 또는 거래 내역이 변경됐어요. 보고서를 다시 열어 주세요.');
             return;
         }
+        const exportName = showReportExportName(auditEl('auditReportPage'), reportExportName('audit',session.year));
         if (type === 'pdf') return window.print();
         const button = auditEl('auditImageExport'), original = button.textContent;
         const disabled = auditMotionSelect.disabled, expectedRole=window.accountRole;
@@ -5837,7 +5855,7 @@ function initReportYears() {
                 throw new Error('저장된 감사 서명을 불러오지 못했습니다. 보고서를 다시 열어 주세요.');
             await saveAuditReportPng({
                 paper:auditEl('auditReportPaper'), appendix:auditEl('committeeAuditPage'),
-                filename:`감사승인보고서_${formatKoreaFileDate()}.png`, isCurrent:current
+                filename:exportName+'.png', isCurrent:current
             });
         } catch(error) {
             if (current()) alert(error.message || '이미지 저장에 실패했습니다. 다시 시도해 주세요.');
@@ -6093,6 +6111,7 @@ function initReportYears() {
         disableAuditInputs();
         drawStoredAudit('', null, false, epoch);
         auditStatus('');
+        showReportExportName(auditEl('auditReportPage'), reportExportName('audit',year));
         auditEl('auditReportPage').style.display = 'block';
         auditEl('auditReportPage').parentElement.classList.add('audit-print-root');
         document.body.classList.add('audit-report-open');
@@ -6169,6 +6188,7 @@ function initReportYears() {
         auditEl('auditLegacySignature').removeAttribute('src');
         auditEl('auditLegacyName').textContent = '';
         disableAuditInputs();
+        resetReportExportName(auditEl('auditReportPage'));
         auditEl('auditReportPage').style.display = 'none';
         document.body.classList.remove('audit-report-open');
         auditEl('auditReportPage').parentElement.classList.remove('audit-print-root');

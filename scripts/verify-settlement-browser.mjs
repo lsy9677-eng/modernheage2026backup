@@ -11,6 +11,8 @@ const style=app.match(/<style[^>]*>([\s\S]*?)<\/style>/)[1];
 const markup=app.slice(app.indexOf('<div id="page-report"'),app.indexOf('<div id="auditReportPage"'));
 const js= app.slice(app.indexOf('function initReportYears() {'),app.indexOf('    let auditSession ='));
 const script=`
+import {reportExportName,showReportExportName,resetReportExportName} from './report-export-name.mjs';
+import {saveAuditReportPng} from './audit-image-export.mjs';
 const CATS={income:['전년도 이월금','월회비','가입비','찬조금','기타수입'],expense:['월례대회 관련','볼구입','간식','식대','코트비','기타지출','창립기념대회','단체전 관련','비품']};
 const formatKoreaDateText=()=> '2026년 12월 18일';
 const getKoreaParts=()=>({year:2026});
@@ -21,21 +23,26 @@ window.trans=Array.from({length:12},(_,i)=>{
  ...CATS.expense.map((cat,j)=>({date,type:'expense',cat,amt:102001+i*402+j}))];
 }).flat();
 window.closeAuditReport=()=>{document.getElementById('auditReportPage').style.display='none';};
-window.print=()=>window.printCalls=(window.printCalls||0)+1;
+window.print=()=>{window.printCalls=(window.printCalls||0)+1;window.printName=document.title;};
 `+js+`
 initReportYears();window.updateReport();
 // Reproduce a second overlay being activated by print CSS or leftover viewer state.
 document.getElementById('auditReportPage').style.display='block';
 `;
-const html='<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><style>'+style+'</style><div class="app-container">'+markup+
- '<div id="auditReportPage" class="full-page-viewer"><div class="a4-paper">감사 보고서 PRIVATEAUDIT</div></div><select id="eventListYear"></select></div><script>'+script+'</script>';
-const server=http.createServer((req,res)=>{res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html);});
+const html='<meta charset=utf-8><title>모던테니스 | 회계 관리</title><meta name=viewport content="width=device-width,initial-scale=1"><style>'+style+'</style><div class="app-container">'+markup+
+ '<div id="auditReportPage" class="full-page-viewer"><div class="a4-paper">감사 보고서 PRIVATEAUDIT</div></div><select id="eventListYear"></select></div><script type=module>'+script+'</script>';
+const server=http.createServer((req,res)=>{
+ if(/^\/(audit-image-export|report-export-name)\.mjs$/.test(req.url)){
+  res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));
+ }
+ res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html);
+});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'modern-settlement-'));
 let browser;
 try{
  browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM||undefined,headless:true,args:['--disable-background-networking']});
- const page=await browser.newPage({viewport:{width:390,height:790},isMobile:true,hasTouch:true});
+ const page=await browser.newPage({viewport:{width:390,height:790},isMobile:true,hasTouch:true,acceptDownloads:true});
  page.on('pageerror',e=>console.error(e));
  await page.goto('http://127.0.0.1:'+server.address().port);
  await page.locator('#settlementReportPaper .a4-title').waitFor({state:'attached'});
@@ -44,18 +51,37 @@ try{
  assert.equal(await page.evaluate(()=>document.querySelector('#settlementReportPaper').getBoundingClientRect().width<=innerWidth),true);
  await page.evaluate(()=>window.printSettlementReport());
  assert.equal(await page.evaluate(()=>window.printCalls),1);
+ assert.equal(await page.evaluate(()=>window.printName),'2026년도_결산통계보고서');
  const pdf=path.join(tmp,'settlement.pdf');
  await page.emulateMedia({media:'print'});
  assert.equal(await page.locator('#auditReportPage').isVisible(),false);
  await page.pdf({path:pdf,preferCSSPageSize:true});
+ const meta=execFileSync('pdfinfo',[pdf],{encoding:'utf8'});
+ assert.match(meta,/Title:\s+2026년도_결산통계보고서/);
  const txt=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'});
  assert.doesNotMatch(txt,/감사 보고서|PRIVATEAUDIT|결산통계 보고서 조회|PDF 저장/);
  assert.match(txt,/2026\s*년도 결산 통계 보고서/);
  for(let mo=1;mo<=12;mo++)assert.ok(txt.includes(String(mo).padStart(2,'0')+'월 누적 잔액'));
  assert.match(txt,/누적 잔액/);
  await page.emulateMedia({media:'screen'});
+ // Close the stale test overlay used above before simulating an actual click.
+ await page.evaluate(()=>window.closeAuditReport());
+ await page.locator('#settlementReportPage').evaluate(e=>e.scrollTop=530);
+ const imagePromise=page.waitForEvent('download');
+ await page.locator('#settlementImageExport').click();
+ const imageDownload=await imagePromise;
+ assert.equal(imageDownload.suggestedFilename(),'2026년도_결산통계보고서.png');
+ const imageFile=path.join(tmp,'settlement.png');await imageDownload.saveAs(imageFile);
+ const quality=JSON.parse(execFileSync('python',['-c',
+  "from PIL import Image; import sys,json; im=Image.open(sys.argv[1]).convert('RGB'); s=im.resize((350,1500)); p=list(s.getdata()); print(json.dumps(dict(width=im.width,height=im.height,white=sum(min(t)>245 for t in p)/len(p),ink=sum(max(t)<120 for t in p),color=sum(max(t)-min(t)>55 for t in p))))",imageFile],{encoding:'utf8'}));
+ assert.ok(quality.width>=1500&&quality.height<=8190&&quality.white>.53&&quality.ink>1000&&quality.color>1000,JSON.stringify(quality));
+ console.log('12-month settlement PNG:',JSON.stringify(quality));
+ await page.evaluate(()=>{document.getElementById('reportMonth').value='12';window.updateReport();});
+ assert.equal(await page.title(),'2026년도_12월_결산통계보고서');
  await page.evaluate(()=>{document.getElementById('reportYear').value='2025';window.updateReport();});
  assert.match(await page.locator('#settlementReportPaper .a4-title').textContent(),/2025년도/);
+ await page.evaluate(()=>window.closeSettlementReport());
+ assert.equal(await page.title(),'모던테니스 | 회계 관리');
  console.log('Mobile current-year and explicit past year, print-only selected report and all 12 months verified.');
 }finally{
  await browser?.close();server.close();

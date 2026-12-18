@@ -21,6 +21,7 @@ import {auditMotionChoices,initialAuditMotion,AUDIT_MOTION_EXCLUDED} from './aud
 import {disclosureFor} from './committee-disclosure.mjs';
 import {disclosureDetails} from './committee-disclosure-view.mjs';
 import {saveAuditReportPng} from './audit-image-export.mjs';
+import {reportExportName,showReportExportName} from './report-export-name.mjs';
 const auth={currentUser:{uid:'owner'}}, db={}, ref=(_,key)=>key, canManage=role=>role==='owner';
 window.accountRole='owner';
 const inc=['찬조금','월회비','가입비','기타수입','전년도 이월금'];
@@ -34,7 +35,7 @@ const formatStandard=n=>n.toLocaleString('en-US')+'원';
 function fixtureTables(){const year='2026';
 ` + tableLogic + `
 }
-window.print=()=>window.printRequested=true;
+window.print=()=>{window.printRequested=true;window.printName=document.title;};
 const formatKoreaFileDate=()=> '20261216';
 const auditReportInput=()=> 'fixed';
 const get=async key=>({val:()=>key==='committeeMotions'?{[id]:motion}:key.startsWith('committeeMotions')?motion:answers});
@@ -67,7 +68,7 @@ window.fixtureOpen();
 const html = '<meta charset=utf-8><style>'+css+'</style><div><section id=app>UNRELATED</section>'+markup+'<div class="full-page-viewer">OTHERREPORT</div></div><script src="/html2canvas.js"></script><script type="module">'+script+'</script>';
 const server=http.createServer((req,res)=>{
     if (req.url==='/') {res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(html);}
-    if (/^\/(audit-electronic-export|committee-disclosure|committee-disclosure-view|audit-image-export)\.mjs$/.test(req.url)) {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));}
+    if (/^\/(audit-electronic-export|committee-disclosure|committee-disclosure-view|audit-image-export|report-export-name)\.mjs$/.test(req.url)) {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));}
     if (req.url==='/html2canvas.js') {res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(process.env.MODERN_TEST_HTML2CANVAS || '../booking/node_modules/html2canvas/dist/html2canvas.min.js'));}
     res.statusCode=404;res.end();
 });
@@ -90,6 +91,7 @@ try {
     assert.equal(await page.locator('#auditElectronicMotion').inputValue(),id);
     await page.locator('#auditPrintExport').click();
     assert.equal(await page.evaluate(()=>window.printRequested),true);
+    assert.equal(await page.evaluate(()=>window.printName),'2026년도_감사승인보고서');
     await page.emulateMedia({media:'print'});
     assert.equal(await page.locator('#auditMonthlyBody tr').count(),12);
     assert.equal(await page.locator('#auditCatMergedBody tr').count(),10);
@@ -111,6 +113,8 @@ try {
 
     const pdf=path.join(tmp,'report.pdf');
     await page.pdf({path:pdf,preferCSSPageSize:true});
+    const meta=execFileSync('pdfinfo',[pdf],{encoding:'utf8'});
+    assert.match(meta,/Title:\s+2026년도_감사승인보고서/);
     const txt=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'});
     const pages=txt.split('\f');
     const report=pages.findIndex(x=>/2026\s*년도 감사 보고서/.test(x));
@@ -131,6 +135,7 @@ try {
     await page.locator('#auditImageExport').click();
     const png=path.join(tmp,'report.png');
     const download=await getDownload; await download.saveAs(png);
+    assert.equal(download.suggestedFilename(),'2026년도_감사승인보고서.png');
     assert.equal(fs.readFileSync(png).subarray(1,4).toString(),'PNG');
     const stats=JSON.parse(execFileSync('python',['-c',
       "from PIL import Image; import sys,json; im=Image.open(sys.argv[1]).convert('RGB'); sample=im.resize((450, max(1,round(im.height*450/im.width)))); p=list(sample.getdata()); print(json.dumps(dict(width=im.width,height=im.height,white=sum(min(t)>245 for t in p)/len(p),ink=sum(max(t)<115 for t in p),signature=sum(r>110 and g<75 and b>165 for r,g,b in p))))",png],{encoding:'utf8'}));
