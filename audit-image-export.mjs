@@ -15,7 +15,7 @@ function wrap(ctx,value,max) {
   return [...out,current];
  });
 }
-export function drawAuditReportImage({paper, appendix, settlement=false, canvas=paper.ownerDocument.createElement('canvas')}){
+export function drawAuditReportImage({paper, appendix, settlement=false, bandPage=null, canvas=paper.ownerDocument.createElement('canvas')}){
  const ctx=canvas.getContext('2d',{alpha:false});
  if(!ctx)throw new Error('이미지 도구를 준비하지 못했습니다.');
  let y=42;
@@ -103,8 +103,11 @@ export function drawAuditReportImage({paper, appendix, settlement=false, canvas=
   y=bottom;
  }
  const q=(id)=>paper.querySelector('#'+id);
- title(text(settlement?paper.querySelector('.a4-title'):q('auditTitle')),text(paper.querySelector('.a4-subtitle')));
- const sections=[...paper.querySelectorAll('.audit-section')];
+ const reportSubtitle=text(paper.querySelector('.a4-subtitle'));
+ title(text(settlement?paper.querySelector('.a4-title'):q('auditTitle')),bandPage?
+  `${bandPage.label}  ·  ${bandPage.index}/${bandPage.count}`:reportSubtitle);
+ if(bandPage)line(reportSubtitle,{align:'right',size:14,fill:'#44536a',gap:12});
+ const sections=bandPage?.sections || [...paper.querySelectorAll('.audit-section')];
  const months=settlement?sections.filter(s=>s.querySelector('.report-month-table')):[];
  function drawSection(section,{startX=LEFT,available=INNER}={}){
   line(text(section.querySelector('.audit-h3')),{size:21,bold:true,startX,available});
@@ -113,9 +116,10 @@ export function drawAuditReportImage({paper, appendix, settlement=false, canvas=
   else {const grid=section.querySelector('table');if(grid)table(grid,{startX,available});}
  }
  for(const section of sections)if(!months.includes(section))drawSection(section);
- if(months.length===1)drawSection(months[0]);
+ if(bandPage)months.forEach(section=>drawSection(section));
+ else if(months.length===1)drawSection(months[0]);
  // Pair months rather than shrinking one extremely tall annual image.
- if(months.length>1){
+ if(!bandPage&&months.length>1){
   const space=18, span=(INNER-space)/2;
   for(let i=0;i<months.length;i+=2){
    const top=y;
@@ -127,7 +131,7 @@ export function drawAuditReportImage({paper, appendix, settlement=false, canvas=
    }
   }
  }
- if(settlement&&!months.length)line('조회 조건에 해당하는 상세 내역이 없습니다.');
+ if(settlement&&!months.length&&(!bandPage||bandPage.count===1))line('조회 조건에 해당하는 상세 내역이 없습니다.');
  if(!settlement){
  y+=8;
  line(text(paper.querySelector('.signature-area > p')),{align:'right'});
@@ -158,7 +162,7 @@ export function drawAuditReportImage({paper, appendix, settlement=false, canvas=
   }
  }
  }
- const H=y+42, scale=Math.min(2480/W,8190/H,Math.sqrt(13_000_000/(W*H)));
+ const H=y+42, scale=Math.min((bandPage?1800:2480)/W,(bandPage?2800:8190)/H,Math.sqrt(13_000_000/(W*H)));
  canvas.width=Math.floor(W*scale);canvas.height=Math.floor(H*scale);
  ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
  ctx.scale(scale,scale);

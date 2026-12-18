@@ -400,6 +400,11 @@ th:first-child, td:first-child {
         #auditExportToolbar { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;top:0;z-index:5001;padding:8px;background:#555; }
         #auditExportToolbar button { position:static;padding:10px 15px;font-size:1rem;box-shadow:none; }
         #auditExportToolbar button:disabled { opacity:.55;cursor:wait; }
+        #settlementExportToolbar { display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px;position:sticky;top:0;z-index:5001;padding:8px;background:#414449; }
+        #settlementExportToolbar button { position:static;padding:8px 12px;font-size:.9rem;box-shadow:none; }
+        #settlementExportToolbar .settlement-band-button { background:#126457;color:#fff; }
+        #settlementExportToolbar button:disabled { opacity:.6;cursor:wait; }
+        @media print { #settlementExportToolbar { display:none !important; } }
         @media print { #auditExportToolbar { display:none !important; } }
         #committeeAuditPage:not([hidden]) { display: block; }
         #committeeAuditPage[hidden], #committeeAuditPrivate[hidden], #auditElectronicResult[hidden], #committeeSummaryText[hidden] { display: none !important; }
@@ -1076,9 +1081,12 @@ th:first-child, td:first-child {
     </div>
 
     <div id="settlementReportPage" class="full-page-viewer">
-        <button class="viewer-close-btn" onclick="closeSettlementReport()">닫기</button>
-        <button class="viewer-print-btn" onclick="printSettlementReport()">🖨 인쇄 · PDF 저장</button>
-        <button class="viewer-image-btn" id="settlementImageExport" onclick="saveSettlementImage()">📸 고화질 이미지 저장</button>
+        <div id="settlementExportToolbar">
+            <button class="viewer-close-btn" onclick="closeSettlementReport()">닫기</button>
+            <button class="viewer-print-btn" onclick="printSettlementReport()">🖨 인쇄 · PDF 저장</button>
+            <button class="viewer-image-btn" id="settlementImageExport" onclick="saveSettlementImage()">📸 전체 이미지 저장</button>
+            <button class="viewer-image-btn settlement-band-button" id="settlementBandExport" onclick="saveSettlementBandImages()">밴드용 이미지 나눠 저장</button>
+        </div>
         <div class="a4-paper" id="settlementReportPaper">
             </div>
     </div>
@@ -1803,7 +1811,8 @@ th:first-child, td:first-child {
     import { canManage, canViewSignedAudits } from './access-policy.js?v=20261217_audit_login';
     import { auditMotionChoices, initialAuditMotion, AUDIT_MOTION_EXCLUDED } from './audit-electronic-export.mjs?v=20261218_report';
     import { disclosureFor, preserveNoticeSettings } from './committee-disclosure.mjs?v=20261218_public';
-    import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_report_names';
+    import { saveAuditReportPng } from './audit-image-export.mjs?v=20261218_report_band';
+    import { saveSettlementBandZip } from './settlement-band-export.mjs?v=20261218';
     import { reportExportName, showReportExportName, resetReportExportName } from './report-export-name.mjs?v=20261218';
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint } from './audit-report.js?v=20261203_01';
@@ -5549,7 +5558,7 @@ function initReportYears() {
 
                 // 월별 테이블 조립: 월간 수지와 누적 잔액을 분리 표시
                 monthlyTablesHtml += `
-                <div class="audit-section" style="break-inside: avoid; margin-bottom: 30px;">
+                <div class="audit-section" data-report-month="${m}" style="break-inside: avoid; margin-bottom: 30px;">
                     <div class="audit-h3" style="border-left: 5px solid #2d3436; background:#f1f2f6; padding:8px 10px;">
                         ${m}월 상세 현황
                     </div>
@@ -5712,6 +5721,21 @@ function initReportYears() {
         } catch(error) {
             if(current()) alert(error.message || '결산 통계 이미지를 저장하지 못했습니다.');
         } finally { button.textContent=previous;button.disabled=false; }
+    };
+    window.saveSettlementBandImages = async () => {
+        const viewer=document.getElementById('settlementReportPage'),generation=settlementGeneration;
+        const button=document.getElementById('settlementBandExport'), stem=viewer.dataset.exportName;
+        if(!stem || button.disabled) return;
+        const previous=button.textContent, current=()=>generation===settlementGeneration &&
+            document.body.classList.contains('settlement-report-open');
+        button.disabled=true;
+        try {
+            await saveSettlementBandZip({paper:document.getElementById('settlementReportPaper'),stem,
+                filename:stem+'_밴드용_이미지.zip',isCurrent:current,
+                onProgress:(index,total)=>{if(current()) button.textContent=`이미지 저장 중… ${index}/${total}`;}});
+        } catch(error) {
+            if(current()) alert(error.message || '밴드용 이미지를 저장하지 못했습니다.');
+        } finally {button.textContent=previous;button.disabled=false;}
     };
     window.closeSettlementReport = () => {
         settlementGeneration++;

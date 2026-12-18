@@ -13,6 +13,7 @@ const js= app.slice(app.indexOf('function initReportYears() {'),app.indexOf('   
 const script=`
 import {reportExportName,showReportExportName,resetReportExportName} from './report-export-name.mjs';
 import {saveAuditReportPng} from './audit-image-export.mjs';
+import {saveSettlementBandZip} from './settlement-band-export.mjs';
 const CATS={income:['전년도 이월금','월회비','가입비','찬조금','기타수입'],expense:['월례대회 관련','볼구입','간식','식대','코트비','기타지출','창립기념대회','단체전 관련','비품']};
 const formatKoreaDateText=()=> '2026년 12월 18일';
 const getKoreaParts=()=>({year:2026});
@@ -32,8 +33,9 @@ document.getElementById('auditReportPage').style.display='block';
 const html='<meta charset=utf-8><title>모던테니스 | 회계 관리</title><meta name=viewport content="width=device-width,initial-scale=1"><style>'+style+'</style><div class="app-container">'+markup+
  '<div id="auditReportPage" class="full-page-viewer"><div class="a4-paper">감사 보고서 PRIVATEAUDIT</div></div><select id="eventListYear"></select></div><script type=module>'+script+'</script>';
 const server=http.createServer((req,res)=>{
- if(/^\/(audit-image-export|report-export-name)\.mjs$/.test(req.url)){
-  res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(req.url.slice(1)));
+ const requestFile=new URL(req.url,'http://localhost').pathname;
+ if(/^\/(audit-image-export|report-export-name|settlement-band-export|report-png-zip)\.mjs$/.test(requestFile)){
+  res.setHeader('Content-Type','application/javascript');return res.end(fs.readFileSync(requestFile.slice(1)));
  }
  res.setHeader('Content-Type','text/html;charset=utf-8');res.end(html);
 });
@@ -76,6 +78,18 @@ try{
   "from PIL import Image; import sys,json; im=Image.open(sys.argv[1]).convert('RGB'); s=im.resize((350,1500)); p=list(s.getdata()); print(json.dumps(dict(width=im.width,height=im.height,white=sum(min(t)>245 for t in p)/len(p),ink=sum(max(t)<120 for t in p),color=sum(max(t)-min(t)>55 for t in p))))",imageFile],{encoding:'utf8'}));
  assert.ok(quality.width>=1500&&quality.height<=8190&&quality.white>.53&&quality.ink>1000&&quality.color>1000,JSON.stringify(quality));
  console.log('12-month settlement PNG:',JSON.stringify(quality));
+ const zipPromise=page.waitForEvent('download');
+ await page.locator('#settlementBandExport').click();
+ const zip=await zipPromise;
+ assert.equal(zip.suggestedFilename(),'2026년도_결산통계보고서_밴드용_이미지.zip');
+ const zipped=path.join(tmp,'band.zip');await zip.saveAs(zipped);
+ const pieces=JSON.parse(execFileSync('python',['-c',
+  "import io,sys,zipfile,json; from PIL import Image; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps([[n,*Image.open(io.BytesIO(z.read(n))).size] for n in z.namelist()]))",zipped],{encoding:'utf8'}));
+ assert.equal(pieces.length,7);
+ assert.ok(pieces[0][0].endsWith('_요약.png'));
+ for(let i=1;i<7;i++)assert.ok(pieces[i][0].endsWith(String(i*2-1).padStart(2,'0')+'월-'+String(i*2).padStart(2,'0')+'월.png'));
+ assert.ok(pieces.every(([,w,h])=>w>=1500&&w<=1800&&h<2801),JSON.stringify(pieces));
+ console.log('BAND summary and all monthly pages:',JSON.stringify(pieces));
  await page.evaluate(()=>{document.getElementById('reportMonth').value='12';window.updateReport();});
  assert.equal(await page.title(),'2026년도_12월_결산통계보고서');
  await page.evaluate(()=>{document.getElementById('reportYear').value='2025';window.updateReport();});
