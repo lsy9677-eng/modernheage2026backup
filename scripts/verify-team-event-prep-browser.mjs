@@ -221,11 +221,12 @@ try{
  await page.getByRole('checkbox',{name:'1라운드 코트 3 번외경기',exact:true}).check();
  await shown(/전체 합산.*0\/5경기 기록/);
  await shown('경기 결과 · 청팀 승리 (6 : 4)');
- await button('팀·대진 수정').click();
+ await button('2라운드 코트 1 페어 입력').click();
+ await shown('확정 대회 수정');
  assert.equal(await seats.nth(8).isDisabled(),true);
  assert.equal(await seats.nth(12).isDisabled(),false);
  for(const [k,x] of [0,1,7,8].entries())await seats.nth(12+k).selectOption('m_'+x);
- await button('대회 수정 저장').click();
+ await button('페어 저장').click();
  await shown(/전체 합산.*0\/5경기 기록/);
  assert.equal(await page.getByText('페어 미정 · 선수 4명 배정 후 점수 입력',{exact:true}).count(),2);
  await shown('경기 결과 · 청팀 승리 (6 : 4)');

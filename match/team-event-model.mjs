@@ -97,7 +97,7 @@ export function teamSlotLabel(slot,sequential){
 }
 export const isTeamGameReady=g=>['a','b'].every(side=>Array.isArray(g?.[side])&&g[side].length===2
     &&g[side].every(id=>typeof id==='string'&&MEMBER_PATTERN.test(id))&&g[side][0]!==g[side][1]);
-export function validateTeamFixtures(games,roster,{allowPending=false}={}){
+export function validateTeamFixtures(games,roster,{allowPending=false,requireFullRound=true}={}){
 
     if(!Array.isArray(games)||!games.length||games.length>120)return false;
     const used=new Map(),courts=new Set();
@@ -117,7 +117,7 @@ export function validateTeamFixtures(games,roster,{allowPending=false}={}){
             }
         }
     }
-    if(sequentialTeamSlots(games)){
+    if(requireFullRound&&sequentialTeamSlots(games)){
         for(const side of ['a','b']){
             const size=Object.values(roster).filter(p=>p?.side===side).length;
             if(size<6||size>8)return false;
