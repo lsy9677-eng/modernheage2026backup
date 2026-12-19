@@ -219,6 +219,16 @@ try{
  await page.getByLabel('2라운드 코트 3 백팀 점수').fill('4');
  await button('점수 저장').last().click();
  await shown(/1\/6경기 기록/);
+ await shown('경기 결과 · 청팀 승리 (6 : 4)');
+ await button('라운드별 · 개별 경기').click();
+ await shown('1라운드 결과 · 진행 중');
+ await shown('2라운드 결과 · 진행 중');
+ await shown('라운드 집계 · 1/3경기 기록');
+ assert.equal(await button('라운드별 · 개별 경기').getAttribute('aria-pressed'),'true');
+ await button('결과 새로고침').click();
+ await shown('2라운드 결과 · 진행 중');
+ await button('전체 합산').click();
+ await shown(/전체 합산.*1\/6경기 기록/);
  assert.equal(await button('팀·대진 수정').count(),0);
  await button('새 대회로 복사').click();
  await shown('팀 이벤트 새 대회로 복사');

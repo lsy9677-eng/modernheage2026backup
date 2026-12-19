@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,validateTeamFixtures,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel} from '../match/team-event-model.mjs';
+import {availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,validateTeamFixtures,calculateTeamEvent,calculateTeamEventRounds,sequentialTeamSlots,teamSlotLabel} from '../match/team-event-model.mjs';
 
 const ids=Array.from({length:14},(_,i)=>'m_player_'+i);
 test('14 checked players split into 7 and 7, with no double-booking in three-court rounds',()=>{
@@ -89,4 +89,20 @@ test('manual round starts with empty seats and keeps the 7 versus 7 time slots',
    g.a=[a[slot],a[next]];g.b=[b[slot],b[next]];
  }
  assert.ok(validateTeamFixtures(blank,roster));
+});
+
+test('two official rounds are computed individually and combined under the saved rule',()=>{
+ const games=Object.fromEntries(buildTeamFixtures(ids.slice(0,6),ids.slice(7,13),{rounds:2,courts:3}).map((g,i)=>['g'+(i+1),g]));
+ const scores={g1:{a:6,b:5},g2:{a:6,b:5},g3:{a:6,b:5},g4:{a:0,b:6},g5:{a:0,b:6},g6:{a:6,b:5}};
+ const event={games,scores,rule:'winsGames'};
+ const [one,two]=calculateTeamEventRounds(event);
+ assert.deepEqual([one.winner,two.winner],['a','b']);
+ assert.deepEqual([one.total,two.total],[3,3]);
+ assert.equal(calculateTeamEvent(event).winner,'a');
+ assert.equal(calculateTeamEvent({...event,rule:'games'}).winner,'b');
+ const tiedWins={...scores,g6:{a:1,b:6}};
+ assert.equal(calculateTeamEvent({...event,scores:tiedWins}).winner,'b');
+ assert.equal(calculateTeamEventRounds({...event,scores:{g1:scores.g1}})[0].winner,null);
+ const sequential=Object.fromEntries(blankTeamFixtures(ids.slice(0,7),ids.slice(7),{rounds:2,courts:4}).map((g,i)=>['g'+(i+1),g]));
+ assert.deepEqual(calculateTeamEventRounds({games:sequential,scores:{g4:{a:6,b:2}}}).map(x=>[x.round,x.total,x.played]),[[1,4,1],[2,4,0]]);
 });

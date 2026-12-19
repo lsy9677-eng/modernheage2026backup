@@ -1,6 +1,6 @@
 export const TEAM_EVENT_RULES = Object.freeze({
-    games:'팀 스코어 합산',
-    winsGames:'경기 승수 우선 · 동률이면 팀 스코어 합산'
+    games:'전체 득실차 (총 득점 − 실점)',
+    winsGames:'경기 승수 우선 · 동률이면 득실차'
 });
 const ACTIVE_STATUS=new Set(['남성','여성','부부(남)','부부(여)']);
 const MEMBER_PATTERN=/^m_[A-Za-z0-9_-]{1,70}$/;
@@ -144,4 +144,18 @@ export function calculateTeamEvent(event){
         result.winner=comparison>0?'a':comparison<0?'b':'draw';
     }
     return result;
+}
+
+// Sequential courts are two time slots in one logical round; scores stay keyed by game ID.
+export function calculateTeamEventRounds(event){
+    const entries=Object.entries(event?.games||{}), grouped=new Map();
+    const sequential=sequentialTeamSlots(entries.map(([,game])=>game));
+    for(const [id,game] of entries){
+        const round=sequential?Math.ceil(game.round/2):game.round;
+        if(!grouped.has(round))grouped.set(round,[]);
+        grouped.get(round).push([id,game]);
+    }
+    return [...grouped].sort(([a],[b])=>a-b).map(([round,games])=>({
+        round,...calculateTeamEvent({...event,games:Object.fromEntries(games)})
+    }));
 }

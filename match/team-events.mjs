@@ -1,7 +1,7 @@
 import {
     TEAM_EVENT_RULES,availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,
-    validateTeamFixtures,validTeamScore,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel
-} from './team-event-model.mjs?v=20261219-edit-confirmed';
+    validateTeamFixtures,validTeamScore,calculateTeamEvent,calculateTeamEventRounds,sequentialTeamSlots,teamSlotLabel
+} from './team-event-model.mjs?v=20261219-round-result';
 
 const element=(tag,text='',attrs={})=>{
     const node=document.createElement(tag);
@@ -22,6 +22,17 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
     const dialog=$('teamEventDialog'), content=$('teamEventContent'), status=$('teamEventStatus');
     let records={}, savedDrafts={}, selected=null, draft=null, ticket=0, busy=false, slug='';
     let publicDrafts={}, upcomingDrafts=null, upcomingEvents=null;
+    const displayModes=new Map();
+    const displayKey=id=>'modern.teamEvent.results.'+id;
+    const getDisplay=id=>{
+        if(displayModes.has(id))return displayModes.get(id);
+        try{return localStorage.getItem(displayKey(id))==='rounds'?'rounds':'overall';}
+        catch{return 'overall';}
+    };
+    const saveDisplay=(id,mode)=>{
+        displayModes.set(id,mode);
+        try{localStorage.setItem(displayKey(id),mode);}catch{}
+    };
     let formStatus=null;
     const say=text=>{
         status.textContent=slug==='create'&&formStatus?'':text;
@@ -149,9 +160,14 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         const date=add(basic,'대회 날짜','date',{required:'',type:'date',value:today()});
         const aName=add(basic,'A팀 이름','teamA',{required:'',maxlength:'24',value:'청팀'});
         const bName=add(basic,'B팀 이름','teamB',{required:'',maxlength:'24',value:'백팀'});
-        const ruleLabel=element('label','팀 결과 기준'), rule=element('select','',{name:'rule'});
+        const ruleLabel=element('label','팀 승패 판정 기준'), rule=element('select','',{name:'rule'});
         for(const [value,text] of Object.entries(TEAM_EVENT_RULES))rule.append(new Option(text,value));
         rule.value='winsGames';ruleLabel.append(rule);basic.append(ruleLabel);
+        const displayLabel=element('label','결과 보기 (이 기기)'),displayMode=element('select','',{name:'displayMode'});
+        displayMode.append(new Option('전체 합산','overall'),new Option('라운드별 · 개별 경기','rounds'));
+        displayMode.value=source?getDisplay(id):previous?.displayMode==='rounds'?'rounds':'overall';
+        displayLabel.append(displayMode);basic.append(displayLabel);
+        basic.append(element('p','전체 승패는 모든 라운드의 정식 경기 점수를 합쳐 판정합니다. 라운드별로도 같은 기준의 승패를 볼 수 있어요.',{class:'te-muted'}));
         const rounds=add(basic,'라운드 수','rounds',{required:'',type:'number',min:'1',max:'12',value:'3'});
         const courts=add(basic,'동시 코트 수','courts',{required:'',type:'number',min:'1',max:'10',value:'2'});
         basic.append(element('p','팀별 6~8명이면 코트 4개를 설정할 수 있어요. 한 팀이라도 8명 미만이면 3경기 후 4번째 경기를 이어서 합니다.',{class:'te-muted'}));
@@ -291,7 +307,7 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             const group=rosterData();
             const data={title:caption,date:date.value,teamA:aName.value.trim(),teamB:bName.value.trim(),rule:rule.value,
                 rounds:rounds.value,courts:courts.value,assign:Object.fromEntries(draft.assign),
-                manual:draft.manual,
+                manual:draft.manual,displayMode:displayMode.value,
                 games:(draft.manual&&Array.isArray(draft.games))||validateTeamFixtures(draft.games,group)
                     ?Object.fromEntries(draft.games.map((g,i)=>['g'+(i+1),g])):null};
             busy=draftBtn.disabled=save.disabled=true;say('임시저장 중…');
@@ -348,6 +364,7 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                     games:Object.fromEntries(draft.games.map((g,i)=>[unused.length>=draft.games.length?unused[i]:'g'+(i+1),g]))};
                 const confirmed=editing?(await updateEvent(id,data,source)?id:null):await createEvent(data,draftId,previous?.revision||0);
                 if(!confirmed){say(editing?'다른 기기에서 대진을 수정했거나 점수를 입력했습니다. 기록을 다시 열어 주세요.':'임시저장 내용이 바뀌었거나 이미 확정됐습니다. 기록을 다시 확인해 주세요.');return;}
+                saveDisplay(confirmed,displayMode.value);
                 busy=false;await openHistory(confirmed);
                 if(editing&&slug==='detail')say('팀과 대진을 변경했습니다.');
             }catch{say('저장하지 못했습니다. 권한과 연결을 확인하고 다시 시도해 주세요.');}
@@ -367,18 +384,45 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                 tools.append(btn('새 대회로 복사',()=>create(id,'copy')));
             else tools.append(btn('팀·대진 수정',()=>create(id,'edit'),true));
         }
-        const result=element('section','',{class:'te-result'});
-        result.append(element('strong',headline),element('p',`${event.date} · ${TEAM_EVENT_RULES[event.rule]} · ${stat.played}/${stat.total}경기 기록`));
-        const totals=element('div','',{class:'te-grid two'});
-        for(const side of ['a','b']){
-            const team=element('div');
-            team.append(element('h3',names[side]),element('p',`${stat[side].wins}승 · 총 스코어 ${stat[side].games}`),
-                element('p',Object.values(event.roster||{}).filter(x=>x.side===side).map(x=>x.name).join(', '),{class:'te-muted'}));
-            totals.append(team);
+        const modes=element('div','',{class:'te-actions','aria-label':'결과 보기 방식'});
+        const summaries=element('div');
+        const override=mode=>{
+            if(busy)return;
+            saveDisplay(id,mode);
+            showSummaries();
+        };
+        const overallButton=btn('전체 합산',()=>override('overall'));
+        const roundsButton=btn('라운드별 · 개별 경기',()=>override('rounds'));
+        modes.append(overallButton,roundsButton);
+        const summary=(data,heading,title)=>{
+            const result=element('section','',{class:'te-result'});
+            result.append(element('strong',heading),element('p',`${title} · ${data.played}/${data.total}경기 기록`));
+            const totals=element('div','',{class:'te-grid two'});
+            for(const side of ['a','b']){
+                const other=side==='a'?'b':'a',team=element('div'),diff=data[side].games-data[other].games;
+                team.append(element('h3',names[side]),element('p',`${data[side].wins}승 ${data[other].wins}패${data.draws?' '+data.draws+'무':''}`),
+                    element('p',`득점 ${data[side].games} · 실점 ${data[other].games} · 득실차 ${diff>0?'+':''}${diff}`));
+                if(data===stat)team.append(element('p',Object.values(event.roster||{}).filter(x=>x.side===side).map(x=>x.name).join(', '),{class:'te-muted'}));
+                totals.append(team);
+            }
+            result.append(totals);return result;
+        };
+        function showSummaries(){
+            const mode=getDisplay(id);
+            const pairs=[[overallButton,'overall'],[roundsButton,'rounds']];
+            for(const [button,value] of pairs){button.classList.toggle('te-primary',mode===value);button.setAttribute('aria-pressed',String(mode===value));}
+            if(mode==='overall'){
+                summaries.replaceChildren(summary(stat,headline,`${event.date} · 전체 합산 · ${TEAM_EVENT_RULES[event.rule]}`));
+            }else{
+                summaries.replaceChildren(element('p',TEAM_EVENT_RULES[event.rule],{class:'te-muted'}));
+                for(const data of calculateTeamEventRounds(event)){
+                    const outcome=!data.complete?'진행 중':data.winner==='draw'?'무승부':names[data.winner]+' 승리';
+                    summaries.append(summary(data,`${data.round}라운드 결과 · ${outcome}`,'라운드 집계'));
+                }
+            }
         }
-        result.append(totals);
-        if(stat.draws)result.append(element('p','개별 경기 무승부 '+stat.draws+'건'));
-        content.replaceChildren(tools,result);
+        content.replaceChildren(tools,modes,summaries);
+        showSummaries();
         const entries=Object.entries(event.games||{}).sort(([,x],[,y])=>x.round-y.round||x.court-y.court);
         const sequential=sequentialTeamSlots(entries.map(([,g])=>g));
         let currentRound=0;
@@ -388,6 +432,10 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             const previous=event.scores?.[gameId]||null;
             card.append(element('strong',`코트 ${g.court}`),element('p',`${names.a}: ${pairText(g.a,event.roster)}`),
                 element('p',`${names.b}: ${pairText(g.b,event.roster)}`));
+            if(validTeamScore(previous)){
+                const winner=previous.a===previous.b?'무승부':names[previous.a>previous.b?'a':'b']+' 승리';
+                card.append(element('p',`경기 결과 · ${winner} (${previous.a} : ${previous.b})`));
+            }
             if(canRecord()){
                 const form=element('form','',{class:'te-score'});
                 const scores=['a','b'].map(side=>{
@@ -414,7 +462,7 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                     }catch{feedback.textContent='저장하지 못했습니다. 권한과 연결을 확인해 주세요.';}
                     finally{busy=b.disabled=false;}
                 };
-            }else card.append(element('p',previous?`${previous.a} : ${previous.b}`:'점수 미입력'));
+            }else if(!validTeamScore(previous))card.append(element('p','점수 미입력'));
             content.append(card);
         }
     }
