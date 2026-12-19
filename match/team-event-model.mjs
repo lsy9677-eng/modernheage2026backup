@@ -24,7 +24,9 @@ export function splitTeamPlayers(ids,random=Math.random){
 export function buildTeamFixtures(a,b,{rounds,courts}){
     if(!Number.isInteger(rounds)||rounds<1||rounds>12||!Number.isInteger(courts)||courts<1||courts>10)
         throw Error('라운드는 1~12, 코트는 1~10개로 설정해 주세요.');
-    if(courts>Math.min(Math.floor(a.length/2),Math.floor(b.length/2)))
+    const sequential=courts===4&&a.length===7&&b.length===7;
+    if(sequential&&rounds>6)throw Error('7명씩 4경기 순차 방식은 1~6라운드로 설정해 주세요.');
+    if(!sequential&&courts>Math.min(Math.floor(a.length/2),Math.floor(b.length/2)))
         throw Error('두 팀에서 각 코트에 2명씩 배정할 수 있도록 코트 수를 줄이거나 선수를 추가해 주세요.');
     const stats=[a,b].map(list=>({count:new Map(list.map(id=>[id,0])),pairs:new Map()}));
     const result=[];
@@ -43,10 +45,42 @@ export function buildTeamFixtures(a,b,{rounds,courts}){
     };
     for(let round=1;round<=rounds;round++){
         const pools=[new Set(a),new Set(b)];
-        for(let court=1;court<=courts;court++)
-            result.push({round,court,a:next(pools[0],stats[0]),b:next(pools[1],stats[1])});
+        const firstSlot=sequential?round*2-1:round;
+        for(let court=1;court<=(sequential?3:courts);court++)
+            result.push({round:firstSlot,court,a:next(pools[0],stats[0]),b:next(pools[1],stats[1])});
+        if(sequential){
+            const followup=(list,pool,stat)=>{
+                const rest=[...pool][0];
+                // Give the extra slot to a player with the fewest total appearances.
+                const repeat=list.filter(id=>id!==rest).sort((x,y)=>stat.count.get(x)-stat.count.get(y)
+                    ||(stat.pairs.get([rest,x].sort().join('|'))||0)-(stat.pairs.get([rest,y].sort().join('|'))||0))[0];
+                return next(new Set([rest,repeat]),stat);
+            };
+            result.push({round:firstSlot+1,court:4,a:followup(a,pools[0],stats[0]),b:followup(b,pools[1],stats[1])});
+        }
     }
     return result;
+}
+// Preserve the stored schema: round is a time slot. The three parallel courts
+// followed by court 4 identify this arrangement without changing existing records.
+export function sequentialTeamSlots(games){
+    if(!Array.isArray(games)||!games.length||games.length%4)return false;
+    const byRound=new Map();
+    for(const game of games) {
+        if(!byRound.has(game.round))byRound.set(game.round,[]);
+        byRound.get(game.round).push(game.court);
+    }
+    if(byRound.size!==games.length/2)return false;
+    for(let i=1;i<=byRound.size;i++){
+        const expected=i%2?'1,2,3':'4';
+        if(byRound.get(i)?.sort((a,b)=>a-b).join(',')!==expected)return false;
+    }
+    return true;
+}
+export function teamSlotLabel(slot,sequential){
+    return sequential
+        ? Math.ceil(slot/2)+'라운드 · '+(slot%2?'동시 3경기':'순차 4번째 경기 (앞 경기 종료 후)')
+        : slot+'라운드';
 }
 export function validateTeamFixtures(games,roster){
     if(!Array.isArray(games)||!games.length||games.length>120)return false;
@@ -63,6 +97,15 @@ export function validateTeamFixtures(games,roster){
             for(const id of g[side]){
                 if(!MEMBER_PATTERN.test(id)||!Object.hasOwn(roster,id)||roster[id]?.side!==side||round.has(id))return false;
                 round.add(id);
+            }
+        }
+    }
+    if(sequentialTeamSlots(games)){
+        for(const side of ['a','b']){
+            if(Object.values(roster).filter(p=>p?.side===side).length!==7)return false;
+            for(let slot=1;slot<used.size;slot+=2){
+                const players=games.filter(g=>g.round===slot||g.round===slot+1).flatMap(g=>g[side]);
+                if(new Set(players).size!==7)return false;
             }
         }
     }

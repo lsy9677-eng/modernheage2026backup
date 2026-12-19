@@ -122,6 +122,31 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.readTest('matchPrivate/teamEventDrafts')),{});
  assert.deepEqual(await page.evaluate(()=>window.readTest('matchData/teamEventDraftSummaries')),{});
  assert.equal(await page.locator('[data-team-drafts]').isVisible(),false);
+ await page.evaluate(()=>{
+   localStorage.removeItem('mockDb');
+   window.allMembers=Array.from({length:14},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));
+   window.createNewFolderMatch();
+ });
+ await button('팀 이벤트 · 청백전 등').click();
+ await page.getByLabel('이벤트 이름').fill('7명씩 순차 청백전');
+ for(let n=0;n<14;n++)await page.getByRole('checkbox',{name:'테스트'+n+' 참가',exact:true}).check();
+ await button('두 팀 무작위 균등 배정').click();
+ await page.getByLabel('라운드 수').fill('2');
+ await page.getByLabel('동시 코트 수').fill('4');
+ await button('복식 대진표 만들기').click();
+ await shown('대진표 확인 · 총 8경기');
+ await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
+ assert.equal(await page.getByText(/추가 출전:/).count(),2);
+ await button('임시저장').click();
+ await button('이어서 수정').click();
+ await shown('대진표 확인 · 총 8경기');
+ await button('대회와 대진표 확정').click();
+ await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
+ await shown(/0\/8경기 기록/);
+ await page.getByLabel('2라운드 순차 코트 4 청팀 점수').fill('6');
+ await page.getByLabel('2라운드 순차 코트 4 백팀 점수').fill('4');
+ await page.getByRole('button',{name:'점수 저장',exact:true}).last().click();
+ await shown(/1\/8경기 기록/);
  assert.deepEqual(errors,[]);
  console.log('Live attendance counts, title-only private draft, saved edits, read-only public list and private roster, restored pairings, unique final event and result passed.');
 }finally{await browser.close();}
