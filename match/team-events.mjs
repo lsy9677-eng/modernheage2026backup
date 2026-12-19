@@ -1,7 +1,7 @@
 import {
-    TEAM_EVENT_RULES,availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,
+    TEAM_EVENT_RULES,availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,
     validateTeamFixtures,validTeamScore,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel
-} from './team-event-model.mjs?v=20261219-draft-fix';
+} from './team-event-model.mjs?v=20261219-manual';
 
 const element=(tag,text='',attrs={})=>{
     const node=document.createElement(tag);
@@ -126,7 +126,7 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         const assign=previous?new Map(players.filter(p=>Object.hasOwn(stored,p.id)).map(p=>[p.id,['a','b'].includes(stored[p.id])?stored[p.id]:''])):
             new Map(players.filter(p=>p.attending).map(p=>[p.id,'']));
         const removed=previous?Object.keys(stored).length-assign.size:0;
-        draft={players,assign,games:null};
+        draft={players,assign,games:null,manual:false};
         const form=element('form','',{class:'te-form'});
         const add=(wrap,label,name,attrs)=>{
             const l=element('label',label), i=element('input','',{name,...attrs});
@@ -209,14 +209,17 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             if(!games)return;
             const [nA,nB]=names();
             const sequential=sequentialTeamSlots(games);
-            preview.replaceChildren(element('h3',`대진표 확인 · 총 ${games.length}경기`),
+            preview.replaceChildren(element('h3',draft.manual?`수동 대진표 · 총 ${games.length}경기`:`대진표 확인 · 총 ${games.length}경기`),
                 element('p',sequential?'동시 3경기가 끝난 뒤 4번째 경기를 진행하세요. 라운드마다 전원이 출전하고, 인원이 부족한 팀만 일부 선수가 한 경기 더 뜁니다.':'경기별 복식 조합을 직접 바꿀 수 있어요. 같은 라운드에 한 선수를 두 번 배정할 수는 없습니다.',{class:'te-muted'}));
+            if(draft.manual)preview.append(element('p','각 팀에서 정한 조합을 선택하세요. 일부만 입력해도 임시저장할 수 있어요.',{class:'te-muted'}));
             const byeRows=new Map();
             const refreshByes=()=>{
                 for(const [round,node] of byeRows){
-                    const used=new Set(games.filter(g=>g.round===round).flatMap(g=>[...g.a,...g.b]));
-                    if(sequential&&round%2===0){
-                        const first=new Set(games.filter(g=>g.round===round-1).flatMap(g=>[...g.a,...g.b]));
+                    const used=new Set(games.filter(g=>g.round===round).flatMap(g=>[...g.a,...g.b]).filter(Boolean));
+                    if(draft.manual&&games.some(g=>g.round===round&&[...g.a,...g.b].some(id=>!id))){
+                        node.textContent='복식 조합을 선택해 주세요.';
+                    }else if(sequential&&round%2===0){
+                        const first=new Set(games.filter(g=>g.round===round-1).flatMap(g=>[...g.a,...g.b]).filter(Boolean));
                         node.textContent='추가 출전: '+[...used].filter(id=>first.has(id)).map(id=>group[id]?.name||'미지정').join(', ');
                     }else{
                         const resting=Object.entries(group).filter(([id])=>!used.has(id)).map(([,m])=>m.name);
@@ -236,9 +239,10 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                     const pair=element('div');pair.append(element('b',teamName));
                     for(let pos=0;pos<2;pos++){
                         const select=element('select','',{'aria-label':`${index+1}경기 ${teamName} 선수 ${pos+1}`});
+                        if(draft.manual)select.append(new Option('선수 선택',''));
                         for(const [id, p] of Object.entries(group))if(p.side===side)select.append(new Option(p.name,id));
                         select.value=g[side][pos];
-                        select.onchange=()=>{g[side][pos]=select.value;refreshByes();say(validateTeamFixtures(games,group)?'':sequential?'같은 시간대의 중복 배정과 라운드별 팀원 전원 출전을 확인해 주세요.':'같은 라운드에 중복 배정된 선수가 있습니다.');};
+                        select.onchange=()=>{g[side][pos]=select.value;refreshByes();say(games.some(g=>[...g.a,...g.b].some(id=>!id))||validateTeamFixtures(games,group)?'':sequential?'같은 시간대의 중복 배정과 라운드별 팀원 전원 출전을 확인해 주세요.':'같은 라운드에 중복 배정된 선수가 있습니다.');};
                         pair.append(select);
                     }
                     grid.append(pair);
@@ -247,15 +251,25 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             }
             refreshByes();
         }
-        function generatePreview(){
+        function generatePreview(manual=false){
             if(busy||!isManager()||!draft)return;
             if(!rounds.reportValidity()||!courts.reportValidity()){say('라운드 수와 코트 수를 확인해 주세요.');return;}
             if(draft.assign.size>64||[...draft.assign.values()].includes('')){say('참가자는 최대 64명이며, 전원의 팀을 지정해야 합니다.');return;}
             const group=rosterData(), team=side=>Object.entries(group).filter(([,p])=>p.side===side).map(([id])=>id);
-            try{draft.games=buildTeamFixtures(team('a'),team('b'),{rounds:Number(rounds.value),courts:Number(courts.value)});drawPreview();say('');preview.scrollIntoView({block:'start',behavior:'smooth'});}
+            try{
+                if(draft.manual&&draft.games&& !manual){say('수동 대진을 바꾸려면 참가자나 경기 설정을 변경한 뒤 다시 만들어 주세요.');return;}
+                if(!(manual&&draft.manual&&draft.games)){
+                    const build=manual?blankTeamFixtures:buildTeamFixtures;
+                    draft.games=build(team('a'),team('b'),{rounds:Number(rounds.value),courts:Number(courts.value)});
+                    draft.manual=manual;
+                }
+                drawPreview();say('');preview.scrollIntoView({block:'start',behavior:'smooth'});
+            }
             catch(e){say(e.message);}
         }
-        const previewBtn=btn('복식 대진표 만들기',generatePreview,true);
+        const previewBtn=btn('복식 대진표 만들기',()=>generatePreview());
+        const manualBtn=btn('수동 대진표 입력',()=>generatePreview(true),true);
+        const previews=element('div','',{class:'te-actions'});previews.append(manualBtn,previewBtn);
         const save=element('button','대회와 대진표 확정',{type:'submit',class:'te-primary'});
         const draftBtn=btn(previous?'임시저장 업데이트':'임시저장',async()=>{
             if(!isManager()||busy||!draft)return;
@@ -265,7 +279,9 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             const group=rosterData();
             const data={title:caption,date:date.value,teamA:aName.value.trim(),teamB:bName.value.trim(),rule:rule.value,
                 rounds:rounds.value,courts:courts.value,assign:Object.fromEntries(draft.assign),
-                games:validateTeamFixtures(draft.games,group)?Object.fromEntries(draft.games.map((g,i)=>['g'+(i+1),g])):null};
+                manual:draft.manual,
+                games:(draft.manual&&Array.isArray(draft.games))||validateTeamFixtures(draft.games,group)
+                    ?Object.fromEntries(draft.games.map((g,i)=>['g'+(i+1),g])):null};
             busy=draftBtn.disabled=save.disabled=true;say('임시저장 중…');
             try{
                 const saved=await saveDraft(id,data,previous?.revision||0);
@@ -278,11 +294,22 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         });
         const saveActions=element('div','',{class:'te-actions'});
         saveActions.append(draftBtn,save);
-        form.append(basic,element('h3','참석자 선택 · 팀 배정'),controls,counts,attendanceHint,memberList,previewBtn,preview,saveActions,formStatus);
+        form.append(basic,element('h3','참석자 선택 · 팀 배정'),controls,counts,attendanceHint,memberList,previews,preview,saveActions,formStatus);
         content.replaceChildren(btn('기록 보기',()=>openHistory()),element('p','대회 이름만 적고 임시저장할 수 있어요. 팀과 복식 페어는 나중에 정하고 대진표를 확정하세요.',{class:'te-muted'}),form);
         drawDraftRoster();
         const oldGames=Object.values(previous?.games||{}).sort((x,y)=>x.round-y.round||x.court-y.court);
-        if(!removed&&validateTeamFixtures(oldGames,rosterData())){draft.games=oldGames;drawPreview();}
+        draft.manual=previous?.manual===true;
+        if(!removed&&draft.manual&&oldGames.length){
+            try{
+                const group=rosterData(),team=side=>Object.keys(group).filter(id=>group[id].side===side);
+                const layout=blankTeamFixtures(team('a'),team('b'),{rounds:Number(rounds.value),courts:Number(courts.value)});
+                if(layout.length===oldGames.length&&layout.every((g,i)=>g.round===oldGames[i].round&&g.court===oldGames[i].court)){
+                    for(const [i,g] of layout.entries())for(const side of ['a','b'])
+                        g[side]=[0,1].map(j=>{const id=oldGames[i][side]?.[j];return group[id]?.side===side?id:'';});
+                    draft.games=layout;drawPreview();
+                }
+            }catch{/* The roster or settings changed; leave the saved draft untouched. */}
+        }else if(!removed&&validateTeamFixtures(oldGames,rosterData())){draft.games=oldGames;drawPreview();}
         if(removed)say('현재 활동 명부에 없는 '+removed+'명은 선택에서 제외됐습니다. 참가자와 대진표를 다시 확인해 주세요.');
         form.noValidate=true;
         form.onsubmit=async e=>{
@@ -296,7 +323,8 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             if(draft.assign.size!==Object.keys(group).length||Object.keys(group).length>64||Object.keys(group).some(id=>!current.has(id))){
                 say('미지정 팀 또는 상태가 바뀐 회원이 있습니다. 참가자와 팀을 다시 확인해 주세요.');return;
             }
-            if(!draft.games){generatePreview();if(draft.games)say('대진표를 먼저 확인한 뒤 ‘대회와 대진표 확정’을 다시 눌러 주세요.');return;}
+            if(!draft.games){generatePreview(draft.manual);if(draft.games)say('대진표를 먼저 확인한 뒤 ‘대회와 대진표 확정’을 다시 눌러 주세요.');return;}
+            if(draft.manual&&draft.games.some(g=>[...g.a,...g.b].some(id=>!id))){say('모든 경기의 선수 4명을 선택한 뒤 확정해 주세요.');return;}
             if(!validateTeamFixtures(draft.games,group)){say('복식 대진표를 만들고 같은 시간대의 중복 배정이나 누락된 선수가 없는지 확인해 주세요.');return;}
             busy=draftBtn.disabled=save.disabled=true;say('대회 확정 중…');
             try{

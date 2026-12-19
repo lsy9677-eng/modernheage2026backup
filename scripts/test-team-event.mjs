@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,validateTeamFixtures,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel} from '../match/team-event-model.mjs';
+import {availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,validateTeamFixtures,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel} from '../match/team-event-model.mjs';
 
 const ids=Array.from({length:14},(_,i)=>'m_player_'+i);
 test('14 checked players split into 7 and 7, with no double-booking in three-court rounds',()=>{
@@ -74,4 +74,19 @@ test('8 versus 6 plays all 14 with two repeats only on the smaller team',()=>{
    assert.equal(new Set(extra).size,2);
    assert.equal(new Set([...first,...extra]).size,side==='a'?8:6);
  }
+});
+
+test('manual round starts with empty seats and keeps the 7 versus 7 time slots',()=>{
+ const a=ids.slice(0,7),b=ids.slice(7);
+ const roster=Object.fromEntries(ids.map((id,i)=>[id,{side:i<7?'a':'b'}]));
+ const blank=blankTeamFixtures(a,b,{rounds:2,courts:4});
+ assert.equal(blank.length,8);
+ assert.ok(sequentialTeamSlots(blank));
+ assert.ok(blank.every(g=>[...g.a,...g.b].every(id=>id==='')));
+ assert.equal(validateTeamFixtures(blank,roster),false);
+ for(const [i,g] of blank.entries()){
+   const slot=[0,2,4,6][i%4],next=slot===6?0:slot+1;
+   g.a=[a[slot],a[next]];g.b=[b[slot],b[next]];
+ }
+ assert.ok(validateTeamFixtures(blank,roster));
 });

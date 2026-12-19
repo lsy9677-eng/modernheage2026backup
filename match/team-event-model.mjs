@@ -21,13 +21,24 @@ export function splitTeamPlayers(ids,random=Math.random){
     }
     return new Map(order.map((id,i)=>[id,i%2?'b':'a']));
 }
-export function buildTeamFixtures(a,b,{rounds,courts}){
+function teamFixtureLayout(a,b,{rounds,courts}){
     if(!Number.isInteger(rounds)||rounds<1||rounds>12||!Number.isInteger(courts)||courts<1||courts>10)
         throw Error('라운드는 1~12, 코트는 1~10개로 설정해 주세요.');
     const sequential=courts===4&&Math.min(a.length,b.length)>=6&&Math.max(a.length,b.length)<=8&&Math.min(a.length,b.length)<8;
     if(sequential&&rounds>6)throw Error('4경기 순차 방식은 1~6라운드로 설정해 주세요.');
     if(!sequential&&courts>Math.min(Math.floor(a.length/2),Math.floor(b.length/2)))
         throw Error('두 팀에서 각 코트에 2명씩 배정할 수 있도록 코트 수를 줄이거나 선수를 추가해 주세요.');
+    return {rounds,courts,sequential};
+}
+export function blankTeamFixtures(a,b,options){
+    const {rounds,courts,sequential}=teamFixtureLayout(a,b,options);
+    return Array.from({length:rounds*courts},(_,i)=>{
+        const round=Math.floor(i/courts)+1,court=i%courts+1;
+        return {round:sequential?round*2-(court===4?0:1):round,court,a:['',''],b:['','']};
+    });
+}
+export function buildTeamFixtures(a,b,options){
+    const {rounds,courts,sequential}=teamFixtureLayout(a,b,options);
     const stats=[a,b].map(list=>({count:new Map(list.map(id=>[id,0])),pairs:new Map()}));
     const result=[];
     const next=(available,stat)=>{

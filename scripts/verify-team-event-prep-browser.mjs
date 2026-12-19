@@ -159,6 +159,44 @@ try{
  await page.getByLabel('2라운드 순차 코트 4 백팀 점수').fill('4');
  await page.getByRole('button',{name:'점수 저장',exact:true}).last().click();
  await shown(/1\/8경기 기록/);
+ await page.evaluate(()=>{
+   localStorage.removeItem('mockDb');
+   window.attendanceSet=new Set();
+   window.allMembers=Array.from({length:14},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));
+   window.createNewFolderMatch();
+ });
+ await button('팀 이벤트 · 청백전 등').click();
+ await page.getByLabel('이벤트 이름').fill('수동 청백전');
+ for(let n=0;n<14;n++){
+   await page.getByRole('checkbox',{name:'테스트'+n+' 참가',exact:true}).check();
+   await page.getByLabel('테스트'+n+' 팀',{exact:true}).selectOption(n<7?'a':'b');
+ }
+ await page.getByLabel('라운드 수').fill('2');
+ await page.getByLabel('동시 코트 수').fill('4');
+ await button('수동 대진표 입력').click();
+ await shown('수동 대진표 · 총 8경기');
+ const seats=page.locator('.te-preview select');
+ assert.equal(await seats.count(),32);
+ assert.ok((await seats.evaluateAll(ss=>ss.map(s=>s.value))).every(x=>!x));
+ await seats.nth(0).selectOption('m_0');
+ await button('대회와 대진표 확정').click();
+ await shown('모든 경기의 선수 4명을 선택한 뒤 확정해 주세요.');
+ await button('임시저장').click();
+ await boot();
+ await page.evaluate(()=>{window.allMembers=Array.from({length:14},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));window.openTeamEventHistory();});
+ await button('이어서 수정').click();
+ await shown('수동 대진표 · 총 8경기');
+ assert.equal(await seats.nth(0).inputValue(),'m_0');
+ for(let i=0;i<8;i++){
+   const n=[0,2,4,6][i%4],j=n===6?0:n+1;
+   for(const [k,x] of [n,j,n+7,j+7].entries())await seats.nth(i*4+k).selectOption('m_'+x);
+ }
+ await button('대회와 대진표 확정').click();
+ await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
+ await page.getByLabel('2라운드 순차 코트 4 청팀 점수').fill('6');
+ await page.getByLabel('2라운드 순차 코트 4 백팀 점수').fill('4');
+ await button('점수 저장').last().click();
+ await shown(/1\/8경기 기록/);
  assert.deepEqual(errors,[]);
  console.log('Live attendance counts, title-only private draft, saved edits, read-only public list and private roster, restored pairings, unique final event and result passed.');
 }finally{await browser.close();}
