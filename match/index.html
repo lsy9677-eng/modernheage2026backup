@@ -2257,7 +2257,7 @@ import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/fi
 import { rememberMonthlyReturn, monthlyAccountLabel } from "../monthly-login.mjs?v=20261215_match_account";
 import { sessionLogin } from "../account-directory.mjs?v=20261215_member_admin";
 import { ACCESS_ROOT, resolveRole, canManageMatch } from "../access-policy.js?v=20261215_social";
-import { installTeamEvents } from "./team-events.mjs?v=20261219-manual";
+import { installTeamEvents } from "./team-events.mjs?v=20261219-edit-confirmed";
 import { mayRecordMatchScores, scorePatch, projectGameStatistics } from "./match-score-policy.mjs?v=20261217_roles";
 import { createMemberId, isPhoneValue, privatizeMatchTree } from "../member-privacy.js?v=20261030_04";
 
@@ -3830,9 +3830,22 @@ window.deleteMatch = (e, id) => {
             catch(e){console.warn('확정된 대회 목록 정리 실패:',e);}
             return record.key;
         },
-        writeScore:async(id,gameId,score,expected)=>{
+        updateEvent:async(id,event,expected)=>{
+            if(!window.isAdmin||!auth.currentUser)throw Error('권한 없음');
+            const path=ref(db,TEAM_EVENT_ROOT+'/'+id);
+            const serialize=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+                ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+            const result=await transactDraft(path,old=>old&&!Object.keys(old.scores||{}).length&&serialize(old)===serialize(expected)
+                ?{...event,createdAt:old.createdAt}:undefined);
+            return result.committed;
+        },
+        writeScore:async(id,gameId,score,expected,expectedGame)=>{
             if(!window.canRecordMatch||!auth.currentUser)throw Error('권한 없음');
-            const path=ref(db,TEAM_EVENT_ROOT+'/'+id+'/scores/'+gameId);
+            const base=TEAM_EVENT_ROOT+'/'+id;
+            const game=(await get(ref(db,base+'/games/'+gameId))).val();
+            if(!game||!expectedGame||game.round!==expectedGame.round||game.court!==expectedGame.court||
+                ['a','b'].some(side=>[0,1].some(i=>game[side]?.[i]!==expectedGame[side]?.[i])))return false;
+            const path=ref(db,base+'/scores/'+gameId);
             const snapshot=(await get(path)).val();
             const same=(a,b)=>(a==null&&b==null)||(a!=null&&b!=null&&a.a===b.a&&a.b===b.b);
             if(!same(snapshot,expected))return false;

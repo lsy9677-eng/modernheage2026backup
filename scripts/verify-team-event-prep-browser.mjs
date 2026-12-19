@@ -151,7 +151,7 @@ try{
  assert.equal(await page.getByRole('checkbox',{name:'테스트14 참가',exact:true}).isChecked(),true);
  assert.equal(await page.getByLabel('테스트14 팀',{exact:true}).inputValue(),'b');
  await button('대회와 대진표 확정').click();
- await shown('대진표를 먼저 확인한 뒤 ‘대회와 대진표 확정’을 다시 눌러 주세요.');
+ await shown('대진표를 입력·확인한 뒤 저장 버튼을 다시 눌러 주세요.');
  await button('대회와 대진표 확정').click();
  await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
  await shown(/0\/8경기 기록/);
@@ -193,10 +193,37 @@ try{
  }
  await button('대회와 대진표 확정').click();
  await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
- await page.getByLabel('2라운드 순차 코트 4 청팀 점수').fill('6');
- await page.getByLabel('2라운드 순차 코트 4 백팀 점수').fill('4');
+ const beforeEdit=await page.evaluate(()=>window.readTest('matchData/teamEvents'));
+ await button('팀·대진 수정').click();
+ await shown('확정 대회 수정');
+ await page.getByRole('checkbox',{name:'테스트6 참가',exact:true}).uncheck();
+ await page.getByRole('checkbox',{name:'테스트13 참가',exact:true}).uncheck();
+ await page.getByLabel('동시 코트 수').fill('3');
+ await button('수동 대진표 입력').click();
+ await shown('수동 대진표 · 총 6경기');
+ for(let i=0;i<6;i++){
+   const n=(i%3)*2;
+   for(const [k,x] of [n,n+1,n+7,n+8].entries())await seats.nth(i*4+k).selectOption('m_'+x);
+ }
+ await button('대회 수정 저장').click();
+ await shown('팀과 대진을 변경했습니다.');
+ const afterEdit=await page.evaluate(()=>window.readTest('matchData/teamEvents'));
+ assert.deepEqual(Object.keys(afterEdit),Object.keys(beforeEdit));
+ const updated=Object.values(afterEdit)[0];
+ assert.equal(updated.createdAt,Object.values(beforeEdit)[0].createdAt);
+ assert.equal(Object.keys(updated.roster).length,12);
+ assert.equal(Object.keys(updated.games).length,6);
+ assert.equal(updated.roster.m_6,undefined);
+ assert.equal(updated.roster.m_13,undefined);
+ await page.getByLabel('2라운드 코트 3 청팀 점수').fill('6');
+ await page.getByLabel('2라운드 코트 3 백팀 점수').fill('4');
  await button('점수 저장').last().click();
- await shown(/1\/8경기 기록/);
+ await shown(/1\/6경기 기록/);
+ assert.equal(await button('팀·대진 수정').count(),0);
+ await button('새 대회로 복사').click();
+ await shown('팀 이벤트 새 대회로 복사');
+ assert.equal(await page.getByLabel('이벤트 이름').inputValue(),'수동 청백전 (새 대회)');
+ assert.deepEqual(Object.keys(await page.evaluate(()=>window.readTest('matchData/teamEvents'))),Object.keys(afterEdit));
  assert.deepEqual(errors,[]);
  console.log('Live attendance counts, title-only private draft, saved edits, read-only public list and private roster, restored pairings, unique final event and result passed.');
 }finally{await browser.close();}

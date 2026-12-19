@@ -1,7 +1,7 @@
 import {
     TEAM_EVENT_RULES,availableTeamPlayers,splitTeamPlayers,buildTeamFixtures,blankTeamFixtures,
     validateTeamFixtures,validTeamScore,calculateTeamEvent,sequentialTeamSlots,teamSlotLabel
-} from './team-event-model.mjs?v=20261219-manual';
+} from './team-event-model.mjs?v=20261219-edit-confirmed';
 
 const element=(tag,text='',attrs={})=>{
     const node=document.createElement(tag);
@@ -17,7 +17,7 @@ function btn(text,fn,primary=false){
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function pairText(pair,roster){ return pair.map(id=>roster[id]?.name||'미지정').join(' / '); }
 
-export function installTeamEvents({isManager,canRecord,roster,attendance,readEvents,readDrafts,readDraftList,saveDraft,createEvent,writeScore,openKdk}) {
+export function installTeamEvents({isManager,canRecord,roster,attendance,readEvents,readDrafts,readDraftList,saveDraft,createEvent,updateEvent,writeScore,openKdk}) {
     const $=id=>document.getElementById(id);
     const dialog=$('teamEventDialog'), content=$('teamEventContent'), status=$('teamEventStatus');
     let records={}, savedDrafts={}, selected=null, draft=null, ticket=0, busy=false, slug='';
@@ -112,15 +112,27 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             element('p','고정 팀을 나누고 팀 스코어를 합산하려면 팀 이벤트를 선택하세요.',{class:'te-muted'})
         );
     }
-    function create(id=null){
+    function create(id=null,mode='draft'){
         if(!isManager()||busy)return;
-        const previous=id?savedDrafts[id]:null;
-        if(id&&(!previous||Object.hasOwn(records,id)))return;
+        const source=mode!=='draft'?records[id]:null;
+        const editing=mode==='edit', copying=mode==='copy';
+        if(mode!=='draft'&&(!source||(editing&&Object.keys(source.scores||{}).length)))return;
+        const old=Object.values(source?.games||{});
+        const sequential=sequentialTeamSlots(old);
+        const previous=source?{...source,
+            title:copying?source.title.slice(0,95)+' (새 대회)':source.title,
+            rounds:Math.max(1,...old.map(g=>sequential?Math.ceil(g.round/2):g.round)),
+            courts:Math.max(1,...old.map(g=>g.court)),
+            assign:Object.fromEntries(Object.entries(source.roster||{}).map(([key,p])=>[key,p.side])),
+            manual:true
+        }:id?savedDrafts[id]:null;
+        if(mode==='draft'&&id&&(!previous||Object.hasOwn(records,id)))return;
+        const draftId=mode==='draft'?id:null;
         show();selected=null;slug='create';say('');
-        $('teamEventTitle').textContent=previous?'임시저장 대회 수정':'팀 이벤트 만들기';
+        $('teamEventTitle').textContent=editing?'확정 대회 수정':copying?'팀 이벤트 새 대회로 복사':previous?'임시저장 대회 수정':'팀 이벤트 만들기';
         const players=availableTeamPlayers(roster(),attendance());
         if(!players.length){
-            content.replaceChildren(element('p','활동 회원 명부를 불러오고 있어요.'),btn('명부 다시 불러오기',()=>create(id)),btn('기록 보기',()=>openHistory()));return;
+            content.replaceChildren(element('p','활동 회원 명부를 불러오고 있어요.'),btn('명부 다시 불러오기',()=>create(id,mode)),btn('기록 보기',()=>openHistory()));return;
         }
         const stored=previous?.assign||{};
         const assign=previous?new Map(players.filter(p=>Object.hasOwn(stored,p.id)).map(p=>[p.id,['a','b'].includes(stored[p.id])?stored[p.id]:''])):
@@ -270,8 +282,8 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         const previewBtn=btn('복식 대진표 만들기',()=>generatePreview());
         const manualBtn=btn('수동 대진표 입력',()=>generatePreview(true),true);
         const previews=element('div','',{class:'te-actions'});previews.append(manualBtn,previewBtn);
-        const save=element('button','대회와 대진표 확정',{type:'submit',class:'te-primary'});
-        const draftBtn=btn(previous?'임시저장 업데이트':'임시저장',async()=>{
+        const save=element('button',editing?'대회 수정 저장':'대회와 대진표 확정',{type:'submit',class:'te-primary'});
+        const draftBtn=btn(draftId?'임시저장 업데이트':'임시저장',async()=>{
             if(!isManager()||busy||!draft)return;
             const caption=title.value.trim();
             if(!caption){say('나중에 찾을 수 있도록 대회 이름만 입력해 주세요.');title.focus();return;}
@@ -284,7 +296,7 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                     ?Object.fromEntries(draft.games.map((g,i)=>['g'+(i+1),g])):null};
             busy=draftBtn.disabled=save.disabled=true;say('임시저장 중…');
             try{
-                const saved=await saveDraft(id,data,previous?.revision||0);
+                const saved=await saveDraft(draftId,data,previous?.revision||0);
                 if(!saved){say('다른 기기에서 임시저장 내용이 바뀌었습니다. 기록을 다시 열어 주세요.');return;}
                 busy=false;await openHistory(null,false,saved);
                 if(slug==='list')say(saved.privateOnly?'참석자와 팀 배정을 저장했습니다. 공개 목록은 새로고침 후 확인해 주세요.':
@@ -293,9 +305,10 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             finally{busy=draftBtn.disabled=save.disabled=false;}
         });
         const saveActions=element('div','',{class:'te-actions'});
-        saveActions.append(draftBtn,save);
+        if(!editing)saveActions.append(draftBtn);
+        saveActions.append(save);
         form.append(basic,element('h3','참석자 선택 · 팀 배정'),controls,counts,attendanceHint,memberList,previews,preview,saveActions,formStatus);
-        content.replaceChildren(btn('기록 보기',()=>openHistory()),element('p','대회 이름만 적고 임시저장할 수 있어요. 팀과 복식 페어는 나중에 정하고 대진표를 확정하세요.',{class:'te-muted'}),form);
+        content.replaceChildren(btn('기록 보기',()=>openHistory()),element('p',editing?'점수 입력 전에는 팀과 대진을 다시 정할 수 있어요. 연습경기에만 뛰는 후보는 정식 참가자에서 빼면 팀 승패에 반영되지 않습니다.':'대회 이름만 적고 임시저장할 수 있어요. 팀과 복식 페어는 나중에 정하고 대진표를 확정하세요.',{class:'te-muted'}),form);
         drawDraftRoster();
         const oldGames=Object.values(previous?.games||{}).sort((x,y)=>x.round-y.round||x.court-y.court);
         draft.manual=previous?.manual===true;
@@ -323,15 +336,20 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
             if(draft.assign.size!==Object.keys(group).length||Object.keys(group).length>64||Object.keys(group).some(id=>!current.has(id))){
                 say('미지정 팀 또는 상태가 바뀐 회원이 있습니다. 참가자와 팀을 다시 확인해 주세요.');return;
             }
-            if(!draft.games){generatePreview(draft.manual);if(draft.games)say('대진표를 먼저 확인한 뒤 ‘대회와 대진표 확정’을 다시 눌러 주세요.');return;}
+            if(!draft.games){generatePreview(draft.manual);if(draft.games)say('대진표를 입력·확인한 뒤 저장 버튼을 다시 눌러 주세요.');return;}
             if(draft.manual&&draft.games.some(g=>[...g.a,...g.b].some(id=>!id))){say('모든 경기의 선수 4명을 선택한 뒤 확정해 주세요.');return;}
             if(!validateTeamFixtures(draft.games,group)){say('복식 대진표를 만들고 같은 시간대의 중복 배정이나 누락된 선수가 없는지 확인해 주세요.');return;}
             busy=draftBtn.disabled=save.disabled=true;say('대회 확정 중…');
             try{
-                const confirmed=await createEvent({title:caption,date:date.value,teamA,teamB,rule:rule.value,roster:group,
-                    games:Object.fromEntries(draft.games.map((g,i)=>['g'+(i+1),g]))},id,previous?.revision||0);
-                if(!confirmed){say('임시저장 내용이 바뀌었거나 이미 확정됐습니다. 기록을 다시 확인해 주세요.');return;}
+                // Use fresh game IDs on edits where possible so a stale score screen
+                // cannot write to a newly assigned pairing via the former game ID.
+                const unused=editing?Array.from({length:120},(_,i)=>'g'+(i+1)).filter(key=>!Object.hasOwn(source.games||{},key)):[];
+                const data={title:caption,date:date.value,teamA,teamB,rule:rule.value,roster:group,
+                    games:Object.fromEntries(draft.games.map((g,i)=>[unused.length>=draft.games.length?unused[i]:'g'+(i+1),g]))};
+                const confirmed=editing?(await updateEvent(id,data,source)?id:null):await createEvent(data,draftId,previous?.revision||0);
+                if(!confirmed){say(editing?'다른 기기에서 대진을 수정했거나 점수를 입력했습니다. 기록을 다시 열어 주세요.':'임시저장 내용이 바뀌었거나 이미 확정됐습니다. 기록을 다시 확인해 주세요.');return;}
                 busy=false;await openHistory(confirmed);
+                if(editing&&slug==='detail')say('팀과 대진을 변경했습니다.');
             }catch{say('저장하지 못했습니다. 권한과 연결을 확인하고 다시 시도해 주세요.');}
             finally{busy=draftBtn.disabled=save.disabled=false;}
         };
@@ -344,6 +362,11 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
         const headline=stat.complete?(stat.winner==='draw'?'최종 결과 · 무승부':'최종 결과 · '+names[stat.winner]+' 승리'):'진행 중 · 결과는 모든 경기를 기록한 뒤 확정';
         const tools=element('div','',{class:'te-actions'});
         tools.append(btn('← 팀 이벤트 기록',()=>openHistory()),btn('결과 새로고침',()=>openHistory(id)));
+        if(isManager()){
+            if(Object.keys(event.scores||{}).length)
+                tools.append(btn('새 대회로 복사',()=>create(id,'copy')));
+            else tools.append(btn('팀·대진 수정',()=>create(id,'edit'),true));
+        }
         const result=element('section','',{class:'te-result'});
         result.append(element('strong',headline),element('p',`${event.date} · ${TEAM_EVENT_RULES[event.rule]} · ${stat.played}/${stat.total}경기 기록`));
         const totals=element('div','',{class:'te-grid two'});
@@ -383,9 +406,9 @@ export function installTeamEvents({isManager,canRecord,roster,attendance,readEve
                     if(previous&&previous.a===score.a&&previous.b===score.b){feedback.textContent='점수가 동일합니다.';return;}
                     busy=b.disabled=true;feedback.textContent='저장 중…';
                     try{
-                        const ok=await writeScore(id,gameId,score,previous);
+                        const ok=await writeScore(id,gameId,score,previous,g);
                         busy=false;
-                        if(!ok){feedback.textContent='다른 기기에서 점수가 바뀌었습니다. 결과를 새로고침해 주세요.';return;}
+                        if(!ok){feedback.textContent='다른 기기에서 대진이나 점수가 바뀌었습니다. 결과를 새로고침해 주세요.';return;}
                         const top=dialog.scrollTop;
                         event.scores={...(event.scores||{}),[gameId]:score};detail(id);dialog.scrollTop=top;say('점수를 저장했습니다.');
                     }catch{feedback.textContent='저장하지 못했습니다. 권한과 연결을 확인해 주세요.';}
