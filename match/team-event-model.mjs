@@ -95,7 +95,10 @@ export function teamSlotLabel(slot,sequential){
         ? Math.ceil(slot/2)+'라운드 · '+(slot%2?'동시 3경기':'순차 4번째 경기 (앞 경기 종료 후)')
         : slot+'라운드';
 }
-export function validateTeamFixtures(games,roster){
+export const isTeamGameReady=g=>['a','b'].every(side=>Array.isArray(g?.[side])&&g[side].length===2
+    &&g[side].every(id=>typeof id==='string'&&MEMBER_PATTERN.test(id))&&g[side][0]!==g[side][1]);
+export function validateTeamFixtures(games,roster,{allowPending=false}={}){
+
     if(!Array.isArray(games)||!games.length||games.length>120)return false;
     const used=new Map(),courts=new Set();
     for(const g of games){
@@ -108,6 +111,7 @@ export function validateTeamFixtures(games,roster){
         for(const side of ['a','b']){
             if(!Array.isArray(g[side])||g[side].length!==2)return false;
             for(const id of g[side]){
+                if(allowPending&&id==='')continue;
                 if(!MEMBER_PATTERN.test(id)||!Object.hasOwn(roster,id)||roster[id]?.side!==side||round.has(id))return false;
                 round.add(id);
             }
@@ -119,6 +123,7 @@ export function validateTeamFixtures(games,roster){
             if(size<6||size>8)return false;
             for(let slot=1;slot<used.size;slot+=2){
                 const players=games.filter(g=>g.round===slot||g.round===slot+1).flatMap(g=>g[side]);
+                if(allowPending&&games.some(g=>(g.round===slot||g.round===slot+1)&&(!isTeamGameReady(g)||g.practice)))continue;
                 if(new Set(players).size!==size)return false;
             }
         }
@@ -129,7 +134,7 @@ export function validTeamScore(value){
     return value && ['a','b'].every(key=>Number.isInteger(value[key])&&value[key]>=0&&value[key]<=99);
 }
 export function calculateTeamEvent(event){
-    const scores=event?.scores||{}, games=Object.entries(event?.games||{}), result={a:{wins:0,games:0},b:{wins:0,games:0},draws:0,played:0,total:games.length,complete:false,winner:null};
+    const scores=event?.scores||{}, games=Object.entries(event?.games||{}).filter(([,g])=>!g.practice), result={a:{wins:0,games:0},b:{wins:0,games:0},draws:0,played:0,total:games.length,complete:false,winner:null};
     for(const [id] of games){
         const score=scores[id];
         if(!validTeamScore(score))continue;
@@ -147,6 +152,29 @@ export function calculateTeamEvent(event){
 }
 
 // Sequential courts are two time slots in one logical round; scores stay keyed by game ID.
+// Keep the ID of unchanged pairings. Changed playable fixtures get unused IDs,
+ // invalidating stale score forms without discarding previously recorded games.
+export function mapTeamEventGames(games,previous={}){
+    const prior=Object.entries(previous);
+    const unused=Array.from({length:120},(_,i)=>'g'+(i+1)).filter(id=>!Object.hasOwn(previous,id));
+    return Object.fromEntries(games.map(g=>{
+        const [id,old]=prior.find(([,x])=>x.round===g.round&&x.court===g.court)||[];
+        const same=old&&['a','b'].every(side=>[0,1].every(i=>old[side]?.[i]===g[side][i]));
+        const key=old&&(same||!isTeamGameReady(old))?id:unused.shift();
+        if(!key)throw Error('변경할 경기 칸이 너무 많습니다. 한 번에 바꾸는 경기 수를 줄여 주세요.');
+        const {round,court,a,b}=g;
+        return [key,{round,court,a,b,...(g.practice?{practice:true}:{})}];
+    }));
+}
+export function preserveScoredTeamEvent(old,next){
+    for(const [id,score] of Object.entries(old.scores||{})){
+        const prior=old.games?.[id], game=next.games?.[id];
+        if(!validTeamScore(score)||!isTeamGameReady(game)||!prior||prior.round!==game.round||prior.court!==game.court||
+           ['a','b'].some(side=>[0,1].some(i=>prior[side][i]!==game[side][i])))return false;
+    }
+    return true;
+}
+
 export function calculateTeamEventRounds(event){
     const entries=Object.entries(event?.games||{}), grouped=new Map();
     const sequential=sequentialTeamSlots(entries.map(([,game])=>game));

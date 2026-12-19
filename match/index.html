@@ -2257,7 +2257,8 @@ import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/fi
 import { rememberMonthlyReturn, monthlyAccountLabel } from "../monthly-login.mjs?v=20261215_match_account";
 import { sessionLogin } from "../account-directory.mjs?v=20261215_member_admin";
 import { ACCESS_ROOT, resolveRole, canManageMatch } from "../access-policy.js?v=20261215_social";
-import { installTeamEvents } from "./team-events.mjs?v=20261219-round-result";
+import { installTeamEvents } from "./team-events.mjs?v=20261219-live-pairings";
+import { isTeamGameReady, preserveScoredTeamEvent } from "./team-event-model.mjs?v=20261219-live-pairings";
 import { mayRecordMatchScores, scorePatch, projectGameStatistics } from "./match-score-policy.mjs?v=20261217_roles";
 import { createMemberId, isPhoneValue, privatizeMatchTree } from "../member-privacy.js?v=20261030_04";
 
@@ -3835,15 +3836,28 @@ window.deleteMatch = (e, id) => {
             const path=ref(db,TEAM_EVENT_ROOT+'/'+id);
             const serialize=value=>JSON.stringify(value,(_key,v)=>v&&typeof v==='object'&&!Array.isArray(v)
                 ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
-            const result=await transactDraft(path,old=>old&&!Object.keys(old.scores||{}).length&&serialize(old)===serialize(expected)
-                ?{...event,createdAt:old.createdAt}:undefined);
+            const result=await transactDraft(path,old=>old&&serialize(old)===serialize(expected)&&preserveScoredTeamEvent(old,event)
+                ?{...event,createdAt:old.createdAt,...(old.scores?{scores:old.scores}:{})}:undefined);
             return result.committed;
+        },
+        setPractice:async(id,gameId,expected,practice)=>{
+            if(!window.isAdmin||!auth.currentUser)throw Error('권한 없음');
+            const path=ref(db,TEAM_EVENT_ROOT+'/'+id);
+            const result=await transactDraft(path,old=>{
+                const game=old?.games?.[gameId];
+                if(!game||game.round!==expected.round||game.court!==expected.court||!!game.practice!==!!expected.practice||
+                   ['a','b'].some(side=>[0,1].some(i=>game[side]?.[i]!==expected[side]?.[i])))return;
+                const next={...game};
+                if(practice)next.practice=true;else delete next.practice;
+                return {...old,games:{...old.games,[gameId]:next}};
+            });
+            return result.committed?result.snapshot.val():null;
         },
         writeScore:async(id,gameId,score,expected,expectedGame)=>{
             if(!window.canRecordMatch||!auth.currentUser)throw Error('권한 없음');
             const base=TEAM_EVENT_ROOT+'/'+id;
             const game=(await get(ref(db,base+'/games/'+gameId))).val();
-            if(!game||!expectedGame||game.round!==expectedGame.round||game.court!==expectedGame.court||
+            if(!isTeamGameReady(game)||!expectedGame||game.round!==expectedGame.round||game.court!==expectedGame.court||
                 ['a','b'].some(side=>[0,1].some(i=>game[side]?.[i]!==expectedGame[side]?.[i])))return false;
             const path=ref(db,base+'/scores/'+gameId);
             const snapshot=(await get(path)).val();

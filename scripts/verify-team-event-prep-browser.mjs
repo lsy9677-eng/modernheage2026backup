@@ -113,7 +113,7 @@ try{
  await button('이어서 수정').click();
  await shown('대진표 확인 · 총 1경기');
  await button('대회와 대진표 확정').click();
- await shown('진행 중 · 결과는 모든 경기를 기록한 뒤 확정');
+ await shown('진행 중 · 정식 경기 기록 후 결과 확정');
  await page.getByLabel('1라운드 코트 1 청팀 점수').fill('6');
  await page.getByLabel('1라운드 코트 1 백팀 점수').fill('4');
  await button('점수 저장').click();
@@ -179,8 +179,6 @@ try{
  assert.equal(await seats.count(),32);
  assert.ok((await seats.evaluateAll(ss=>ss.map(s=>s.value))).every(x=>!x));
  await seats.nth(0).selectOption('m_0');
- await button('대회와 대진표 확정').click();
- await shown('모든 경기의 선수 4명을 선택한 뒤 확정해 주세요.');
  await button('임시저장').click();
  await boot();
  await page.evaluate(()=>{window.allMembers=Array.from({length:14},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));window.openTeamEventHistory();});
@@ -201,12 +199,13 @@ try{
  await page.getByLabel('동시 코트 수').fill('3');
  await button('수동 대진표 입력').click();
  await shown('수동 대진표 · 총 6경기');
- for(let i=0;i<6;i++){
+ for(let i=0;i<3;i++){
    const n=(i%3)*2;
    for(const [k,x] of [n,n+1,n+7,n+8].entries())await seats.nth(i*4+k).selectOption('m_'+x);
  }
  await button('대회 수정 저장').click();
- await shown('팀과 대진을 변경했습니다.');
+ await shown('저장했습니다. 페어가 정해진 경기부터 점수를 입력하세요.');
+ assert.equal(await page.getByText('페어 미정 · 선수 4명 배정 후 점수 입력',{exact:true}).count(),3);
  const afterEdit=await page.evaluate(()=>window.readTest('matchData/teamEvents'));
  assert.deepEqual(Object.keys(afterEdit),Object.keys(beforeEdit));
  const updated=Object.values(afterEdit)[0];
@@ -215,21 +214,29 @@ try{
  assert.equal(Object.keys(updated.games).length,6);
  assert.equal(updated.roster.m_6,undefined);
  assert.equal(updated.roster.m_13,undefined);
- await page.getByLabel('2라운드 코트 3 청팀 점수').fill('6');
- await page.getByLabel('2라운드 코트 3 백팀 점수').fill('4');
+ await page.getByLabel('1라운드 코트 3 청팀 점수').fill('6');
+ await page.getByLabel('1라운드 코트 3 백팀 점수').fill('4');
  await button('점수 저장').last().click();
- await shown(/1\/6경기 기록/);
+ await shown(/전체 합산.*1\/6경기 기록/);
+ await page.getByRole('checkbox',{name:'1라운드 코트 3 번외경기',exact:true}).check();
+ await shown(/전체 합산.*0\/5경기 기록/);
+ await shown('경기 결과 · 청팀 승리 (6 : 4)');
+ await button('팀·대진 수정').click();
+ assert.equal(await seats.nth(8).isDisabled(),true);
+ assert.equal(await seats.nth(12).isDisabled(),false);
+ for(const [k,x] of [0,1,7,8].entries())await seats.nth(12+k).selectOption('m_'+x);
+ await button('대회 수정 저장').click();
+ await shown(/전체 합산.*0\/5경기 기록/);
+ assert.equal(await page.getByText('페어 미정 · 선수 4명 배정 후 점수 입력',{exact:true}).count(),2);
  await shown('경기 결과 · 청팀 승리 (6 : 4)');
  await button('라운드별 · 개별 경기').click();
  await shown('1라운드 결과 · 진행 중');
  await shown('2라운드 결과 · 진행 중');
- await shown('라운드 집계 · 1/3경기 기록');
- assert.equal(await button('라운드별 · 개별 경기').getAttribute('aria-pressed'),'true');
+ await shown('라운드 집계 · 0/2경기 기록');
  await button('결과 새로고침').click();
- await shown('2라운드 결과 · 진행 중');
+ assert.equal(await page.getByRole('checkbox',{name:'1라운드 코트 3 번외경기',exact:true}).isChecked(),true);
  await button('전체 합산').click();
- await shown(/전체 합산.*1\/6경기 기록/);
- assert.equal(await button('팀·대진 수정').count(),0);
+ await shown(/전체 합산.*0\/5경기 기록/);
  await button('새 대회로 복사').click();
  await shown('팀 이벤트 새 대회로 복사');
  assert.equal(await page.getByLabel('이벤트 이름').inputValue(),'수동 청백전 (새 대회)');

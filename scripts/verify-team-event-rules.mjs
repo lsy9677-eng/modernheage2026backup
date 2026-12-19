@@ -1,6 +1,7 @@
 import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {isTeamGameReady,preserveScoredTeamEvent} from '../match/team-event-model.mjs';
 import {OWNER_UID} from '../access-policy.js';
 if(!process.env.FIREBASE_DATABASE_EMULATOR_HOST?.startsWith('127.0.0.1:'))throw Error('Local emulator only');
 const require=createRequire(process.env.AUDIT_EMULATOR_DEPS+'/package.json');
@@ -49,9 +50,25 @@ try{
  await assertFails(set(ref(officer,score),{a:0,b:1}));
  const app=readFileSync('match/index.html','utf8');
  const adapterSource=app.slice(app.indexOf('    const TEAM_EVENT_ROOT='),app.indexOf('    onValue(ref(db,TEAM_DRAFT_LIST)'));
- const adapter=(db,isAdmin=true)=>new Function('db','ROOT','window','auth','installTeamEvents','ref','get','set','onValue','push','serverTimestamp','runTransaction','remove',adapterSource+'\nreturn Object.assign(teamEventUI,{syncDraftList});')(
-   db,'matchData/',{isAdmin,canRecordMatch:isAdmin},{currentUser:{uid:'fixture'}},options=>options,ref,get,set,onValue,push,serverTimestamp,runTransaction,remove
+ const adapter=(db,isAdmin=true)=>new Function('db','ROOT','window','auth','installTeamEvents','ref','get','set','onValue','push','serverTimestamp','runTransaction','remove','isTeamGameReady','preserveScoredTeamEvent',adapterSource+'\nreturn Object.assign(teamEventUI,{syncDraftList});')(
+   db,'matchData/',{isAdmin,canRecordMatch:isAdmin},{currentUser:{uid:'fixture'}},options=>options,ref,get,set,onValue,push,serverTimestamp,runTransaction,remove,isTeamGameReady,preserveScoredTeamEvent
  );
+ const secondId='3'.repeat(20);
+ const secondRoot='matchData/teamEvents/'+secondId;
+ const pending={...data.games.g1,round:2,b:['','']};
+ await assertSucceeds(set(ref(director,secondRoot),{...data,games:{...data.games,g2:pending}}));
+ await assertFails(set(ref(officer,secondRoot+'/scores/g2'),{a:6,b:1}));
+ await assertFails(set(ref(director,secondRoot+'/scores/g2'),{a:6,b:1}));
+ await assertSucceeds(set(ref(officer,secondRoot+'/scores/g1'),{a:6,b:1}));
+ await assertFails(set(ref(officer,secondRoot+'/games/g1/practice'),true));
+ await assertFails(set(ref(director,secondRoot+'/games/g1/practice'),'yes'));
+ const live=adapter(director);
+ const marked=await live.setPractice(secondId,'g1',data.games.g1,true);
+ assert.equal(marked.games.g1.practice,true);
+ assert.deepEqual(marked.scores.g1,{a:6,b:1});
+ assert.equal(await live.updateEvent(secondId,{...marked,games:{g2:pending}},marked),false);
+ assert.equal(await live.updateEvent(secondId,{...marked,games:{...marked.games,g2:{...data.games.g1,round:2}}},marked),true);
+ await assertSucceeds(set(ref(officer,secondRoot+'/scores/g2'),{a:4,b:6}));
  const draftRef='matchPrivate/teamEventDrafts';
  const demo=adapter(director);
  await assertSucceeds(demo.saveDraft(null,{title:'현장 청백전',date:'',games:null,assign:{}},0));
