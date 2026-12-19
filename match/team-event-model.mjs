@@ -24,8 +24,8 @@ export function splitTeamPlayers(ids,random=Math.random){
 export function buildTeamFixtures(a,b,{rounds,courts}){
     if(!Number.isInteger(rounds)||rounds<1||rounds>12||!Number.isInteger(courts)||courts<1||courts>10)
         throw Error('라운드는 1~12, 코트는 1~10개로 설정해 주세요.');
-    const sequential=courts===4&&a.length===7&&b.length===7;
-    if(sequential&&rounds>6)throw Error('7명씩 4경기 순차 방식은 1~6라운드로 설정해 주세요.');
+    const sequential=courts===4&&Math.min(a.length,b.length)>=6&&Math.max(a.length,b.length)<=8&&Math.min(a.length,b.length)<8;
+    if(sequential&&rounds>6)throw Error('4경기 순차 방식은 1~6라운드로 설정해 주세요.');
     if(!sequential&&courts>Math.min(Math.floor(a.length/2),Math.floor(b.length/2)))
         throw Error('두 팀에서 각 코트에 2명씩 배정할 수 있도록 코트 수를 줄이거나 선수를 추가해 주세요.');
     const stats=[a,b].map(list=>({count:new Map(list.map(id=>[id,0])),pairs:new Map()}));
@@ -50,11 +50,13 @@ export function buildTeamFixtures(a,b,{rounds,courts}){
             result.push({round:firstSlot,court,a:next(pools[0],stats[0]),b:next(pools[1],stats[1])});
         if(sequential){
             const followup=(list,pool,stat)=>{
-                const rest=[...pool][0];
-                // Give the extra slot to a player with the fewest total appearances.
-                const repeat=list.filter(id=>id!==rest).sort((x,y)=>stat.count.get(x)-stat.count.get(y)
-                    ||(stat.pairs.get([rest,x].sort().join('|'))||0)-(stat.pairs.get([rest,y].sort().join('|'))||0))[0];
-                return next(new Set([rest,repeat]),stat);
+                const pair=[...pool];
+                while(pair.length<2){
+                    const repeat=list.filter(id=>!pair.includes(id)).sort((x,y)=>stat.count.get(x)-stat.count.get(y)
+                        ||(pair.length?(stat.pairs.get([pair[0],x].sort().join('|'))||0)-(stat.pairs.get([pair[0],y].sort().join('|'))||0):0))[0];
+                    pair.push(repeat);
+                }
+                return next(new Set(pair),stat);
             };
             result.push({round:firstSlot+1,court:4,a:followup(a,pools[0],stats[0]),b:followup(b,pools[1],stats[1])});
         }
@@ -102,10 +104,11 @@ export function validateTeamFixtures(games,roster){
     }
     if(sequentialTeamSlots(games)){
         for(const side of ['a','b']){
-            if(Object.values(roster).filter(p=>p?.side===side).length!==7)return false;
+            const size=Object.values(roster).filter(p=>p?.side===side).length;
+            if(size<6||size>8)return false;
             for(let slot=1;slot<used.size;slot+=2){
                 const players=games.filter(g=>g.round===slot||g.round===slot+1).flatMap(g=>g[side]);
-                if(new Set(players).size!==7)return false;
+                if(new Set(players).size!==size)return false;
             }
         }
     }

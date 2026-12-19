@@ -124,13 +124,13 @@ try{
  assert.equal(await page.locator('[data-team-drafts]').isVisible(),false);
  await page.evaluate(()=>{
    localStorage.removeItem('mockDb');
-   window.allMembers=Array.from({length:14},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));
+   window.allMembers=Array.from({length:15},(_,n)=>({phone:'m_'+n,name:'테스트'+n,tier:'A',status:'남성'}));
    window.createNewFolderMatch();
  });
  await button('팀 이벤트 · 청백전 등').click();
- await page.getByLabel('이벤트 이름').fill('7명씩 순차 청백전');
+ await page.getByLabel('이벤트 이름').fill('8대6 순차 청백전');
  for(let n=0;n<14;n++)await page.getByRole('checkbox',{name:'테스트'+n+' 참가',exact:true}).check();
- await button('두 팀 무작위 균등 배정').click();
+ for(let n=0;n<14;n++)await page.getByLabel('테스트'+n+' 팀',{exact:true}).selectOption(n<8?'a':'b');
  await page.getByLabel('라운드 수').fill('2');
  await page.getByLabel('동시 코트 수').fill('4');
  await button('복식 대진표 만들기').click();
@@ -140,6 +140,18 @@ try{
  await button('임시저장').click();
  await button('이어서 수정').click();
  await shown('대진표 확인 · 총 8경기');
+ await page.evaluate(()=>{window.attendanceSet=new Set([...Array.from({length:13},(_,n)=>'m_'+n),'m_14']);});
+ await button('참석 체크 불러오기').click();
+ assert.equal(await page.getByRole('checkbox',{name:'테스트13 참가',exact:true}).isChecked(),false);
+ await page.getByLabel('테스트14 팀',{exact:true}).selectOption('b');
+ await button('임시저장 업데이트').click();
+ await shown('참석자 14명과 팀 배정을 저장했습니다.');
+ await button('이어서 수정').click();
+ assert.equal(await page.getByRole('checkbox',{name:'테스트13 참가',exact:true}).isChecked(),false);
+ assert.equal(await page.getByRole('checkbox',{name:'테스트14 참가',exact:true}).isChecked(),true);
+ assert.equal(await page.getByLabel('테스트14 팀',{exact:true}).inputValue(),'b');
+ await button('대회와 대진표 확정').click();
+ await shown('대진표를 먼저 확인한 뒤 ‘대회와 대진표 확정’을 다시 눌러 주세요.');
  await button('대회와 대진표 확정').click();
  await shown('2라운드 · 순차 4번째 경기 (앞 경기 종료 후)');
  await shown(/0\/8경기 기록/);

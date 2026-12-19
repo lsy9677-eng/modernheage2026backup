@@ -19,7 +19,7 @@ test('14 checked players split into 7 and 7, with no double-booking in three-cou
  assert.ok(Object.values(counts).every(count=>count>=2&&count<=3));
  const invalid=structuredClone(games);invalid[0].a[0]=invalid[1].a[0];
  assert.equal(validateTeamFixtures(invalid,roster),false);
- assert.throws(()=>buildTeamFixtures(a.slice(0,6),b,{rounds:3,courts:4}),/코트 수/);
+ assert.throws(()=>buildTeamFixtures(a.slice(0,5),b,{rounds:3,courts:4}),/코트 수/);
 });
 test('both team outcome rules and final ties use only recorded scores',()=>{
  const games={g1:{},g2:{},g3:{}};
@@ -59,4 +59,19 @@ test('seven per team can play four doubles with a non-overlapping fourth match p
  const regular=buildTeamFixtures([...a,'m_extra_a'],[...b,'m_extra_b'],{rounds:2,courts:4});
  assert.equal(sequentialTeamSlots(regular),false);
  assert.ok(regular.every(g=>g.round<=2));
+});
+
+test('8 versus 6 plays all 14 with two repeats only on the smaller team',()=>{
+ const a=ids.slice(0,8), b=ids.slice(8);
+ const roster=Object.fromEntries(ids.map((id,i)=>[id,{side:i<8?'a':'b'}]));
+ const games=buildTeamFixtures(a,b,{rounds:2,courts:4});
+ assert.equal(games.length,8);
+ assert.ok(validateTeamFixtures(games,roster));
+ for(const start of [1,3])for(const side of ['a','b']){
+   const first=games.filter(g=>g.round===start).flatMap(g=>g[side]);
+   const extra=games.find(g=>g.round===start+1)[side];
+   assert.equal(new Set(first).size,6);
+   assert.equal(new Set(extra).size,2);
+   assert.equal(new Set([...first,...extra]).size,side==='a'?8:6);
+ }
 });

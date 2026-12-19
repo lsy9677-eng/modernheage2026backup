@@ -29,3 +29,7 @@
 .te-upcoming-row div { min-width:0; overflow-wrap:anywhere; }
 .te-upcoming-row p { margin:3px 0 0; font-size:.82rem; color:#445c76; }
 .te-upcoming-row button { flex:none; min-height:36px; padding:4px 9px; border:1px solid #154c94; border-radius:6px; background:#154c94; color:#fff; font-weight:700; cursor:pointer; }
+
+.te-action-status:not(:empty) { margin:4px 0; padding:8px 10px; border-radius:6px; background:#eef4fc; color:#173d6a; font-size:.85rem; font-weight:700; }
+.te-action-status:empty { display:none; }
+.te-grid > .te-muted { grid-column:1/-1; margin:0; }

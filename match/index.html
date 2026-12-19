@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>모던 테니스매니저 [Online] 🎾</title>
-    <link rel="stylesheet" href="./team-events.css?v=20261217-list1">
+    <link rel="stylesheet" href="./team-events.css?v=20261219-draft-fix">
     <script>
       const APP_VERSION = "2026-08-24-member-status-groups-v1";
       (function forceUpdateOnNewVersion() {
@@ -2257,7 +2257,7 @@ import { getAuth, signOut, onAuthStateChanged } from "https://www.gstatic.com/fi
 import { rememberMonthlyReturn, monthlyAccountLabel } from "../monthly-login.mjs?v=20261215_match_account";
 import { sessionLogin } from "../account-directory.mjs?v=20261215_member_admin";
 import { ACCESS_ROOT, resolveRole, canManageMatch } from "../access-policy.js?v=20261215_social";
-import { installTeamEvents } from "./team-events.mjs?v=20261219-sequential";
+import { installTeamEvents } from "./team-events.mjs?v=20261219-draft-fix";
 import { mayRecordMatchScores, scorePatch, projectGameStatistics } from "./match-score-policy.mjs?v=20261217_roles";
 import { createMemberId, isPhoneValue, privatizeMatchTree } from "../member-privacy.js?v=20261030_04";
 
@@ -2500,13 +2500,14 @@ window.matchHistory = [];
         // 대회 참석 체크 Firebase 로드 (앱 재시작해도 유지)
         onValue(ref(db, ROOT + 'clubData/attendanceData'), (snap) => {
             const val = snap.val();
-            if (val && val.phones && Array.isArray(val.phones)) {
+            {
                 const active=new Set(window.allMembers.filter(m=>m.status!=='휴회'&&m.status!=='탈회').map(m=>m.phone));
-                window.serverAttendanceIds = val.phones.filter(id => !isPhoneValue(id));
+                const phones=val?.phones;
+                const ids=Array.isArray(phones)?phones:phones&&typeof phones==='object'?Object.values(phones):[];
+                window.serverAttendanceIds = ids.filter(id => typeof id==='string'&&!isPhoneValue(id));
                 window.attendanceSet = new Set(window.serverAttendanceIds.filter(id => !window.unifiedRosterReady || active.has(id)));
                 localStorage.setItem('attendanceSet', JSON.stringify([...window.attendanceSet]));
             }
-            if(!val) { window.serverAttendanceIds=[]; window.attendanceSet=new Set(); localStorage.setItem('attendanceSet','[]'); }
             // Empty server state clears stale attendance on every device.
             if (typeof window.updateAttendanceBtn === 'function') window.updateAttendanceBtn();
             renderBoard();
@@ -3807,11 +3808,11 @@ window.deleteMatch = (e, id) => {
             const result=await transactDraft(path,old=>(old?.revision||0)===revision?{
                 ...event,revision:revision+1,updatedAt:serverTimestamp()
             }:undefined);
-            if(result.committed){
-                try{await publishDraftSummary(path.key,result.snapshot.val());}
-                catch(e){console.warn('임시저장 목록 반영 실패:',e);return 'private-only';}
-            }
-            return result.committed;
+            if(!result.committed)return false;
+            const entry=result.snapshot.val();
+            try{await publishDraftSummary(path.key,entry);}
+            catch(e){console.warn('임시저장 목록 반영 실패:',e);return {id:path.key,entry,privateOnly:true};}
+            return {id:path.key,entry};
         },
         createEvent:async(event,draftId,revision)=>{
             if(!window.isAdmin||!auth.currentUser)throw Error('권한 없음');
@@ -5965,6 +5966,7 @@ window.saveAttendance = () => {
     });
     window.attendanceSet = newSet;
     const arr = [...newSet];
+    window.serverAttendanceIds=arr;
     localStorage.setItem('attendanceSet', JSON.stringify(arr));
     // Firebase에 객체 형태로 저장 (배열은 Firebase에서 null 처리됨)
     set(ref(db, ROOT + 'clubData/attendanceData'), { phones: arr, updatedAt: Date.now() })
@@ -5981,7 +5983,7 @@ window.saveAttendance = () => {
             updateAttendanceBtn();
             renderBoard();
             if (document.getElementById('match-setup').style.display !== 'none') renderMemberSelector();
-            alert(`✅ ${newSet.size}명 참석 체크 저장 완료! (로컬 저장)\n※ 네트워크 문제로 앱 재시작 시 초기화될 수 있습니다.`);
+            alert(`참석 체크 ${newSet.size}명이 이 기기에만 반영됐습니다. 서버 저장에 실패했으니 연결을 확인한 뒤 다시 저장해 주세요.`);
         });
 };
 
