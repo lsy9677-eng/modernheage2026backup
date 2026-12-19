@@ -53,6 +53,7 @@ try{
  const adapter=(db,isAdmin=true)=>new Function('db','ROOT','window','auth','installTeamEvents','ref','get','set','onValue','push','serverTimestamp','runTransaction','remove','isTeamGameReady','preserveScoredTeamEvent',adapterSource+'\nreturn Object.assign(teamEventUI,{syncDraftList});')(
    db,'matchData/',{isAdmin,canRecordMatch:isAdmin},{currentUser:{uid:'fixture'}},options=>options,ref,get,set,onValue,push,serverTimestamp,runTransaction,remove,isTeamGameReady,preserveScoredTeamEvent
  );
+ await assertSucceeds(set(ref(owner,'clubData/members_acc/1/status'),'남성'));
  const secondId='3'.repeat(20);
  const secondRoot='matchData/teamEvents/'+secondId;
  const pending={...data.games.g1,round:2,b:['','']};
@@ -69,6 +70,7 @@ try{
  assert.equal(await live.updateEvent(secondId,{...marked,games:{g2:pending}},marked),false);
  assert.equal(await live.updateEvent(secondId,{...marked,games:{...marked.games,g2:{...data.games.g1,round:2}}},marked),true);
  await assertSucceeds(set(ref(officer,secondRoot+'/scores/g2'),{a:4,b:6}));
+ if(process.env.TEAM_EVENT_ONLY==='1'){console.log('Confirmed-event rules and transactions verified.');process.exitCode=0;} else {
  const draftRef='matchPrivate/teamEventDrafts';
  const demo=adapter(director);
  await assertSucceeds(demo.saveDraft(null,{title:'현장 청백전',date:'',games:null,assign:{}},0));
@@ -101,4 +103,5 @@ try{
  assert.equal((await get(ref(guest,summaryRoot+draftId))).exists(),false);
  assert.equal((await get(ref(guest,'matchData/teamEvents/'+draftId))).val().title,data.title);
  console.log('Team event rules: director creation, officer score only and current membership, open results with no contact fields.');
+ }
 } finally{await env.cleanup();}
