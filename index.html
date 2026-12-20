@@ -2429,13 +2429,17 @@ async function recoverReceiptForPoint(id, pointTime) {
     return null;
 }
 
+let restorePointListRequest=0;
 window.openRestorePointManager = async () => {
     if(!window.isOwner) return alert('전체 백업과 복구점 관리는 관리자만 할 수 있습니다.');
     if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
     document.getElementById('restorePointModal').style.display='flex';
     await renderRestorePointList();
 };
-window.closeRestorePointManager = () => { document.getElementById('restorePointModal').style.display='none'; };
+window.closeRestorePointManager = () => {
+    restorePointListRequest++;
+    document.getElementById('restorePointModal').style.display='none';
+};
 
 window.createManualRestorePoint = async () => {
     if(!window.isOwner) return alert('전체 백업과 복구점 관리는 관리자만 할 수 있습니다.');
@@ -2450,29 +2454,65 @@ window.createManualRestorePoint = async () => {
 async function renderRestorePointList() {
     const box=document.getElementById('restorePointList');
     const status=document.getElementById('restorePointStatus');
-    if(!box) return;
-    box.innerHTML='<div style="padding:15px;text-align:center;color:#999;">불러오는 중...</div>' ;
+    if(!box || !window.isOwner || !window.isAdmin) return;
+    const request=++restorePointListRequest;
+    const active=()=>request===restorePointListRequest && window.isOwner && window.isAdmin;
+    const message=(text,retry=false)=>{
+        const line=document.createElement('div');
+        line.style.cssText='padding:15px;text-align:center;color:#636e72;';
+        line.setAttribute('role','status');
+        line.textContent=text;
+        if(retry){
+            const button=document.createElement('button');
+            button.type='button';
+            button.className='btn-sub';
+            button.textContent='다시 조회';
+            button.addEventListener('click',renderRestorePointList);
+            box.replaceChildren(line,button);
+        }else box.replaceChildren(line);
+    };
+    message('불러오는 중...');
+    let timer;
+    const timeout=new Error('restore-point-list-timeout');
     try {
-        const snap=await get(ref(db, RESTORE_ROOT));
-        const obj=snap.val()||{};
-        const rows=Object.entries(obj).map(([id,v])=>({id,...v})).sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0));
+        const snap=await Promise.race([
+            get(ref(db, RESTORE_ROOT)),
+            new Promise((_,reject)=>{timer=setTimeout(()=>reject(timeout),12000);})
+        ]);
+        if(!active())return;
+        const rows=Object.entries(snap.val()||{}).map(([id,v])=>({...v,id}))
+            .sort((a,b)=>Number(b.createdAt||0)-Number(a.createdAt||0));
         if(status) status.textContent=`현재 ${rows.length}개 / 최대 ${RESTORE_LIMIT}개 자동 보관`;
-        if(!rows.length){ box.innerHTML='<div style="padding:18px;text-align:center;color:#999;">저장된 복구점이 없습니다.</div>'; applyRestoreHealthUI(null); return; }
-        const newest=rows[0];
-        applyRestoreHealthUI({createdAt:newest.createdAt, createdAtText:newest.createdAtText, reason:newest.reason, transCount:newest.transCount, receiptCount:newest.receiptCount, memberCount:newest.memberCount});
-        box.innerHTML=rows.map((r,i)=>`
-          <div style="border:1px solid #e8ecef;border-radius:13px;padding:11px 12px;margin-bottom:8px;background:#fff;">
-            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
-              <div style="min-width:0;">
-                <div style="font-weight:800;font-size:.9rem;">${i===0?'🟢 ':''}${escapeHtml(String(r.createdAtText||''))}</div>
-                <div style="font-size:.72rem;color:#636e72;margin-top:3px;">${escapeHtml(String(r.reason||'자동 저장'))} · 장부 ${Number(r.transCount||0)}건 · 영수증 ${Number(r.receiptCount||0)}건 · 회원 ${Number(r.memberCount||0)}명</div>
-              </div>
-              <button class="btn-sub" style="background:#2d3436;color:#fff;border:none;flex-shrink:0;" onclick="restoreFromPoint('${r.id}')">복원</button>
-            </div>
-          </div>`).join('');
+        if(!rows.length){message('저장된 복구점이 없습니다.');applyRestoreHealthUI(null);return;}
+        const fragment=document.createDocumentFragment();
+        for(const [i,r] of rows.entries()){
+            const card=document.createElement('div');
+            card.style.cssText='border:1px solid #e8ecef;border-radius:13px;padding:11px 12px;margin-bottom:8px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;';
+            const info=document.createElement('div');
+            info.style.minWidth='0';
+            const title=document.createElement('div');
+            title.style.cssText='font-weight:800;font-size:.9rem;';
+            title.textContent=`${i===0?'최근 · ':''}${r.createdAtText||formatRestoreHealthTime(r.createdAt)||'저장 시각 미확인'}`;
+            const summary=document.createElement('div');
+            summary.style.cssText='font-size:.72rem;color:#636e72;margin-top:3px;';
+            summary.textContent=`${r.reason||'자동 저장'} · 장부 ${Number(r.transCount||0)}건 · 영수증 ${Number(r.receiptCount||0)}건 · 회원 ${Number(r.memberCount||0)}명`;
+            const restore=document.createElement('button');
+            restore.type='button';
+            restore.className='btn-sub';
+            restore.style.cssText='background:#2d3436;color:#fff;border:none;flex-shrink:0;';
+            restore.textContent='복원';
+            restore.addEventListener('click',()=>window.restoreFromPoint(r.id));
+            info.append(title,summary);
+            card.append(info,restore);
+            fragment.append(card);
+        }
+        box.replaceChildren(fragment);
+        applyRestoreHealthUI(rows[0]);
     } catch(e) {
-        box.innerHTML=`<div style="padding:15px;color:#d63031;">복구점 조회 실패: ${escapeHtml(e.message||String(e))}</div>`;
-    }
+        if(!active())return;
+        if(e!==timeout) console.warn('복구점 목록 조회 실패:',e);
+        message(e===timeout?'복구점 조회 응답이 늦어지고 있습니다.':'복구점 목록을 불러오지 못했습니다.',true);
+    } finally {clearTimeout(timer);}
 }
 
 window.restoreFromPoint = async (pointId) => {
