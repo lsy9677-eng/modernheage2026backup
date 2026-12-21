@@ -871,7 +871,7 @@ th:first-child, td:first-child {
         <button id="myDuesOpen" type="button" onclick="openMyDues()" aria-haspopup="dialog" hidden>내 회비 보기</button>
         <div class="total-asset-box">
             <div class="balance-label">현재 총 자산</div>
-            <div class="balance-amount" id="dispTotal">0원</div>
+            <div class="balance-amount" id="dispTotal">—</div>
             <div class="balance-total-with-unpaid" id="dispTotalWithUnpaid"></div>
         </div>
 <div id="bankInfoArea" style="text-align:center; margin-top:15px; background:#FEE500; padding:8px; border-radius:10px; cursor:pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.1); display:none;" onclick="copyBankAccount()">
@@ -879,9 +879,9 @@ th:first-child, td:first-child {
     <div id="dispBank" style="font-weight:bold; color:#191919; font-size:1.05rem; margin-top:2px;"></div>
 </div>
         <div class="stats-row">
-            <div class="stat-card"><span class="stat-label">수입</span><span class="stat-val" style="color:#74b9ff;" id="dispInc">0원</span></div>
-            <div class="stat-card"><span class="stat-label">지출</span><span class="stat-val" style="color:var(--expense);" id="dispExp">0원</span></div>
-            <div class="stat-card"><span class="stat-label" style="color:var(--accent);">찬조금</span><span class="stat-val" style="color:var(--accent);" id="dispDon">0원</span></div>
+            <div class="stat-card"><span class="stat-label">수입</span><span class="stat-val" style="color:#74b9ff;" id="dispInc">—</span></div>
+            <div class="stat-card"><span class="stat-label">지출</span><span class="stat-val" style="color:var(--expense);" id="dispExp">—</span></div>
+            <div class="stat-card"><span class="stat-label" style="color:var(--accent);">찬조금</span><span class="stat-val" style="color:var(--accent);" id="dispDon">—</span></div>
         </div>
     </header>
 
@@ -909,9 +909,9 @@ th:first-child, td:first-child {
                 <div class="monthly-overview-period" id="monthlyOverviewPeriod"></div>
             </div>
             <div class="monthly-overview-grid">
-                <div class="monthly-overview-card income"><span class="monthly-overview-label">수입</span><span class="monthly-overview-value" id="monthlyOverviewIncome">0원</span></div>
-                <div class="monthly-overview-card expense"><span class="monthly-overview-label">지출</span><span class="monthly-overview-value" id="monthlyOverviewExpense">0원</span></div>
-                <div class="monthly-overview-card donation"><span class="monthly-overview-label">찬조금</span><span class="monthly-overview-value" id="monthlyOverviewDonation">0원</span></div>
+                <div class="monthly-overview-card income"><span class="monthly-overview-label">수입</span><span class="monthly-overview-value" id="monthlyOverviewIncome">—</span></div>
+                <div class="monthly-overview-card expense"><span class="monthly-overview-label">지출</span><span class="monthly-overview-value" id="monthlyOverviewExpense">—</span></div>
+                <div class="monthly-overview-card donation"><span class="monthly-overview-label">찬조금</span><span class="monthly-overview-value" id="monthlyOverviewDonation">—</span></div>
                 <div class="monthly-overview-card receipt"><span class="monthly-overview-label">영수증 미등록</span><span class="monthly-overview-value" id="monthlyOverviewMissing">0건</span></div>
             </div>
         </div>
@@ -2105,6 +2105,36 @@ window.toggleExcludeInactive = (el) => {
     };
 
 
+const LEDGER_AMOUNT_KEYS = ['trans','transItems','deletedTrans'];
+let ledgerAllDataReady = false;
+let ledgerFirstAmounts = null;
+
+function mergeLedgerTransactions(data, mirrorItems) {
+    const deleted = data.deletedTrans || {};
+    const rows = new Map();
+    for (const [source, isMirror] of [[data.trans,false],[data.transItems,false],[mirrorItems,true]]) {
+        for (const row of Object.values(source || {})) {
+            if (!row) continue;
+            const key = String(row.id);
+            if (!deleted[key] && (!isMirror || !rows.has(key))) rows.set(key, row);
+        }
+    }
+    return [...rows.values()].sort((a,b) => Number(b.id||0)-Number(a.id||0));
+}
+
+function renderLedgerHeadline(rows) {
+    let income=0, expense=0, donation=0;
+    for (const t of rows || []) {
+        if(t.type==='income'){income+=t.amt; if(t.cat==='찬조금') donation+=t.amt;}
+        else expense+=t.amt;
+    }
+    const balance = income-expense;
+    for (const [id,value] of [['dispInc',income],['dispExp',expense],['dispTotal',balance],['dispDon',donation]]) {
+        document.getElementById(id).textContent=rows===null?'—':formatStandard(value);
+    }
+    return balance;
+}
+
 window.onload = () => {
         // [기존 설정 유지]
         document.getElementById('tDate').value = formatKoreaISODate();
@@ -2126,8 +2156,27 @@ window.onload = () => {
         // Firebase 데이터 불러오기: 본 데이터 + 별도 안전 미러를 합쳐서 표시
         const clubData = {}, loadedClubKeys = new Set();
         let clubApplyQueued = false, clubErrorShown = false, clubEpoch = 0;
-        let stops = [], ledgerUid = null;
+        let stops = [], ledgerUid = null, firstAmountsReadStarted = false;
         const allowed = () => ['owner','treasurer','director','auditor','viewer','ledgerEditor'].includes(window.accountRole);
+        const sessionMatches = (epoch, uid) => epoch===clubEpoch && ledgerUid===uid && auth.currentUser?.uid===uid && allowed();
+        const tryFirstAmounts = async () => {
+            if(!ledgerUid || !allowed() || ledgerAllDataReady || firstAmountsReadStarted ||
+                !LEDGER_AMOUNT_KEYS.every(key=>loadedClubKeys.has(key))) return;
+            firstAmountsReadStarted = true;
+            const epoch = clubEpoch, uid = ledgerUid;
+            try {
+                // Only the small transaction mirror is needed for exact opening totals.
+                // Do not expose partially loaded records to editing, export, backup or audit.
+                const snap = await get(ref(db, `${SAFETY_ROOT}/liveMirror/transItems`));
+                if(!sessionMatches(epoch, uid) || ledgerAllDataReady) return;
+                ledgerFirstAmounts = mergeLedgerTransactions(clubData, snap.val());
+                renderLedgerHeadline(ledgerFirstAmounts);
+                window.updateMonthlyOverviewCards?.();
+                document.getElementById('loadingOverlay').style.display = 'none';
+            } catch {
+                // The existing full-load path handles denial or network errors as before.
+            }
+        };
         const applyClubData = async () => {
             if (!allowed() || !ledgerUid) return;
             const epoch = clubEpoch;
@@ -2143,16 +2192,8 @@ window.onload = () => {
             }
 
             if (epoch !== clubEpoch || !allowed()) return;
-            const deletedTrans = data.deletedTrans || {};
             const deletedReceipts = data.deletedReceipts || {};
-            const legacyTrans = Array.isArray(data.trans) ? data.trans : Object.values(data.trans || {});
-            const itemTrans = Object.values(data.transItems || {});
-            const mirrorTrans = Object.values(mirror.transItems || {});
-            const transMap = new Map();
-            legacyTrans.forEach(x => { if (x && !deletedTrans[String(x.id)]) transMap.set(String(x.id), x); });
-            itemTrans.forEach(x => { if (x && !deletedTrans[String(x.id)]) transMap.set(String(x.id), x); });
-            mirrorTrans.forEach(x => { if (x && !deletedTrans[String(x.id)] && !transMap.has(String(x.id))) transMap.set(String(x.id), x); });
-            window.trans = Array.from(transMap.values()).sort((a,b) => Number(b.id||0)-Number(a.id||0));
+            window.trans = mergeLedgerTransactions(data, mirror.transItems);
 
             const roster = accountMembersPrivate ?? data.membersPublic;
             window.members = (Array.isArray(roster) ? roster : Object.values(roster || {})).filter(Boolean);
@@ -2172,7 +2213,10 @@ window.onload = () => {
             window.settings = { ...(data.settings || {}) };
             delete window.settings.committeeNotices; // Do not copy member notices into local cache or accounting backups.
             if(data.auditState) window.auditState = data.auditState;
-            window.auditDataReady = auditMirrorReady && ['trans','transItems','deletedTrans'].every(key => Object.hasOwn(data, key));
+            window.auditDataReady = auditMirrorReady && LEDGER_AMOUNT_KEYS.every(key => Object.hasOwn(data, key));
+            ledgerAllDataReady = true;
+            ledgerFirstAmounts = null;
+            renderLedgerHeadline(window.trans);
 
             // 데이터가 비어 있어도 자동 초기화/덮어쓰기를 절대 하지 않음
             if(window.settings && window.settings.fees) currentFees = { ...DEFAULT_FEES, ...window.settings.fees };
@@ -2195,6 +2239,12 @@ window.onload = () => {
             if (uid === ledgerUid) return;
             const epoch = ++clubEpoch;
             ledgerUid = uid;
+            firstAmountsReadStarted = false;
+            ledgerAllDataReady = false;
+            ledgerFirstAmounts = null;
+            renderLedgerHeadline(null);
+            document.getElementById('dispTotalWithUnpaid').textContent = '';
+            window.updateMonthlyOverviewCards?.();
             myDuesDataUid = null;
             refreshMyDues();
             stops.forEach(stop => stop()); stops = [];
@@ -2214,6 +2264,7 @@ window.onload = () => {
                 if (epoch !== clubEpoch || !allowed()) return;
                 clubData[key] = snapshot.val();
                 loadedClubKeys.add(key);
+                if(LEDGER_AMOUNT_KEYS.includes(key)) void tryFirstAmounts();
                 scheduleClubApply();
             }, error => {
                 if (epoch !== clubEpoch || clubErrorShown) return;
@@ -7037,7 +7088,8 @@ window.updateMonthlyOverviewCards = function(){
     const y = now.getFullYear();
     const m = String(now.getMonth()+1).padStart(2,'0');
     const ym = `${y}-${m}`;
-    const rows = (window.trans || []).filter(t => String(t.date || '').startsWith(ym));
+    const source = ledgerAllDataReady ? window.trans : ledgerFirstAmounts;
+    const rows = (source || []).filter(t => String(t.date || '').startsWith(ym));
     let inc = 0, exp = 0, don = 0, missing = 0;
     rows.forEach(t => {
         const amt = Number(t.amt || 0);
@@ -7046,17 +7098,18 @@ window.updateMonthlyOverviewCards = function(){
             if(String(t.cat || '').trim() === '찬조금') don += amt;
         } else if(t.type === 'expense') {
             exp += amt;
-            if (t.receiptOmitted !== true) {
+            if (ledgerAllDataReady && t.receiptOmitted !== true) {
                 try { if(!window.getReceiptForTransaction || !window.getReceiptForTransaction(t.id)) missing++; } catch(e) { missing++; }
             }
         }
     });
     const setText = (id, text) => { const el=document.getElementById(id); if(el) el.textContent=text; };
     setText('monthlyOverviewPeriod', `${y}년 ${Number(m)}월`);
-    setText('monthlyOverviewIncome', typeof formatStandard==='function' ? formatStandard(inc) : inc.toLocaleString()+'원');
-    setText('monthlyOverviewExpense', typeof formatStandard==='function' ? formatStandard(exp) : exp.toLocaleString()+'원');
-    setText('monthlyOverviewDonation', typeof formatStandard==='function' ? formatStandard(don) : don.toLocaleString()+'원');
-    setText('monthlyOverviewMissing', `${missing}건`);
+    const format = value => source===null?'—':formatStandard(value);
+    setText('monthlyOverviewIncome', format(inc));
+    setText('monthlyOverviewExpense', format(exp));
+    setText('monthlyOverviewDonation', format(don));
+    setText('monthlyOverviewMissing', ledgerAllDataReady?`${missing}건`:'—');
 };
 
 // 2026-09-23 12단계: 미등록 영수증 연속 등록
@@ -7518,14 +7571,12 @@ window.uploadReceipt = async () => {
     }
     // [수정] 자산 표시 로직 (미납 포함 금액 계산)
     window.renderStats = () => { 
-        let i=0,e=0,d=0; 
-        window.trans.forEach(t=>{if(t.type==='income'){i+=t.amt; if(t.cat==='찬조금')d+=t.amt;}else e+=t.amt;}); 
-        
-        let currentAsset = i-e;
-        document.getElementById('dispInc').innerText=formatStandard(i); 
-        document.getElementById('dispExp').innerText=formatStandard(e); 
-        document.getElementById('dispTotal').innerText=formatStandard(currentAsset); 
-        document.getElementById('dispDon').innerText=formatStandard(d); 
+        const currentAsset = renderLedgerHeadline(ledgerAllDataReady ? window.trans : ledgerFirstAmounts);
+        if(!ledgerAllDataReady) {
+            document.getElementById('dispTotalWithUnpaid').textContent = '';
+            renderBankInfo();
+            return;
+        }
         
         // 미납 포함 자산 계산
         let totalUnpaid = 0;
