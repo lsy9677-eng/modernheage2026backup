@@ -1871,7 +1871,31 @@ window.accountingMonthLocks = window.accountingMonthLocks || {};
 // 전화번호가 포함된 원본 명부는 관리자·총무에게만 내려받습니다.
 const DUES_EXEMPTION_PATH = 'clubData/duesExemptions';
 let duesExemptions={}, duesExemptionsReady=false, duesExemptionsSettled=false, duesExemptionBusy=false;
-const PUBLIC_CLUB_KEYS = ['trans', 'receipts', 'transItems', 'receiptItems', 'deletedTrans', 'deletedReceipts', 'events', 'settings', 'auditState', 'membersPublic'];
+const PUBLIC_CLUB_KEYS = ['trans', 'transItems', 'deletedTrans', 'events', 'settings', 'auditState', 'membersPublic'];
+const RECEIPT_KEYS = ['receipts','receiptItems','deletedReceipts'];
+// 2026 report was audited on this date (KST). Do not use the approval vote date.
+const AUDITED_THROUGH = '2026-12-17';
+const AUDITED_YEAR = AUDITED_THROUGH.slice(0,4);
+const isAuditedDate = date => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) && date <= AUDITED_THROUGH;
+const pendingReceiptStatus = '영수증을 확인할 수 없습니다. 연결을 확인하고 다시 시도해 주세요.';
+let receiptsReady = false, receiptsNeeded = null;
+function requireReceiptData(quiet=false) {
+    return Promise.resolve(receiptsNeeded?.() ?? false).then(ok => {
+        if (!ok && !quiet) alert(pendingReceiptStatus);
+        return ok;
+    });
+}
+window.requireReceiptData = requireReceiptData;
+window.isAuditedLedgerDate = isAuditedDate;
+function assertAuditWritable(...dates) {
+    if (dates.some(isAuditedDate)) throw new Error(`${AUDITED_THROUGH}까지는 감사 완료 자료로 잠겨 있어 변경할 수 없습니다.`);
+}
+function receiptDates(receipt, txs=window.trans) {
+    if (!receipt) return [];
+    return [receipt.date, ...txs.filter(t =>
+        (receipt.transactionId && String(t.id) === String(receipt.transactionId)) ||
+        (t.receiptId && String(t.receiptId) === String(receipt.id))).map(t=>t.date)];
+}
 let accountMembersPrivate = null, stopAccountMembersWatch = null;
 window.accountMembersLoaded = false;
 function watchAccountMembers(enabled) {
@@ -1909,9 +1933,13 @@ async function loadAccountingGovernance() {
 window.refreshAccountingGovernance = loadAccountingGovernance;
 window.isAccountingMonthLockedSync = (dateOrKey) => {
     const key = accountingMonthKey(dateOrKey);
-    return !!(key && window.accountingMonthLocks && window.accountingMonthLocks[key]);
+    return isAuditedDate(dateOrKey) || !!(key && window.accountingMonthLocks && window.accountingMonthLocks[key]);
 };
 window.ensureAccountingMonthEditable = async (dateOrKey, action='변경') => {
+    if (isAuditedDate(dateOrKey)) {
+        alert(`🔒 ${AUDITED_THROUGH}까지는 감사 완료 자료입니다. ${action}할 수 없습니다.`);
+        return false;
+    }
     const key = accountingMonthKey(dateOrKey);
     if(!key) return true;
     if(!(key in (window.accountingMonthLocks || {}))) {
@@ -2155,6 +2183,7 @@ window.onload = () => {
 
         // Firebase 데이터 불러오기: 본 데이터 + 별도 안전 미러를 합쳐서 표시
         const clubData = {}, loadedClubKeys = new Set();
+        let receiptLoad = null, receiptStops = [], receiptGeneration = 0;
         let clubApplyQueued = false, clubErrorShown = false, clubEpoch = 0;
         let stops = [], ledgerUid = null, firstAmountsReadStarted = false;
         const allowed = () => ['owner','treasurer','director','auditor','viewer','ledgerEditor'].includes(window.accountRole);
@@ -2184,30 +2213,19 @@ window.onload = () => {
             const data = clubData;
             let mirror = {}, auditMirrorReady = false;
             try {
-                const mirrorSnap = await get(ref(db, `${SAFETY_ROOT}/liveMirror`));
-                mirror = mirrorSnap.val() || {};
+                const mirrorSnap = await get(ref(db, `${SAFETY_ROOT}/liveMirror/transItems`));
+                mirror = {transItems:mirrorSnap.val()};
                 auditMirrorReady = true;
             } catch(e) {
                 console.warn('안전 미러 읽기 실패(본 데이터는 계속 사용):', e);
             }
 
             if (epoch !== clubEpoch || !allowed()) return;
-            const deletedReceipts = data.deletedReceipts || {};
             window.trans = mergeLedgerTransactions(data, mirror.transItems);
 
             const roster = accountMembersPrivate ?? data.membersPublic;
             window.members = (Array.isArray(roster) ? roster : Object.values(roster || {})).filter(Boolean);
-            // 원본 명부가 화면 데이터로 바뀐 뒤에만 저장을 허용합니다.
             window.accountMembersLoaded = accountMembersPrivate !== null;
-
-            const legacyReceipts = Array.isArray(data.receipts) ? data.receipts : Object.values(data.receipts || {});
-            const itemReceipts = Object.values(data.receiptItems || {});
-            const mirrorReceipts = Object.values(mirror.receiptItems || {});
-            const receiptMap = new Map();
-            legacyReceipts.forEach(x => { if (x && !deletedReceipts[String(x.id)]) receiptMap.set(String(x.id), x); });
-            itemReceipts.forEach(x => { if (x && !deletedReceipts[String(x.id)]) receiptMap.set(String(x.id), x); });
-            mirrorReceipts.forEach(x => { if (x && !deletedReceipts[String(x.id)] && !receiptMap.has(String(x.id))) receiptMap.set(String(x.id), x); });
-            window.receipts = Array.from(receiptMap.values()).sort((a,b) => Number(b.id||0)-Number(a.id||0));
 
             window.events = data.events || [];
             window.settings = { ...(data.settings || {}) };
@@ -2231,6 +2249,53 @@ window.onload = () => {
             clubApplyQueued = true;
             setTimeout(() => { clubApplyQueued = false; applyClubData(); }, 30);
         };
+        function startReceipts() {
+            const uid = ledgerUid, epoch = clubEpoch;
+            if (!uid || !sessionMatches(epoch,uid)) return false;
+            if (receiptsReady) return true;
+            if (receiptLoad) return receiptLoad;
+            const generation = ++receiptGeneration;
+            const active = () => generation===receiptGeneration && sessionMatches(epoch,uid);
+            const rows = {}, keys = [...RECEIPT_KEYS,'mirror'];
+            receiptLoad = new Promise(resolve=>{
+                let timer;
+                const stop = () => { receiptStops.forEach(f=>f()); receiptStops = []; };
+                const fail = () => {
+                    clearTimeout(timer);
+                    if (active()) {
+                        receiptGeneration++;
+                        stop(); receiptLoad = null; receiptsReady = false;
+                        window.receipts = [];
+                        renderAll();
+                    }
+                    resolve(false);
+                };
+                timer = setTimeout(fail,15000);
+                receiptStops.push(()=>{ clearTimeout(timer); resolve(false); });
+                const attach = (key,path) => onValue(ref(db,path),snap=>{
+                    if (!active()) return;
+                    rows[key] = snap.val();
+                    if (!keys.every(k=>Object.hasOwn(rows,k))) return;
+                    const map = new Map(), deleted = rows.deletedReceipts || {};
+                    for (const key of ['receipts','receiptItems','mirror']) {
+                        for(const item of Object.values(rows[key] || {})){
+                            if (!item || item.id == null || deleted[String(item.id)]) continue;
+                            const id = String(item.id);
+                            if (key !== 'mirror' || !map.has(id)) map.set(id,item);
+                        }
+                    }
+                    window.receipts = Array.from(map.values()).sort((a,b)=>Number(b.id||0)-Number(a.id||0));
+                    receiptsReady = true;
+                    clearTimeout(timer);
+                    resolve(true);
+                    renderAll();
+                },fail);
+                for(const key of keys) receiptStops.push(attach(key,key==='mirror' ?
+                    `${SAFETY_ROOT}/liveMirror/receiptItems` : `${CLUB_ROOT}/${key}`));
+            });
+            return receiptLoad;
+        }
+        receiptsNeeded = startReceipts;
         window.applyClubMembers = scheduleClubApply;
         window.syncLedgerReader = () => {
             const uid = allowed() ? auth.currentUser?.uid || null : null;
@@ -2248,9 +2313,18 @@ window.onload = () => {
             myDuesDataUid = null;
             refreshMyDues();
             stops.forEach(stop => stop()); stops = [];
+            receiptGeneration++;
+            receiptStops.forEach(stop=>stop()); receiptStops = [];
+            receiptLoad = null; receiptsReady = false;
+            window.receiptStatusFilter = 'all';
             Object.keys(clubData).forEach(key => delete clubData[key]); loadedClubKeys.clear();
             window.trans = []; window.members = []; window.receipts = []; window.events = [];
             document.getElementById('ledgerDayDialog')?.close();
+            for (const id of ['imgModal','receiptEditModal','linkedReceiptModal','monthEndCheckModal','transModal']) {
+                const node = document.getElementById(id);
+                if (node) node.style.display='none';
+            }
+            renderReceipts();
             duesExemptions = {}; duesExemptionsReady = false; duesExemptionsSettled = false;
             window.settings = {}; window.auditState = {}; window.auditDataReady = false;
             window.accountMembersLoaded = false;
@@ -2294,6 +2368,7 @@ window.onload = () => {
     };
 
 function cacheCurrentData() {
+    if (!ledgerAllDataReady || !receiptsReady) return;
     try {
         localStorage.setItem('modernAccountSafetyCacheV2', JSON.stringify({
             savedAt: getKoreaTimestampISO(), trans: window.trans, receipts: window.receipts,
@@ -2426,12 +2501,13 @@ async function pruneRestorePoints() {
 }
 
 async function createRestorePoint(reason='자동 저장', force=false) {
-    if(!window.accountMembersLoaded) return false;
+    if(!window.accountMembersLoaded || !ledgerAllDataReady) return false;
     if(!window.isAdmin || restorePointBusy) return false;
     const now = Date.now();
     if(!force && now-lastAutoRestoreAt < AUTO_RESTORE_MIN_INTERVAL) return false;
     restorePointBusy = true;
     try {
+        if (!(await requireReceiptData(true)) || !window.isAdmin || !ledgerAllDataReady || !window.accountMembersLoaded) return false;
         const payload = buildRestorePointPayload(reason);
         const id = `${payload.createdAt}_${Math.random().toString(36).slice(2,7)}`;
         const restoreStatus = {
@@ -2566,16 +2642,32 @@ async function renderRestorePointList() {
     } finally {clearTimeout(timer);}
 }
 
+function auditWriteScope(oldTx,oldReceipts,incomingTx,incomingReceipts) {
+    const txs = [...oldTx,...incomingTx].filter(Boolean), allReceipts = [...oldReceipts,...incomingReceipts].filter(Boolean);
+    const transIds = new Set(txs.filter(t=>isAuditedDate(t.date)).map(t=>String(t.id)));
+    const receiptIds = new Set(txs.filter(t=>transIds.has(String(t.id)) && t.receiptId).map(t=>String(t.receiptId)));
+    for (const receipt of allReceipts) {
+        if (isAuditedDate(receipt.date) || (receipt.transactionId && transIds.has(String(receipt.transactionId))))
+            receiptIds.add(String(receipt.id));
+    }
+    // Do not move a protected receipt's backlink via a newer transaction record.
+    for (const t of txs) if (t.receiptId && receiptIds.has(String(t.receiptId))) transIds.add(String(t.id));
+    return { txLocked:id=>transIds.has(String(id)), receiptLocked:id=>receiptIds.has(String(id)) };
+}
+
 window.restoreFromPoint = async (pointId) => {
     if(!window.isOwner) return alert('전체 백업과 복구점 관리는 관리자만 할 수 있습니다.');
     if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
-    if(!confirm('선택한 시점으로 장부·회비·회원·일정·설정을 되돌립니다.\n현재 상태는 복원 직전 긴급 복구점으로 먼저 저장합니다. 계속하시겠습니까?')) return;
+    const restoreUid=auth.currentUser?.uid;
+    if(!confirm('감사 완료 장부와 영수증은 유지하고, 나머지 장부·회비·회원·일정·설정을 되돌립니다.\n현재 상태는 복원 직전 긴급 복구점으로 먼저 저장합니다. 계속하시겠습니까?')) return;
     document.getElementById('loadingMsg').innerText='복원 준비 중...';
     document.getElementById('loadingOverlay').style.display='flex';
     try {
         const point=await safeGet(`${RESTORE_ROOT}/${pointId}`);
         if(!point) throw new Error('선택한 복구점을 찾을 수 없습니다.');
-        await createRestorePoint('복원 직전 긴급 복구점', true);
+        if (!(await createRestorePoint('복원 직전 긴급 복구점', true))) {
+            throw Error('복원 직전 긴급 복구점이 저장되지 않아 복원을 중단했습니다.');
+        }
 
         const desiredReceipts={};
         const missing=[];
@@ -2586,35 +2678,40 @@ window.restoreFromPoint = async (pointId) => {
         }
         if(missing.length) throw new Error(`영수증 원본 ${missing.length}건을 안전미러/이력에서 찾지 못했습니다. 복원을 중단했습니다.`);
 
-        const curMain=(await safeGet(`${CLUB_ROOT}/transItems`))||{};
-        const curMirror=(await safeGet(`${SAFETY_ROOT}/liveMirror/transItems`))||{};
-        const curReceiptMain=(await safeGet(`${CLUB_ROOT}/receiptItems`))||{};
-        const curReceiptMirror=(await safeGet(`${SAFETY_ROOT}/liveMirror/receiptItems`))||{};
+        const [curMain,curMirror,curReceiptMain,curReceiptMirror] = await Promise.all([
+            `${CLUB_ROOT}/transItems`,`${SAFETY_ROOT}/liveMirror/transItems`,
+            `${CLUB_ROOT}/receiptItems`,`${SAFETY_ROOT}/liveMirror/receiptItems`
+        ].map(async path=>(await get(ref(db,path))).val() || {}));
         const updates={};
         const desiredTrans=point.transItems||{};
+        const scoped = auditWriteScope([...window.trans,...Object.values(curMain),...Object.values(curMirror)],
+            [...window.receipts,...Object.values(curReceiptMain),...Object.values(curReceiptMirror)],
+            Object.values(desiredTrans), Object.values(desiredReceipts));
 
         // 현재에는 있지만 과거 복구점에는 없던 항목은 삭제표시
         new Set([...Object.keys(curMain),...Object.keys(curMirror)]).forEach(id=>{
-            if(!desiredTrans[id]) {
+            if(!scoped.txLocked(id) && !desiredTrans[id]) {
                 updates[`${CLUB_ROOT}/transItems/${id}`]=null;
                 updates[`${SAFETY_ROOT}/liveMirror/transItems/${id}`]=null;
                 updates[`${CLUB_ROOT}/deletedTrans/${id}`]=true;
             }
         });
         Object.entries(desiredTrans).forEach(([id,x])=>{
+            if (scoped.txLocked(id)) return;
             updates[`${CLUB_ROOT}/transItems/${id}`]=x;
             updates[`${SAFETY_ROOT}/liveMirror/transItems/${id}`]=x;
             updates[`${CLUB_ROOT}/deletedTrans/${id}`]=null;
         });
 
         new Set([...Object.keys(curReceiptMain),...Object.keys(curReceiptMirror)]).forEach(id=>{
-            if(!desiredReceipts[id]) {
+            if(!scoped.receiptLocked(id) && !desiredReceipts[id]) {
                 updates[`${CLUB_ROOT}/receiptItems/${id}`]=null;
                 updates[`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`]=null;
                 updates[`${CLUB_ROOT}/deletedReceipts/${id}`]=true;
             }
         });
         Object.entries(desiredReceipts).forEach(([id,x])=>{
+            if (scoped.receiptLocked(id)) return;
             updates[`${CLUB_ROOT}/receiptItems/${id}`]=x;
             updates[`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`]=x;
             updates[`${CLUB_ROOT}/deletedReceipts/${id}`]=null;
@@ -2624,7 +2721,9 @@ window.restoreFromPoint = async (pointId) => {
         updates[`${CLUB_ROOT}/membersPublic`]=toPublicAccountMembers(point.members_acc);
         updates[`${CLUB_ROOT}/events`]=point.events||[];
         preserveNoticeSettings(updates,`${CLUB_ROOT}/settings`,point.settings);
-        if(point.auditState) updates[`${CLUB_ROOT}/auditState`]=point.auditState;
+        // A restore never overwrites the saved audit state.
+        if (!window.isOwner || !window.auditDataReady || !receiptsReady || restoreUid!==auth.currentUser?.uid)
+            throw Error('앱 로그인 또는 자료 확인 상태가 변경되어 복원하지 않았습니다.');
         updates[`${SAFETY_ROOT}/meta/lastRestore`]={at:getKoreaTimestampISO(), pointId, sourceAt:point.createdAtText||''};
         await update(ref(db), updates);
         alert('✅ 복원이 완료되었습니다. 화면을 다시 불러옵니다.');
@@ -2643,9 +2742,10 @@ async function persistTransItem(item) {
     const id = String(item.id);
     const mainPath = `${CLUB_ROOT}/transItems/${id}`;
     const mirrorPath = `${SAFETY_ROOT}/liveMirror/transItems/${id}`;
-    const old = await safeGet(mainPath);
+    const [old, oldMirror] = await Promise.all([mainPath,mirrorPath].map(async path=>(await get(ref(db,path))).val()));
+    assertAuditWritable(item.date,old?.date,oldMirror?.date,window.trans.find(t=>String(t.id)===id)?.date);
     if (!window.isAdmin) {
-        const prior = old || await safeGet(mirrorPath);
+        const prior = old || oldMirror;
         item.ledgerMonth = accountingMonthKey(item.date);
         item.ledgerPreviousMonth = accountingMonthKey(prior?.date || item.date);
     }
@@ -2669,7 +2769,9 @@ async function deleteTransItem(id) {
     cacheCurrentData();
     id = String(id);
     const mainPath = `${CLUB_ROOT}/transItems/${id}`;
-    const old = await safeGet(mainPath) || await safeGet(`${SAFETY_ROOT}/liveMirror/transItems/${id}`);
+    const [a,b] = await Promise.all([mainPath,`${SAFETY_ROOT}/liveMirror/transItems/${id}`].map(async path=>(await get(ref(db,path))).val()));
+    assertAuditWritable(a?.date,b?.date,window.trans.find(t=>String(t.id)===id)?.date);
+    const old = a || b;
     const stamp = safetyStamp();
     const updates = {};
     updates[mainPath] = null;
@@ -2687,7 +2789,9 @@ async function persistReceiptItem(item) {
     const id = String(item.id);
     const mainPath = `${CLUB_ROOT}/receiptItems/${id}`;
     const mirrorPath = `${SAFETY_ROOT}/liveMirror/receiptItems/${id}`;
-    const old = await safeGet(mainPath);
+    const [old, oldMirror] = await Promise.all([mainPath,mirrorPath].map(async path=>(await get(ref(db,path))).val()));
+    assertAuditWritable(...receiptDates(item),...receiptDates(old),...receiptDates(oldMirror),
+        ...receiptDates(window.receipts.find(x=>String(x.id)===id)));
     const stamp = safetyStamp();
     const updates = {};
     updates[mainPath] = item;
@@ -2708,7 +2812,9 @@ async function deleteReceiptItem(id) {
     cacheCurrentData();
     id = String(id);
     const mainPath = `${CLUB_ROOT}/receiptItems/${id}`;
-    const old = await safeGet(mainPath) || await safeGet(`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`);
+    const [a,b] = await Promise.all([mainPath,`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`].map(async path=>(await get(ref(db,path))).val()));
+    assertAuditWritable(...receiptDates(a),...receiptDates(b),...receiptDates(window.receipts.find(x=>String(x.id)===id)));
+    const old = a || b;
     const stamp = safetyStamp();
     const updates = {};
     updates[mainPath] = null;
@@ -2724,6 +2830,7 @@ async function deleteReceiptItem(id) {
 window.createSafetyBaseline = async () => {
     if(!window.isOwner) return alert('전체 백업과 복구점 관리는 관리자만 할 수 있습니다.');
     if(!window.isAdmin) return alert('관리자 로그인이 필요합니다.');
+    if (!(await requireReceiptData()) || !window.auditDataReady || !window.isOwner) return;
     if(!confirm('현재 장부와 영수증을 clubData 밖의 별도 안전영역에 복사합니다.\n기존 안전복사본은 지우지 않습니다. 계속하시겠습니까?')) return;
     document.getElementById('loadingMsg').innerText = '안전 복사본 생성 중...';
     document.getElementById('loadingOverlay').style.display = 'flex';
@@ -2731,17 +2838,18 @@ window.createSafetyBaseline = async () => {
         // 장부는 이미지가 없어 한 번에 원자적으로 복사
         const transUpdates = {};
         (window.trans || []).forEach(x => {
-            if(x && x.id != null) transUpdates[`${SAFETY_ROOT}/liveMirror/transItems/${String(x.id)}`] = x;
+            if(x && x.id != null && !isAuditedDate(x.date)) transUpdates[`${SAFETY_ROOT}/liveMirror/transItems/${String(x.id)}`] = x;
         });
         transUpdates[`${SAFETY_ROOT}/meta/baseline`] = {
             at:getKoreaTimestampISO(), transCount:(window.trans||[]).length, receiptCount:(window.receipts||[]).length
         };
+        if (!window.isOwner) throw Error('관리자 로그인이 필요합니다.');
         await update(ref(db), transUpdates);
 
         // 영수증은 이미지가 커서 한 건씩 복사하여 대용량 일괄쓰기 실패 방지
         let done = 0;
         for(const x of (window.receipts || [])) {
-            if(!x || x.id == null) continue;
+            if(!x || x.id == null || receiptDates(x).some(isAuditedDate)) continue;
             document.getElementById('loadingMsg').innerText = `영수증 안전복사 ${++done}/${(window.receipts||[]).length}`;
             await set(ref(db, `${SAFETY_ROOT}/liveMirror/receiptItems/${String(x.id)}`), x);
         }
@@ -2808,7 +2916,6 @@ window.saveAndExit = () => {
         if(typeof window.renderAll === 'function') window.renderAll(); else updateAdminUI();
     }, onManagerReady: () => {
         lastAutoRestoreAt = Number(localStorage.getItem('modernAccountLastRestorePointAt') || 0);
-        setTimeout(() => { if(window.isAdmin) createRestorePoint('Account login', false); }, 1200);
         setTimeout(() => { if(window.isAdmin) window.refreshRestoreHealth(true); }, 250);
         setTimeout(() => { if(window.isAdmin) openPendingBankAlert(); }, 350);
     }});
@@ -3082,6 +3189,7 @@ window.saveAndExit = () => {
     };
 
     async function persistNewExpenseWithReceipt(transaction, receipt) {
+        assertAuditWritable(transaction.date, receipt.date);
         const tid = String(transaction.id), rid = String(receipt.id);
         // One multi-path write: no period where a receipt exists without its transaction.
         await update(ref(db), {
@@ -3759,7 +3867,8 @@ window.addTrans = async () => {
         renderLedger();
     };
 
-    window.toggleReceiptStatus = (btn, val) => {
+    window.toggleReceiptStatus = async (btn, val) => {
+        if (val && val !== 'all' && !(await requireReceiptData())) return;
         window.receiptStatusFilter = val || 'all';
         document.querySelectorAll('#receiptStatusChips .filter-chip').forEach(b => b.classList.remove('active'));
         if (btn) btn.classList.add('active');
@@ -3966,7 +4075,9 @@ window.renderLedger = () => {
                 ledgerCalendarMonth=month;ledgerSelectedDay=day;
                 renderLedger();
             },
-            onDay:day=>{
+            onDay:async day=>{
+                const uid=auth.currentUser?.uid;
+                if (!(await requireReceiptData()) || uid!==auth.currentUser?.uid) return;
                 ledgerSelectedDay=day.date;
                 renderLedger();
                 if(dayDialog)openLedgerDay(dayDialog,{day,
@@ -3993,9 +4104,9 @@ window.renderLedger = () => {
     const missingChip = document.getElementById('receiptMissingChip');
     const doneChip = document.getElementById('receiptDoneChip');
     const omittedChip = document.getElementById('receiptOmittedChip');
-    if (missingChip) missingChip.innerText = `🧾 미등록 ${receiptMissingCount}`;
-    if (doneChip) doneChip.innerText = `✅ 등록완료 ${receiptDoneCount}`;
-    if (omittedChip) omittedChip.innerText = `첨부 생략 ${filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id)).length}`;
+    if (missingChip) missingChip.innerText = receiptsReady ? `🧾 미등록 ${receiptMissingCount}` : '🧾 미등록';
+    if (doneChip) doneChip.innerText = receiptsReady ? `✅ 등록완료 ${receiptDoneCount}` : '✅ 등록완료';
+    if (omittedChip) omittedChip.innerText = receiptsReady ? `첨부 생략 ${filtered.filter(t => t.type === 'expense' && t.receiptOmitted === true && !getReceiptForTransaction(t.id)).length}` : '첨부 생략';
 
     function receiptStatusMatches(t){
         const state=window.receiptStatusFilter;
@@ -4082,13 +4193,15 @@ window.renderLedger = () => {
             const linkedReceipt = getReceiptForTransaction(t.id);
             const balance = balances?.get(t);
             const omitted = t.type === 'expense' && t.receiptOmitted === true && !linkedReceipt;
-            const receiptButton = t.type !== 'expense' ? '' : linkedReceipt
+            const locked = isAuditedDate(t.date);
+            const receiptButton = t.type !== 'expense' ? '' : !receiptsReady
+                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 확인</button>` : linkedReceipt
                 ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 보기</button>`
                 : omitted
                     ? '<span class="ledger-receipt-skipped">첨부 생략</span>'
-                    : !window.isAdmin ? '<span class="ledger-receipt-skipped">영수증 미등록</span>'
+                    : (!window.isAdmin || locked) ? '<span class="ledger-receipt-skipped">영수증 미등록</span>'
                     : `<button type="button" class="ledger-receipt-btn add" onclick="event.stopPropagation();openLinkedReceiptModal(${t.id})">➕ 영수증 등록</button>`;
-            const omitButton = t.type === 'expense' && !linkedReceipt && window.isAdmin
+            const omitButton = receiptsReady && !locked && t.type === 'expense' && !linkedReceipt && window.isAdmin
                 ? `<button type="button" class="receipt-omit-action" onclick="event.stopPropagation();setReceiptOmitted(${t.id},${!omitted},this)">${omitted ? '생략 취소' : '첨부 생략'}</button>`
                 : '';
             div.className='trans-item';
@@ -4102,14 +4215,14 @@ window.renderLedger = () => {
             div.innerHTML=`
                 <div class="ledger-entry-main">
                     <div class="ledger-entry-info" onclick="openEditTrans(${t.id})">
-                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span>${isFuture(t) ? '<span class="ledger-future-badge">미래 날짜</span>' : ''}<span class="ti-cat">${t.type==='expense'?'<span aria-hidden="true">− </span>':t.type==='income'?'<span aria-hidden="true">+ </span>':''}${escapeHtmlText(t.cat)}</span></div>
+                        <div class="ledger-entry-meta"><span class="ti-date">${escapeHtmlText(t.date)}</span>${locked ? '<span class="ledger-future-badge">🔒 감사 완료</span>' : ''}${isFuture(t) ? '<span class="ledger-future-badge">미래 날짜</span>' : ''}<span class="ti-cat">${t.type==='expense'?'<span aria-hidden="true">− </span>':t.type==='income'?'<span aria-hidden="true">+ </span>':''}${escapeHtmlText(t.cat)}</span></div>
                         <div class="ti-desc">${typeBadge}${escapeHtmlText(t.desc)}</div>
                     </div>
                     <div class="ledger-entry-side">
                         ${window.canEditLedger ? `<div class="item-actions">
                             <i class="fas fa-copy" title="이 내역 다시 입력" style="color:#00a884; cursor:pointer; margin-left:5px;" onclick="event.stopPropagation(); reuseTrans(${t.id})"></i>
-                            <i class="fas fa-edit" title="수정" style="color:#3498db; cursor:pointer; margin-left:5px;" onclick="openEditTrans(${t.id})"></i>
-                            ${window.isAdmin ? `<i class="fas fa-trash" title="삭제" style="color:#e74c3c; cursor:pointer; margin-left:5px;" onclick="deleteTransDirect(${t.id})"></i>` : ''}
+                            ${locked ? '' : `<i class="fas fa-edit" title="수정" style="color:#3498db; cursor:pointer; margin-left:5px;" onclick="openEditTrans(${t.id})"></i>`}
+                            ${window.isAdmin && !locked ? `<i class="fas fa-trash" title="삭제" style="color:#e74c3c; cursor:pointer; margin-left:5px;" onclick="deleteTransDirect(${t.id})"></i>` : ''}
                         </div>` : ''}
                     </div>
                 </div>
@@ -5850,7 +5963,7 @@ function initReportYears() {
 
     let auditSession = null, auditViewerEpoch = 0, auditSaving = false, signatureDrawn = false;
     const auditEl = id => document.getElementById(id);
-    const auditCanEdit = () => !!auditSession?.ready && !!auth.currentUser && !!window.auditIdentity
+    const auditCanEdit = () => auditSession?.year !== AUDITED_YEAR && !!auditSession?.ready && !!auth.currentUser && !!window.auditIdentity
         && window.auditIdentity.uid === auth.currentUser.uid && auditSession.uid === auth.currentUser.uid
         && auditSession.identityName === window.auditIdentity.name;
     const auditStatus = text => {
@@ -5959,17 +6072,23 @@ function initReportYears() {
     window.exportSignedAudit = async type => {
         const session = auditSession;
         if (!session || session.motionPending || session.imageSaving) return;
+        if (session.year === AUDITED_YEAR && (!session.signedAudit || currentAuditInput(session.year) !== session.input))
+            return alert('감사 완료 원본과 일치하는지 확인한 뒤 저장할 수 있습니다. 기존에 저장한 서명본은 그대로 보관해 주세요.');
         if (!auditMotionResult.hidden && (!committeeEligible(session) ||
-            auditReportInput(session.year, window.trans) !== session.input)) {
+            currentAuditInput(session.year) !== session.input)) {
             alert('권한 또는 거래 내역이 변경됐어요. 보고서를 다시 열어 주세요.');
             return;
         }
         const exportName = showReportExportName(auditEl('auditReportPage'), reportExportName('audit',session.year));
-        if (type === 'pdf') return window.print();
+        if (type === 'pdf') {
+            if (session.signatureReady && !await session.signatureReady) return alert('저장된 감사 서명을 불러오지 못했습니다.');
+            if (session!==auditSession || currentAuditInput(session.year)!==session.input) return alert('보고서를 다시 열어 주세요.');
+            return window.print();
+        }
         const button = auditEl('auditImageExport'), original = button.textContent;
         const disabled = auditMotionSelect.disabled, expectedRole=window.accountRole;
         const current = () => session === auditSession && session.uid === auth.currentUser?.uid &&
-            expectedRole === window.accountRole && auditReportInput(session.year, window.trans) === session.input;
+            expectedRole === window.accountRole && currentAuditInput(session.year) === session.input;
         session.imageSaving = true;
         button.disabled = true;
         button.textContent = '이미지 저장 중…';
@@ -6118,7 +6237,7 @@ function initReportYears() {
         const session = auditSession, version = committeeVersion, form = event.currentTarget;
         if (!committeeEligible(session) || !session.signedAudit || !session.committeeCanSave || committeeBusy || !committeeDraft.length) return;
         if (!form.elements.namedItem('confirmed').checked) return;
-        if (auditReportInput(session.year, window.trans) !== session.input)
+        if (currentAuditInput(session.year) !== session.input)
             return committeeStatus('거래 내역이 변경됐습니다. 보고서를 다시 열어 주세요.');
         let fields;
         try {
@@ -6173,6 +6292,10 @@ function initReportYears() {
         }
     };
 
+    const auditRowsFor = (year, rows=window.trans) => String(year) === AUDITED_YEAR
+        ? rows.filter(t=>isAuditedDate(t?.date)) : rows;
+    const currentAuditInput = year => auditReportInput(year, auditRowsFor(year));
+
     window.openAuditReport = async () => {
         window.closeSettlementReport?.();
         const year = selectedReportYear();
@@ -6182,7 +6305,7 @@ function initReportYears() {
         document.getElementById('auditTitle').innerText = `${year}년도 감사 보고서`;
         document.getElementById('auditDateLine').innerText = `${now.year}년 ${now.month}월 ${now.day}일`;
 
-        const filtered = window.trans.filter(t => t.date.startsWith(year));
+        const filtered = auditRowsFor(year).filter(t => String(t.date||'').startsWith(year));
         let totalInc = 0, totalExp = 0;
         let monthly = {}, catsInc = Object.create(null), catsExp = Object.create(null);
         for(let i=1; i<=12; i++) monthly[String(i).padStart(2,'0')] = { inc:0, exp:0 };
@@ -6227,7 +6350,7 @@ function initReportYears() {
 
         const user = auth.currentUser;
         const role = window.accountRole;
-        const input = auditReportInput(year, window.trans);
+        const input = currentAuditInput(year);
         auditSession = { year, epoch, input, uid: user?.uid, identityName: window.auditIdentity?.name, ready: false };
         window.isAuditMode = false;
         disableAuditInputs();
@@ -6273,7 +6396,8 @@ function initReportYears() {
             const approvals = snapshot.val();
             const approved = selectAuditApproval(approvals, hash, user.uid);
             auditSession.signatureReady = drawStoredAudit(approved?.name, approved?.sig, approved?.checked, epoch);
-            auditStatus(approved ? '감사 계정 서명 완료'
+            auditStatus(approved ? (year === AUDITED_YEAR ? `감사 완료 · ${AUDITED_THROUGH} 기준 고정본` : '감사 계정 서명 완료')
+                : year === AUDITED_YEAR ? '보관된 서명과 현재의 감사 기준 자료가 일치하지 않습니다. 기존 승인본은 변경하지 않았습니다.'
                 : approvals ? '보고서의 거래 내역이 바뀌었습니다. 변경된 내역을 확인한 뒤 서명해 주세요.'
                     : '이 연도의 감사 계정 서명이 아직 없습니다.');
             if (approved) {
@@ -6318,7 +6442,7 @@ function initReportYears() {
 
     window.unlockAuditMode = () => {
         if (!auditCanEdit() || auditSaving) return;
-        if (auditReportInput(auditSession.year, window.trans) !== auditSession.input) {
+        if (currentAuditInput(auditSession.year) !== auditSession.input) {
             alert('거래 내역이 변경되었습니다. 보고서를 다시 열어 확인해 주세요.');
             window.closeAuditReport();
             return;
@@ -6380,7 +6504,7 @@ function initReportYears() {
         if (!auditEl('auditCheckReceipt').checked) return alert('영수증 확인 항목에 체크해 주세요.');
         if (!signatureDrawn) return alert('서명란에 직접 서명해 주세요.');
         const session = auditSession;
-        if (auditReportInput(session.year, window.trans) !== session.input) {
+        if (currentAuditInput(session.year) !== session.input) {
             alert('거래 내역이 변경되었습니다. 보고서를 다시 열어 확인해 주세요.');
             window.closeAuditReport();
             return;
@@ -6477,7 +6601,10 @@ async function freshReceiptLinkRecord(kind, id, fallback) {
     const paths = [`${CLUB_ROOT}/${removedKey}/${id}`, `${CLUB_ROOT}/${kind}/${id}`, `${SAFETY_ROOT}/liveMirror/${kind}/${id}`];
     const [removed,main,mirror] = await Promise.all(paths.map(path=>get(ref(db,path))));
     if (removed.val()) throw new Error('다른 화면에서 항목이 삭제되었습니다.');
-    const item = main.val() || mirror.val() || fallback;
+    const items = [main.val(),mirror.val(),fallback];
+    if (kind==='transItems') assertAuditWritable(...items.map(item=>item?.date));
+    else assertAuditWritable(...items.flatMap(item=>receiptDates(item)));
+    const item = items.find(Boolean);
     if (!item || String(item.id) !== String(id)) throw new Error('저장된 항목을 찾을 수 없습니다.');
     return item;
 }
@@ -6487,6 +6614,7 @@ function sameReceiptTarget(a,b) {
 }
 
 window.setReceiptOmitted = async (transId, omit, button) => {
+    if (!(await requireReceiptData())) return;
     if (!window.isAdmin) return;
     const t = window.trans.find(x=>String(x.id)===String(transId));
     if (!t || t.type!=='expense' || getReceiptForTransaction(transId) || t.receiptId) return alert('이미 연결된 영수증이 있는지 먼저 확인해 주세요.');
@@ -6578,6 +6706,7 @@ async function persistExistingReceipts(t,receipts,{automatic=false}={}) {
             JSON.stringify(r.extraPhotos??[])!==JSON.stringify(receipts[i].extraPhotos??[]))) {
         throw new Error('다른 화면에서 바뀌었어요. 새로고침 후 다시 확인해 주세요.');
     }
+    assertAuditWritable(current.date,...fresh.flatMap(r=>receiptDates(r)));
     if (automatic) {
         const lock = await get(ref(db, `${MONTH_LOCK_ROOT}/${accountingMonthKey(current.date)}`));
         if (lock.val() || !window.isAdmin) return false;
@@ -6964,6 +7093,7 @@ async function reviewForLinkedReceipt(input, statusId, pendingKey, current) {
 }
 
 window.openLinkedReceiptModal = async (transId, fromMonthEnd=false) => {
+    if (!(await requireReceiptData())) return;
     if (savingExistingReceipts) return;
     if(!window.isAdmin) return alert('관리자만 영수증을 등록할 수 있습니다.');
     const t = window.trans.find(x => String(x.id) === String(transId));
@@ -7016,6 +7146,7 @@ window.closeLinkedReceiptModal = (message='') => {
 };
 
 window.saveLinkedReceipt = async () => {
+    if (!(await requireReceiptData())) return;
     if (savingExistingReceipts) return;
     if(!window.isAdmin) return alert('관리자만 가능합니다.');
     const transId = Number(document.getElementById('linkedReceiptTransId').value);
@@ -7074,9 +7205,14 @@ async function refreshLedgerReceiptLink(t) {
     renderReceipts();
 }
 
-window.viewLinkedReceipt = (transId) => {
+window.viewLinkedReceipt = async (transId) => {
+    if (!(await requireReceiptData())) return;
     const receipts = getAllReceiptsForTransaction(transId);
-    if(!receipts.length) return openLinkedReceiptModal(transId);
+    if(!receipts.length) {
+        const t=window.trans.find(t=>String(t.id)===String(transId));
+        if (!window.isAdmin || isAuditedDate(t?.date)) return alert('연결된 영수증이 없습니다.');
+        return openLinkedReceiptModal(transId);
+    }
     openSavedReceiptPhotos(...receipts);
 };
 
@@ -7098,7 +7234,7 @@ window.updateMonthlyOverviewCards = function(){
             if(String(t.cat || '').trim() === '찬조금') don += amt;
         } else if(t.type === 'expense') {
             exp += amt;
-            if (ledgerAllDataReady && t.receiptOmitted !== true) {
+            if (ledgerAllDataReady && receiptsReady && t.receiptOmitted !== true) {
                 try { if(!window.getReceiptForTransaction || !window.getReceiptForTransaction(t.id)) missing++; } catch(e) { missing++; }
             }
         }
@@ -7109,7 +7245,7 @@ window.updateMonthlyOverviewCards = function(){
     setText('monthlyOverviewIncome', format(inc));
     setText('monthlyOverviewExpense', format(exp));
     setText('monthlyOverviewDonation', format(don));
-    setText('monthlyOverviewMissing', ledgerAllDataReady?`${missing}건`:'—');
+    setText('monthlyOverviewMissing', ledgerAllDataReady && receiptsReady ? `${missing}건` : '—');
 };
 
 // 2026-09-23 12단계: 미등록 영수증 연속 등록
@@ -7157,7 +7293,8 @@ function renderBatchReceiptCurrent() {
     clearBatchReceiptSelection();
 }
 
-window.openBatchReceiptManager = () => {
+window.openBatchReceiptManager = async () => {
+    if (!(await requireReceiptData())) return;
     if(!window.isAdmin) return alert('관리자만 사용할 수 있습니다.');
     const monthSel = document.getElementById('batchReceiptMonth');
     const receiptMonth = document.getElementById('rFilterMonth')?.value;
@@ -7187,6 +7324,7 @@ window.handleBatchReceiptFile = async input => {
 };
 
 window.saveBatchReceiptAndNext = async () => {
+    if (!(await requireReceiptData())) return;
     if(!window.isAdmin) return alert('관리자만 사용할 수 있습니다.');
     const q = window.batchReceiptQueue || [];
     const t = q[window.batchReceiptIndex];
@@ -7238,6 +7376,7 @@ window.uploadReceipt = async () => {
     const desc = document.getElementById('rDesc');
     const dt = document.getElementById('rDateInput').value;
     if (!files?.length) return alert('사진을 확인하고 첨부한 뒤 저장해 주세요.');
+    if (!(await window.ensureAccountingMonthEditable(dt,'영수증 등록'))) return;
     const loadingOverlay = document.getElementById('loadingOverlay');
     if (loadingOverlay.style.display === 'flex') return;
     document.getElementById('loadingMsg').innerText = '영수증 저장 중…';
@@ -7268,7 +7407,11 @@ window.uploadReceipt = async () => {
    // [수정] 영수증 렌더링 (날짜 최신순 정렬 + 페이지네이션)
     window.renderReceipts = () => {
         const list = document.getElementById('receiptList');
-        list.innerHTML = ''; 
+        list.innerHTML = '';
+        if (!receiptsReady) {
+            list.textContent = '영수증은 이 화면을 열 때 불러옵니다.';
+            return;
+        }
 
         const monthFilter = document.getElementById('rFilterMonth').value;
         const searchTxt = document.getElementById('rSearchInput').value;
@@ -7340,6 +7483,7 @@ window.uploadReceipt = async () => {
         if(!window.isAdmin) return alert("관리자만 수정할 수 있습니다.");
         const r = window.receipts.find(item => item.id === id);
         if(!r) return;
+        if (receiptDates(r).some(isAuditedDate)) return alert('감사 완료 영수증은 수정할 수 없습니다.');
 
         document.getElementById('imgModal').style.display = 'none'; // 조회창 닫기
         document.getElementById('receiptEditModal').style.display = 'flex'; // 수정창 열기
@@ -7364,6 +7508,7 @@ window.uploadReceipt = async () => {
         if (!date) return alert('날짜를 입력해 주세요.');
         const linkedT = window.trans.find(t => String(t.id) === String(r.transactionId || '') || String(t.receiptId || '') === String(r.id));
         const lockDate = linkedT ? linkedT.date : r.date;
+        if (receiptDates(r).some(isAuditedDate)) return alert('감사 완료 영수증은 수정할 수 없습니다.');
         if (window.isAccountingMonthLockedSync?.(lockDate) || window.isAccountingMonthLockedSync?.(date)) return alert('마감된 월의 영수증은 수정할 수 없습니다.');
         const overlay = document.getElementById('loadingOverlay');
         if (overlay.style.display === 'flex') return;
@@ -7395,6 +7540,7 @@ window.uploadReceipt = async () => {
 
     // [기존] 영수증 삭제 함수 (기존 코드 유지)
     window.deleteReceipt = async (id) => { 
+    if (!(await requireReceiptData())) return;
         if(!window.isAdmin) return;
         if(!confirm('선택한 영수증을 삭제하시겠습니까? 함께 연결된 다른 영수증은 그대로 남습니다.')) return;
         const r = window.receipts.find(x => String(x.id) === String(id));
@@ -7599,7 +7745,17 @@ window.uploadReceipt = async () => {
         updateAdminUI(); 
         if(id==='members') renderMembers(); 
         if(id==='analysis') renderUnpaid(); 
-        if(id==='receipts') renderReceipts(); 
+        if(id==='receipts') {
+            renderReceipts();
+            if (!receiptsReady) void requireReceiptData(true).then(ok=>{
+                if (!ok && document.getElementById('page-receipts').classList.contains('active')) {
+                    const list=document.getElementById('receiptList');
+                    list.textContent=pendingReceiptStatus+' ';
+                    const retry=document.createElement('button'); retry.textContent='다시 불러오기';
+                    retry.onclick=()=>window.goTab('receipts',el); list.append(retry);
+                }
+            });
+        }
         if(id==='calendar') renderCalendar(); 
         if(id==='report') {
             // 리포트 탭으로 갈 때는 기존 뷰어를 닫고 초기화
@@ -7608,19 +7764,29 @@ window.uploadReceipt = async () => {
         }
     }
     window.renderAll = () => { renderLedger(); renderStats(); renderMembers(); renderUnpaid(); renderReceipts(); renderCalendar(); updateAdminUI(); if (typeof window.renderDynamicQuickRecommendations === 'function') window.renderDynamicQuickRecommendations(); }
-    window.exportData = () => { if(!window.accountMembersLoaded) return alert('회원 명부를 불러오는 중입니다. 잠시 후 다시 시도해주세요.'); const d={trans:window.trans, members:window.members, receipts:window.receipts, events:window.events, settings:window.settings}; const b=new Blob([JSON.stringify(d)],{type:'application/json'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download='backup.json'; a.click(); }
+    window.exportData = async () => { if (!ledgerAllDataReady || !(await requireReceiptData())) return; if(!window.accountMembersLoaded) return alert('회원 명부를 불러오는 중입니다. 잠시 후 다시 시도해주세요.'); const d={trans:window.trans, members:window.members, receipts:window.receipts, events:window.events, settings:window.settings}; const b=new Blob([JSON.stringify(d)],{type:'application/json'}); const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download='backup.json'; a.click(); }
     window.importData = (input) => {
         if(!window.isOwner) { input.value=''; return alert('전체 복구는 관리자만 할 수 있습니다.'); }
         const f=input.files[0]; if(!f) return;
-        if(!confirm('백업 파일을 현재 데이터에 안전하게 병합합니다.\n기존 장부/영수증은 삭제하지 않습니다. 계속하시겠습니까?')) { input.value=''; return; }
+        if(!confirm('감사 완료 장부와 영수증은 그대로 두고 나머지 백업 내용을 병합합니다.\n기존 장부/영수증은 삭제하지 않습니다. 계속하시겠습니까?')) { input.value=''; return; }
+        const importUid=auth.currentUser?.uid;
         const r=new FileReader();
         r.onload=async function(e){
             try {
                 const d=JSON.parse(e.target.result);
+                if (!ledgerAllDataReady || !window.auditDataReady || !(await requireReceiptData(true)) || !window.isOwner)
+                    throw Error('현재 장부와 영수증을 먼저 확인해야 합니다.');
+                const [a,b,c,d2] = await Promise.all([
+                    `${CLUB_ROOT}/transItems`,`${SAFETY_ROOT}/liveMirror/transItems`,
+                    `${CLUB_ROOT}/receiptItems`,`${SAFETY_ROOT}/liveMirror/receiptItems`
+                ].map(async path=>(await get(ref(db,path))).val() || {}));
+                if (!window.isOwner || !ledgerAllDataReady || !receiptsReady || auth.currentUser?.uid!==importUid) throw Error('로그인 상태가 변경되었습니다.');
+                const scope = auditWriteScope([...window.trans,...Object.values(a),...Object.values(b)],
+                    [...window.receipts,...Object.values(c),...Object.values(d2)], d.trans || [], d.receipts || []);
                 const stamp=safetyStamp();
                 const updates={};
-                (d.trans||[]).forEach(x=>{ if(x&&x.id!=null){ const id=String(x.id); updates[`${CLUB_ROOT}/transItems/${id}`]=x; updates[`${SAFETY_ROOT}/liveMirror/transItems/${id}`]=x; updates[`${CLUB_ROOT}/deletedTrans/${id}`]=null; }});
-                (d.receipts||[]).forEach(x=>{ if(x&&x.id!=null){ const id=String(x.id); updates[`${CLUB_ROOT}/receiptItems/${id}`]=x; updates[`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`]=x; updates[`${CLUB_ROOT}/deletedReceipts/${id}`]=null; }});
+                (d.trans||[]).forEach(x=>{ if(x&&x.id!=null&&!scope.txLocked(x.id)){ const id=String(x.id); updates[`${CLUB_ROOT}/transItems/${id}`]=x; updates[`${SAFETY_ROOT}/liveMirror/transItems/${id}`]=x; updates[`${CLUB_ROOT}/deletedTrans/${id}`]=null; }});
+                (d.receipts||[]).forEach(x=>{ if(x&&x.id!=null&&!scope.receiptLocked(x.id)){ const id=String(x.id); updates[`${CLUB_ROOT}/receiptItems/${id}`]=x; updates[`${SAFETY_ROOT}/liveMirror/receiptItems/${id}`]=x; updates[`${CLUB_ROOT}/deletedReceipts/${id}`]=null; }});
                 if(Array.isArray(d.members)) { updates[`${CLUB_ROOT}/members_acc`]=d.members; updates[`${CLUB_ROOT}/membersPublic`]=toPublicAccountMembers(d.members); }
                 if(Array.isArray(d.events)) updates[`${CLUB_ROOT}/events`]=d.events;
                 if(d.settings) preserveNoticeSettings(updates,`${CLUB_ROOT}/settings`,d.settings);
@@ -7639,7 +7805,9 @@ window.uploadReceipt = async () => {
     window.openEditTrans = (id) => { 
         const t = window.trans.find(x => x.id === id); if(!t) return; 
         document.getElementById('transModal').style.display='flex'; 
-        if(window.canEditLedger) {
+        document.querySelector('#viewTransOnly p').textContent = isAuditedDate(t.date)
+            ? '🔒 감사 완료 장부입니다. 이 거래는 수정할 수 없습니다.' : '읽기 전용입니다.';
+        if(window.canEditLedger && !isAuditedDate(t.date)) {
             document.getElementById('editTransFormBox').style.display = 'block'; document.getElementById('viewTransOnly').style.display = 'none';
             document.getElementById('editTransId').value = t.id; document.getElementById('editTransDate').value = t.date; document.getElementById('editTransType').value = t.type; updateEditCategories(t.cat); document.getElementById('editTransAmt').value = t.amt; document.getElementById('editTransDesc').value = t.desc; 
         } else {
@@ -7680,7 +7848,7 @@ window.uploadReceipt = async () => {
     };
 
     async function confirmAuditLedgerChange(before, after, action) {
-        const years = auditChangeYears(before, after);
+        const years = auditChangeYears(before, after).filter(year=>year!==AUDITED_YEAR);
         if (!years.length) return true;
         const uid = auth.currentUser?.uid;
         const role = window.accountRole;
@@ -8231,6 +8399,7 @@ window.uploadReceipt = async () => {
 // 2026-09-23 8단계: 월말점검 바로수정/영수증 연결
 window.openMonthEndCheck = async () => {
     if(!window.isAdmin) return alert('관리자만 사용할 수 있습니다.');
+    if (window.requireReceiptData && !(await window.requireReceiptData())) return;
     if(window.refreshAccountingGovernance) await window.refreshAccountingGovernance();
     const modal = document.getElementById('monthEndCheckModal');
     const ySel = document.getElementById('monthEndYear');
