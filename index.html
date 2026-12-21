@@ -1674,6 +1674,8 @@ th:first-child, td:first-child {
                 <span id="receiptViewPage" aria-live="polite"></span>
                 <button type="button" class="btn-sub" onclick="stepReceiptPhoto(1)">다음</button>
             </div>
+            <button type="button" id="receiptViewMore" class="btn-sub" hidden style="margin:0 auto 8px;">연결된 영수증 더 확인</button>
+            <div id="receiptViewStatus" role="status" style="color:white;text-align:center"></div>
             <img id="bigImg" src="" style="max-width:100%; max-height:80vh; border-radius:10px; background:white;">
             <br>
             <div style="margin-top:10px; display:flex; gap:10px; justify-content:center;">
@@ -2270,7 +2272,7 @@ window.onload = () => {
                     }
                     resolve(false);
                 };
-                timer = setTimeout(fail,15000);
+                timer = setTimeout(fail,90000);
                 receiptStops.push(()=>{ clearTimeout(timer); resolve(false); });
                 const attach = (key,path) => onValue(ref(db,path),snap=>{
                     if (!active()) return;
@@ -2316,6 +2318,9 @@ window.onload = () => {
             receiptGeneration++;
             receiptStops.forEach(stop=>stop()); receiptStops = [];
             receiptLoad = null; receiptsReady = false;
+            receiptReadVersion++;
+            receiptViewerPhotos = [];
+            document.getElementById('bigImg')?.removeAttribute?.('src');
             window.receiptStatusFilter = 'all';
             Object.keys(clubData).forEach(key => delete clubData[key]); loadedClubKeys.clear();
             window.trans = []; window.members = []; window.receipts = []; window.events = [];
@@ -4195,8 +4200,8 @@ window.renderLedger = () => {
             const omitted = t.type === 'expense' && t.receiptOmitted === true && !linkedReceipt;
             const locked = isAuditedDate(t.date);
             const receiptButton = t.type !== 'expense' ? '' : !receiptsReady
-                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 확인</button>` : linkedReceipt
-                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id})">🧾 영수증 보기</button>`
+                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id},this)">🧾 영수증 확인</button>` : linkedReceipt
+                ? `<button type="button" class="ledger-receipt-btn view" onclick="event.stopPropagation();viewLinkedReceipt(${t.id},this)">🧾 영수증 보기</button>`
                 : omitted
                     ? '<span class="ledger-receipt-skipped">첨부 생략</span>'
                     : (!window.isAdmin || locked) ? '<span class="ledger-receipt-skipped">영수증 미등록</span>'
@@ -6987,7 +6992,7 @@ function receiptPhotos(receipt) {
     return [receipt.img, ...(Array.isArray(receipt.extraPhotos) ? receipt.extraPhotos : [])]
         .filter(value => typeof value === 'string' && value.length);
 }
-let receiptViewerPhotos = [], receiptViewerIndex = 0;
+let receiptViewerPhotos = [], receiptViewerIndex = 0, receiptReadVersion = 0;
 window.stepReceiptPhoto = direction => {
     receiptViewerIndex = Math.max(0, Math.min(receiptViewerPhotos.length - 1, receiptViewerIndex + direction));
     const page = receiptViewerPhotos[receiptViewerIndex];
@@ -6999,6 +7004,12 @@ window.stepReceiptPhoto = direction => {
     next.disabled = receiptViewerIndex + 1 >= receiptViewerPhotos.length;
 };
 function openSavedReceiptPhotos(...receipts) {
+    receiptReadVersion++;
+    const more = document.getElementById('receiptViewMore');
+    more.hidden = true;
+    more.disabled = false;
+    more.onclick = null;
+    document.getElementById('receiptViewStatus').textContent = '';
     receiptViewerPhotos = receipts.flatMap(receipt=>receiptPhotos(receipt).map(image=>({image,id:receipt.id})));
     receiptViewerIndex = 0;
     document.getElementById('receiptViewPages').hidden = receiptViewerPhotos.length < 2;
@@ -7205,15 +7216,94 @@ async function refreshLedgerReceiptLink(t) {
     renderReceipts();
 }
 
-window.viewLinkedReceipt = async (transId) => {
-    if (!(await requireReceiptData())) return;
-    const receipts = getAllReceiptsForTransaction(transId);
-    if(!receipts.length) {
-        const t=window.trans.find(t=>String(t.id)===String(transId));
-        if (!window.isAdmin || isAuditedDate(t?.date)) return alert('연결된 영수증이 없습니다.');
-        return openLinkedReceiptModal(transId);
+// The transaction includes the current primary receipt ID. Fetch just that record first,
+// not the receipt gallery, so a bulk photo read cannot block opening the selected receipt.
+async function fetchPrimaryLedgerReceipt(t, waitMs=18000) {
+    const tid = String(t?.id ?? '');
+    const rid = String(t?.receiptId || '');
+    if (!/^\d+$/.test(tid) || !/^\d+$/.test(rid)) return null;
+    let timer, expired=false;
+    function read(path) { return get(ref(db,path)).then(snap=>snap.val()); }
+    const usable = r => r && String(r.id) === rid && receiptPhotos(r).length &&
+        (!r.transactionId || String(r.transactionId) === tid);
+    const readPhoto = async () => {
+        const [deleted, main] = await Promise.all([
+            read(CLUB_ROOT + '/deletedReceipts/' + rid),
+            read(CLUB_ROOT + '/receiptItems/' + rid)
+        ]);
+        if (deleted || expired) return null;
+        if (usable(main)) return main;
+        // Don't let a safety copy replace a current record with a conflicting backlink.
+        if (main) return null;
+        const backup = await read(SAFETY_ROOT + '/liveMirror/receiptItems/' + rid);
+        return usable(backup) ? backup : null;
+    };
+    try {
+        return await Promise.race([
+            readPhoto(),
+            new Promise((_,reject)=>{timer=setTimeout(()=>{
+                expired=true; reject(Error('receipt request timed out'));
+            },waitMs);})
+        ]);
+    } finally { clearTimeout(timer); }
+}
+
+window.viewLinkedReceipt = async (transId, button=null) => {
+    const tid = String(transId);
+    const uid = auth.currentUser?.uid, role=window.accountRole;
+    const ticket = ++receiptReadVersion;
+    const active = () => !!uid && uid === auth.currentUser?.uid && role === window.accountRole && ticket === receiptReadVersion;
+    const readCurrent = () => window.trans.find(t=>String(t.id)===tid);
+    const initial = readCurrent();
+    if (!uid || !initial) return;
+    const status = button?.textContent;
+    if (button) { button.disabled=true; button.textContent='영수증 확인 중…'; }
+    try {
+        if (!receiptsReady && initial.receiptId) {
+            const primary = await fetchPrimaryLedgerReceipt(initial).catch(()=>null);
+            if (!active()) return;
+            if (primary && String(readCurrent()?.receiptId) === String(initial.receiptId)) {
+                openSavedReceiptPhotos(primary);
+                const modal = document.getElementById('imgModal');
+                const more = document.getElementById('receiptViewMore');
+                const info = document.getElementById('receiptViewStatus');
+                const moreTicket = receiptReadVersion;
+                const current = () => uid === auth.currentUser?.uid && role === window.accountRole &&
+                    moreTicket === receiptReadVersion && modal.style.display === 'flex';
+                more.hidden = false;
+                more.onclick = async () => {
+                    if (!current()) return;
+                    more.disabled=true; info.textContent='추가 영수증을 확인하는 중…';
+                    try {
+                        if (!await requireReceiptData(true)) {
+                            if (current()) info.textContent = '추가 영수증을 불러오지 못했습니다. 위 사진은 계속 볼 수 있습니다.';
+                            return;
+                        }
+                        if (!current()) return;
+                        const all=getAllReceiptsForTransaction(tid);
+                        if (all.length>1) openSavedReceiptPhotos(...all);
+                        else { more.hidden=true; info.textContent='추가로 연결된 영수증이 없습니다.'; }
+                    } finally { more.disabled=false; }
+                };
+                return;
+            }
+        }
+        // Legacy links may only exist on the receipt itself. Preserve discovery through the gallery.
+        if (!await requireReceiptData(true)) {
+            if (active()) alert(pendingReceiptStatus);
+            return;
+        }
+        if (!active()) return;
+        const receipts = getAllReceiptsForTransaction(tid);
+        if (!receipts.length) {
+            const t=readCurrent();
+            if (!window.isAdmin || isAuditedDate(t?.date)) return alert('연결된 영수증이 없습니다.');
+            return openLinkedReceiptModal(tid);
+        }
+        openSavedReceiptPhotos(...receipts);
+    } finally {
+        if (button) { button.textContent=status; button.disabled=false; }
     }
-    openSavedReceiptPhotos(...receipts);
 };
 
 
@@ -7409,7 +7499,7 @@ window.uploadReceipt = async () => {
         const list = document.getElementById('receiptList');
         list.innerHTML = '';
         if (!receiptsReady) {
-            list.textContent = '영수증은 이 화면을 열 때 불러옵니다.';
+            list.textContent = '영수증 목록을 불러오는 중입니다…';
             return;
         }
 
@@ -7479,8 +7569,9 @@ window.uploadReceipt = async () => {
     }
 
     // [추가] 영수증 수정 모달 열기
-    window.openReceiptEdit = (id) => {
+    window.openReceiptEdit = async (id) => {
         if(!window.isAdmin) return alert("관리자만 수정할 수 있습니다.");
+        if (!(await requireReceiptData()) || !window.isAdmin) return;
         const r = window.receipts.find(item => item.id === id);
         if(!r) return;
         if (receiptDates(r).some(isAuditedDate)) return alert('감사 완료 영수증은 수정할 수 없습니다.');
@@ -7731,7 +7822,8 @@ window.uploadReceipt = async () => {
    renderBankInfo(); 
     }
     
-    window.goTab = (id, el) => { 
+    window.goTab = (id, el) => {
+        receiptReadVersion++;
         if(id === 'settings') return window.openAppSettings();
         document.querySelector('.app-container').dataset.section = id;
         document.querySelectorAll('.page').forEach(p=>p.classList.remove('active')); 
