@@ -31,6 +31,7 @@ const ctx=vm.createContext(mock);
 vm.runInContext(`
 const CLUB_ROOT='clubData', SAFETY_ROOT='accountingSafety', MONTH_LOCK_ROOT='locks', DUES_EXEMPTION_PATH='dues';
 let duesExemptions, duesExemptionsReady, duesExemptionsSettled, myDuesDataUid, currentFees;
+${src.match(/^let receiptViewerPhotos = .*;$/m)?.[0] || ""}
 ${frag('const PUBLIC_CLUB_KEYS','function accountingMonthKey')}
 ${frag('function accountingMonthKey','window.appendAccountingChangeHistory')}
 ${frag('const LEDGER_AMOUNT_KEYS','function cacheCurrentData')}
