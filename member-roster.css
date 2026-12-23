@@ -109,3 +109,7 @@
 .member-private-note summary { font-weight:750; cursor:pointer; }
 .mem-pause-row .mem-pause-reason { grid-column:1 / -1; }
 .member-private-text { display:block; box-sizing:border-box; width:100%; min-height:3rem; margin:.2em 0 .5em; padding:.45em .55em; border:1px solid #bdcbe0; border-radius:8px; font:inherit; resize:vertical; }
+
+#memTable tbody tr.mem-payment-pending { background:#fff4d6; box-shadow:inset 4px 0 #c58a16; }
+#memTable tbody tr.mem-payment-pending .mem-last-paid { color:#684100; font-weight:850; }
+.mem-badge--payment-pending { color:#684100; background:#ffe6a7; border-color:#c58a16; }

@@ -1,5 +1,5 @@
 // Draw from the same report table as print and XLSX, not from the scrolled viewport.
-const columnWidths = [50, 113, 119, 180, 105, 101, 105, 83];
+const columnWidths = [50, 113, 119, 172, 105, 101, 105, 91];
 const width = 904;
 const gutter = 24;
 const bodyFont = 15;
@@ -26,7 +26,8 @@ function wrapCell(ctx, value, width) {
 function getReportRows(table) {
     return Array.from(table.rows, (row, index) => ({
         kind: row.parentElement.tagName === 'THEAD' ? 'head' : row.parentElement.tagName === 'TFOOT' ? 'total' : index % 2 ? 'body' : 'alt',
-        cells: Array.from(row.cells, cell => ({ span: cell.colSpan, text: cell.innerText.trim() }))
+        pending: row.classList?.contains('report-payment-pending') || false,
+        cells: Array.from(row.cells, cell => ({ span: cell.colSpan, text: cell.innerText.trim(), pending: cell.classList?.contains('report-payment-flag-cell') || false }))
     }));
 }
 
@@ -40,11 +41,11 @@ export function drawMemberReportCanvas({table, title, subtitle, canvas = documen
             const start = col;
             col += cell.span;
             const cellWidth = columnWidths.slice(start,col).reduce((a,b)=>a+b,0);
-            const bold = row.kind === 'head' || row.kind === 'total' || start === 1;
+            const bold = row.kind === 'head' || row.kind === 'total' || start === 1 || cell.pending;
             ctx.font = fontStyle(bodyFont,bold);
-            return {start, width:cellWidth, bold, lines:wrapCell(ctx,cell.text,cellWidth-16)};
+            return {start, width:cellWidth, bold, pending:cell.pending, lines:wrapCell(ctx,cell.text,cellWidth-16)};
         });
-        return {kind:row.kind, cells, height:Math.max(34,Math.max(...cells.map(cell=>cell.lines.length))*lineHeight+12)};
+        return {kind:row.kind, pending:row.pending, cells, height:Math.max(34,Math.max(...cells.map(cell=>cell.lines.length))*lineHeight+12)};
     });
     const top = 112;
     const height = top + rows.reduce((sum,row)=>sum+row.height,0) + 28;
@@ -68,8 +69,9 @@ export function drawMemberReportCanvas({table, title, subtitle, canvas = documen
     for (const row of rows) {
         const heading = row.kind === 'head';
         const total = row.kind === 'total';
-        ctx.fillStyle = heading ? '#e9f0fa' : total ? '#eaf2ff' : row.kind === 'alt' ? '#f8fafc' : '#fff';
+        ctx.fillStyle = heading ? '#e9f0fa' : total ? '#eaf2ff' : row.pending ? '#fff4d6' : row.kind === 'alt' ? '#f8fafc' : '#fff';
         ctx.fillRect(gutter,y,width-2*gutter,row.height);
+        if (row.pending) { ctx.fillStyle='#c58a16'; ctx.fillRect(gutter,y,4,row.height); }
         ctx.fillStyle = '#d7e0eb';
         ctx.fillRect(gutter,y+row.height-1,width-2*gutter,1);
         let x = gutter;
@@ -78,7 +80,8 @@ export function drawMemberReportCanvas({table, title, subtitle, canvas = documen
             const left = !heading && [1,2,3].includes(cell.start);
             ctx.textAlign = money ? 'right' : left ? 'left' : 'center';
             ctx.font = fontStyle(bodyFont,cell.bold);
-            ctx.fillStyle = !heading && cell.start === 5 && !/^(—|0원)$/.test(cell.lines[0]) ? '#a22535' : ink;
+            if (cell.pending) { ctx.fillStyle='#ffe6a7'; ctx.fillRect(x,y,cell.width,row.height-1); }
+            ctx.fillStyle = cell.pending ? '#684100' : !heading && cell.start === 5 && !/^(—|0원)$/.test(cell.lines[0]) ? '#a22535' : ink;
             const textX = money ? x+cell.width-8 : left ? x+8 : x+cell.width/2;
             const lineTop = y+(row.height-(cell.lines.length-1)*lineHeight)/2;
             cell.lines.forEach((line,i)=>ctx.fillText(line,textX,lineTop+i*lineHeight));

@@ -11,7 +11,7 @@
 <link rel="shortcut icon" href="./modern-192.png?v=20240520_02">
 <link rel="stylesheet" href="./pwa-install.css?v=20261203_01">
 <script defer src="./pwa-install.js?v=20261203_01"></script>
-<link rel="stylesheet" href="./member-report.css?v=20261217">
+<link rel="stylesheet" href="./member-report.css?v=20261223_dues">
     
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -820,7 +820,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261217_vivid">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261217_compact">
+    <link rel="stylesheet" href="./member-roster.css?v=20261223_dues">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_schedule_edit">
     <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
@@ -1822,7 +1822,7 @@ th:first-child, td:first-child {
 </div>
 
 <script type="module">
-    import { saveMemberReportPng } from './member-report-export.mjs?v=20261217';
+    import { saveMemberReportPng } from './member-report-export.mjs?v=20261223_dues';
     import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_schedule_edit';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
@@ -1838,7 +1838,7 @@ th:first-child, td:first-child {
     import { disclosureDetails } from './committee-disclosure-view.mjs?v=20261218_public';
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint, auditChangeYears, hasStoredAuditApproval } from './audit-report.js?v=20261218_edit_guard';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
-    import { memberYearMonths, memberYearFullyPaid, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261217_lifecycle';
+    import { memberYearMonths, memberYearFullyPaid, memberPaymentNeedsAttention, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261223_dues';
     import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261217_private_history";
     import { memberDate, exactPausePeriods, validateDatedPauses, memberLifecycleLines, withdrawalYear } from './member-lifecycle.mjs?v=20261217_lifecycle';
     import { isDuesYear, isDuesMemberId, hasDuesExemption, duesExemptionKind } from './dues-exemption.mjs?v=20261217_exemption';
@@ -4977,6 +4977,7 @@ function checkRoleMatch(memberRole, groupKey) {
             row.lastPaid = getLastPaidIndex(row.member);
             row.waived = duesExemptionKind(row.member,calendar.year,duesExemptions);
             row.fullPaid = memberYearFullyPaid(row.member,{year:calendar.year,joinTransaction:row.join,waived:!!row.waived});
+            row.paymentPending = memberPaymentNeedsAttention(row.member,{...calendar,joinTransaction:row.join,waived:!!row.waived,lastPaid:row.lastPaid,monthlyFee:currentFees[row.member.status]});
         }
         return stats;
     }
@@ -5129,21 +5130,21 @@ function checkRoleMatch(memberRole, groupKey) {
             const memberId = escapeHtmlText(m.id ?? '');
             const phone = escapeHtmlText(m.phone || '');
             const rowKey = JSON.stringify([String(m.id ?? ''),m.name]);
-            return `<tr><td class="mem-person">
+            return `<tr${row.paymentPending ? ' class="mem-payment-pending"' : ''}><td class="mem-person">
                 <div class="m-cell">
                     ${window.isAdmin && phone && !archive ? `<input type="checkbox" class="mem-chk" value="${phone}" data-member-key="${key}" aria-label="${name} 문자 선택" ${checked.has(rowKey) ? 'checked' : ''}>` : ''}
                     <span class="m-idx">${idx+1}</span>
                     <div class="mem-name-line">
                         <button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" title="${name}" aria-label="${name} 개인 현황">${name}</button>
                         ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
-                        ${memberStatusBadge(m)}${duesPaymentBadge(row,m)}
+                        ${memberStatusBadge(m)}${duesPaymentBadge(row,m)}${row.paymentPending ? '<span class="mem-badge mem-badge--payment-pending">! 납부 필요</span>' : ''}
                     </div>
                 </div>
                 </td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
                 ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
-                ${cell('최종 납부',row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '—','mem-last-paid')}
+                ${cell('최종 납부',row.lastPaid>=0 ? (row.paymentPending?'! ':'')+(row.lastPaid+1)+'월' : '—','mem-last-paid')}
             </tr>`;
         }).join('');
         if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="5">조건에 맞는 회원이 없습니다.</td></tr>';
@@ -5170,18 +5171,18 @@ function checkRoleMatch(memberRole, groupKey) {
         const metrics = buildMemberViewMetrics();
         const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
         const today = formatKoreaISODate();
-        document.getElementById('memReportDate').textContent = `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명`;
+        document.getElementById('memReportDate').textContent = `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명${list.some(m=>metrics.get(m).paymentPending) ? ' · ! 납부 필요: 이번 달 회비 납부 기록 없음' : ''}`;
         const money = (amount, emphasis = '') => `<td class="report-money${emphasis}">${formatStandard(amount)}</td>`;
         let sumDues = 0, sumUnpaid = 0, sumDon = 0;
         const rows = list.map((m, i) => {
             const sums = metrics.get(m), unpaid = sums.unpaid.amount;
             sumDues += sums.dues; sumUnpaid += unpaid; sumDon += sums.donation;
             const detail = memberLifecycleLines(m,today).map(line=>`<span class="report-detail">${escapeHtmlText(line)}</span>`).join('');
-            return `<tr><td>${i+1}</td><td class="report-person report-name">${escapeHtmlText(m.name)}</td>
+            return `<tr${sums.paymentPending ? ' class="report-payment-pending"' : ''}><td>${i+1}</td><td class="report-person report-name">${escapeHtmlText(m.name)}</td>
                 <td class="report-person">${escapeHtmlText(m.role || '—')}${sums.waived ? '<span class="report-detail">회비 면제</span>' : ''}</td>
                 <td class="report-person">${escapeHtmlText(m.status)}${detail}</td>
                 ${money(sums.dues)}${money(unpaid,unpaid>0?' report-overdue':'')}${money(sums.donation)}
-                <td>${sums.lastPaid === -1 ? '—' : (sums.lastPaid+1) + '월'}</td></tr>`;
+                <td${sums.paymentPending ? ' class="report-payment-flag-cell"' : ''}>${sums.lastPaid === -1 ? '—' : (sums.paymentPending?'! ':'')+(sums.lastPaid+1)+'월'}${sums.paymentPending?'\n<span class="report-payment-flag">납부 필요</span>':''}</td></tr>`;
         }).join('');
         document.getElementById('memReportBodyNew').innerHTML = rows || '<tr><td colspan="8">조건에 맞는 회원이 없습니다.</td></tr>';
         document.getElementById('memReportTotals').innerHTML = `<tr><th scope="row" colspan="4">표시 회원 합계 (${list.length}명)</th>${money(sumDues)}${money(sumUnpaid,sumUnpaid>0?' report-overdue':'')}${money(sumDon)}<td></td></tr>`;

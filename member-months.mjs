@@ -50,3 +50,14 @@ export function memberYearFullyPaid(member, {year,joinTransaction,waived=false}=
     const start = join && Number(join.slice(0,4)) === year ? Number(join.slice(5,7))-1 : 0;
     return Array.from({length:12-start},(_,i)=>Boolean(member.paid?.[i+start])).every(Boolean);
 }
+
+// Display-only reminder: current month's unpaid fee is not yet an overdue balance.
+export function memberPaymentNeedsAttention(member, {year,month,joinTransaction,waived=false,lastPaid=-1,monthlyFee=0}) {
+    if (waived || member.role === '총무' || ['휴회','탈회'].includes(member.status)) return false;
+    if (!(Number(monthlyFee)>0) || !Number.isInteger(month) || month<1 || month>12 || !(lastPaid>=0 && lastPaid<month-1)) return false;
+    const currentKey = `${year}-${String(month).padStart(2,'0')}`;
+    const join = monthKey(member.joinDate) || monthKey(joinTransaction?.date);
+    if (join && join>=currentKey) return false;
+    const state = memberYearMonths(member,{year,month,joinTransaction,waived})[month-1]?.state;
+    return state === 'future';
+}

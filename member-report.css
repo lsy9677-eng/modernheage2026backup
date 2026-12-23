@@ -45,3 +45,10 @@
     .member-report-table thead { display:table-header-group; }
     .member-report-table tfoot { display:table-row-group; }
 }
+
+/* Current-month payment reminders are separate from past-due amounts. */
+.member-report-table tbody tr.report-payment-pending { background:#fff4d6; }
+.member-report-table tbody tr.report-payment-pending > td:first-child { border-left:4px solid #c58a16; }
+.member-report-table .report-payment-flag-cell { background:#ffe6a7; color:#684100; font-weight:800; white-space:pre-line; }
+.member-report-table .report-payment-flag { font-size:.78em; white-space:nowrap; }
+@media print { .member-report-table .report-payment-pending, .member-report-table .report-payment-flag-cell { print-color-adjust:exact; -webkit-print-color-adjust:exact; } }
