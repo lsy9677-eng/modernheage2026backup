@@ -820,7 +820,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261217_vivid">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261230_withdrawal">
+    <link rel="stylesheet" href="./member-roster.css?v=20261230_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_schedule_edit">
     <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
@@ -1327,7 +1327,7 @@ th:first-child, td:first-child {
                         <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('dues')">납부 <span id="sort_dues"></span></button></th>
                         <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('unpaid')">미납 <span id="sort_unpaid"></span></button></th>
                         <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('don')">찬조 <span id="sort_don"></span></button></th>
-                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('lastPaid')">최종 납부 <span id="sort_lastPaid"></span></button></th>
+                        <th scope="col"><button type="button" class="mem-sort-header" onclick="toggleMemSort('lastPaid')"><span class="mem-desktop-only">최종 납부</span><span class="mem-mobile-only">최종월</span> <span id="sort_lastPaid"></span></button></th>
                     </tr>
                 </thead>
                <tbody id="memBody"></tbody>

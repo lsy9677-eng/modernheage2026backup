@@ -39,19 +39,26 @@
     #memSortOrder { flex:1 0 auto; padding:4px 9px; font-size:.82rem; }
     #memTable, #memTable thead, #memTable tbody, #memTable tfoot { display:block; width:100%; }
     #memTable .mem-mobile-only { display:inline; }
-    #memTable .mem-desktop-only, #memTable thead th:not(:first-child), #memTable #sort_name { display:none; }
-    #memTable thead tr { display:block; }
-    #memTable thead th:first-child { display:block; width:auto; border:0; box-shadow:none; padding:0 .62rem; cursor:default; text-align:left; }
+    #memTable .mem-desktop-only, #memTable #sort_name { display:none; }
+    /* Shared labels stay visible while scrolling; each member uses only a name line and a value line. */
+    #memTableArea { overflow:visible; }
+    #memTable thead { position:sticky; top:0; z-index:25; background:#eef3fa; border-radius:15px 15px 0 0; box-shadow:0 1px 0 #cdd9eb; }
+    #memTable thead tr { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 .28rem; padding:0 .62rem; }
+    #memTable thead th { position:static; display:block; width:auto; min-width:0; background:transparent; border:0; box-shadow:none; padding:.15rem 0; text-align:left; }
+    #memTable thead th:not(:first-child) .mem-sort-header { font-size:.74rem; font-weight:800; padding:.18rem 0; max-width:100%; line-height:1.2; }
+    #memTable thead th:not(:first-child) .mem-sort-header [id^="sort_"] { display:none; }
+    #memTable thead th:first-child { grid-column:1 / -1; display:block; width:auto; border:0; box-shadow:none; padding:0; cursor:default; text-align:left; }
     #memTable thead th:first-child:not(:has(.mem-sms-all:not([hidden]))) { display:none; }
-    #memTable .mem-sms-all { min-height:36px; }
-    #memTable tbody tr, #memTable tfoot tr { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.18rem .28rem; padding:.45rem .62rem .52rem; border-bottom:1px solid #dae4f1; }
+    #memTable .mem-sms-all { min-height:32px; }
+    #memTable tbody tr, #memTable tfoot tr { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.10rem .28rem; padding:.26rem .62rem .32rem; border-bottom:1px solid #dae4f1; }
     #memTable tr > td { position:static; min-width:0; width:auto; padding:0; text-align:left; border:0; background:transparent; box-shadow:none; }
     #memTable tr > td:first-child { grid-column:1 / -1; width:auto; }
     #memTable .m-idx { display:none; }
     #memTable .m-name { min-height:32px; }
     #memTable .mem-value { white-space:normal; }
-    #memTable .mem-value-label { color:#50627c; font-size:.72rem; font-weight:650; }
+    #memTable .mem-value-label { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
     #memTable .mem-value-amount { white-space:nowrap; line-height:1.25; font-size:.88rem; }
+    #memTable tfoot tr { border-radius:0 0 15px 15px; }
     #memTable .mem-total-label { font-weight:800; }
     #memTable tfoot .mem-desktop-only { display:none; }
 }

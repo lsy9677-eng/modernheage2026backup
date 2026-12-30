@@ -13,7 +13,7 @@ const sort=take('    function sortMemberView(','    function memberPaymentMeter(
 const labels=take('    function memberStatusBadge(','    function memberReadSummary(');
 const bulk=take('    window.toggleAllMemCheck =','    window.sendBulkSMS =');
 const html=`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
-<style>${inline}\n${read('finance.css')}\n${read('ui-polish.css')}\n${read('member-roster.css')}</style>
+<style>${inline}\n${read('finance.css')}\n${read('ui-polish.css')}\n${read(process.env.MODERN_ROSTER_BASELINE_CSS || 'member-roster.css')}</style>
 <div class="app-container">${markup}<button id="btnBulkSMS"></button></div>`;
 const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM || undefined,headless:true,args:['--no-sandbox']});
 try {
@@ -54,7 +54,7 @@ try {
     assert.match(await page.locator('#memBody tr').first().innerText(),/가나다/);
     await page.getByRole('button',{name:'가나다 개인 현황'}).click();
     assert.deepEqual(await page.evaluate(()=>window.clicked),['1','가나다']);
-    for(const width of [1457,1024,760,621,620,480,320]) for(const level of ['', 'largest']) {
+    for(const width of [1457,1024,760,621,620,480,430,390,360,320]) for(const level of ['', 'largest']) {
         await page.setViewportSize({width,height:800});
         const layout=await page.evaluate(level=>{
             document.documentElement.dataset.textSize=level;
@@ -63,18 +63,46 @@ try {
             return {
                 overflow:table.scrollWidth-table.clientWidth,
                 pageOverflow:document.documentElement.scrollWidth-window.innerWidth,
+                mobile:window.innerWidth<=620,
+                headers:[...table.querySelectorAll('thead th')].slice(1).map(e=>({shown:rect(e).width>0,within:e.scrollWidth<=e.clientWidth+1,left:rect(e).left})),
+                sticky:getComputedStyle(table.querySelector('thead')).position,
                 rows:[...document.querySelectorAll('#memBody tr')].map(row=>{
                     const name=row.querySelector('.m-name'),cell=row.querySelector('.mem-person');
                     return {
                         nameWithin:rect(name).right<=rect(cell).right+1,
                         noIntersect:[...row.querySelectorAll('.mem-value')].every(value=>value.scrollWidth<=value.clientWidth+1),
-                        values:[...row.querySelectorAll('.mem-value')].length
+                        values:[...row.querySelectorAll('.mem-value')].length,
+                        height:rect(row).height,
+                        labelsHidden:[...row.querySelectorAll('.mem-value-label')].every(e=>rect(e).width<=1),
+                        valueTops:[...row.querySelectorAll('.mem-value-amount')].map(e=>rect(e).top),
+                        valueLefts:[...row.querySelectorAll('.mem-value')].map(e=>rect(e).left)
                     };
                 })
             };
         },level);
         assert.ok(layout.overflow<=1&&layout.pageOverflow<=1,JSON.stringify({width,level,layout}));
         assert.ok(layout.rows.every(r=>r.nameWithin&&r.noIntersect&&r.values===4),JSON.stringify({width,level,layout}));
+        if(layout.mobile && !process.env.MODERN_ROSTER_BASELINE_CSS){
+            assert.equal(layout.sticky,'sticky');
+            assert.ok(layout.headers.every(h=>h.shown&&h.within),JSON.stringify({width,level,layout}));
+            assert.ok(layout.rows.every(r=>r.labelsHidden&&Math.max(...r.valueTops)-Math.min(...r.valueTops)<1&&r.valueLefts.every((x,i)=>Math.abs(x-layout.headers[i].left)<=1)),JSON.stringify({width,level,layout}));
+        }
+        if(width===390&&level==='largest') {
+            console.log('390px enlarged text row height '+Math.round(layout.rows[0].height)+'px');
+            if(process.env.MODERN_ROSTER_SCREENSHOT) await page.screenshot({path:process.env.MODERN_ROSTER_SCREENSHOT,fullPage:true});
+        }
+    }
+    if(!process.env.MODERN_ROSTER_BASELINE_CSS){
+    await page.setViewportSize({width:390,height:280});
+    await page.evaluate(()=>{
+        document.documentElement.dataset.textSize='largest';
+        const body=document.getElementById('memBody');
+        const row=body.firstElementChild;
+        for(let i=0;i<20;i++)body.append(row.cloneNode(true));
+        window.scrollTo(0,600);
+    });
+    await page.waitForFunction(()=>document.querySelector('#memTable thead').getBoundingClientRect().top<=1);
+    assert.ok(await page.locator('#memTable thead').evaluate(e=>e.getBoundingClientRect().top>=-1));
     }
     await page.evaluate(()=>{window.isAdmin=false;renderMembers();});
     assert.doesNotMatch(await page.locator('#memBody').innerText(),/제명|일반 탈회|비공개/);
