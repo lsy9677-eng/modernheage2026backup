@@ -22,7 +22,59 @@
 .ledger-category-heading,.ledger-kind-key { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
 .ledger-kind-key { font-weight:750; font-size:.76rem; }
 .ledger-kind-mark { font-weight:850; margin-inline-end:4px; }
-#ledgerFilters #catChips [data-category-kind=income] { color:#1559b7; background:#eaf3ff; border-color:#9ab9df; }
-#ledgerFilters #catChips [data-category-kind=expense] { color:var(--expense,#d81432); background:#fff1f2; border-color:#ef97a6; }
-#ledgerFilters #catChips [data-category-kind=income].active { color:white; background:#1559b7; border-color:#1559b7; }
-#ledgerFilters #catChips [data-category-kind=expense].active { color:white; background:var(--expense,#d81432); border-color:var(--expense,#d81432); }
+#ledgerFilters :is(#catChips,#ledgerCategoryQuick) [data-category-kind=income] { color:#1559b7; background:#eaf3ff; border-color:#9ab9df; }
+#ledgerFilters :is(#catChips,#ledgerCategoryQuick) [data-category-kind=expense] { color:var(--expense,#d81432); background:#fff1f2; border-color:#ef97a6; }
+#ledgerFilters :is(#catChips,#ledgerCategoryQuick) [data-category-kind=income].active { color:white; background:#1559b7; border-color:#1559b7; }
+#ledgerFilters :is(#catChips,#ledgerCategoryQuick) [data-category-kind=expense].active { color:white; background:var(--expense,#d81432); border-color:var(--expense,#d81432); }
+
+/* 2026-12-30: search and quick choices stay visible; detailed filters are grouped. */
+#page-ledger .ledger-filters { background:#fff; border:1px solid #d4e0ee; border-top:3px solid #174276; padding:12px; }
+#ledgerFilters .ledger-filter-head { align-items:center; margin-bottom:6px; }
+#ledgerFilters .ledger-search-box { margin-bottom:7px; }
+#ledgerFilters .ledger-applied { gap:4px; margin-bottom:9px; }
+#ledgerFilters .ledger-applied span { background:#f3f6fa; border-color:#e0e7f0; }
+#ledgerFilters .ledger-applied #ledgerFilterCount { margin-left:auto; color:#173c67; background:#eaf2ff; }
+#ledgerFilters .ledger-category-quick { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 0 9px; }
+#ledgerFilters .ledger-category-quick .filter-chip { min-width:0; width:100%; white-space:normal; min-height:42px; font-weight:750; line-height:1.25; word-break:keep-all; }
+#ledgerFilterOptions > summary { background:#f2f5fa; border-color:#d8e2ee; min-height:42px; font-size:.85rem; line-height:1.35; }
+#ledgerFilterOptions > summary > span { flex:none; }
+#ledgerFilterOptions[open] > summary { margin-bottom:10px; }
+#ledgerFilters .ledger-category-heading { margin-top:10px; padding-top:6px; border-top:1px solid #e5ebf3; }
+#ledgerFilters #catChips { display:grid; gap:8px; margin-bottom:12px; }
+#ledgerFilters .ledger-category-block { min-width:0; border:1px solid #d8e5f5; background:#f5f9ff; border-radius:9px; padding:9px; }
+#ledgerFilters .ledger-category-block.expense { border-color:#f0d1d6; background:#fff7f7; }
+#ledgerFilters .ledger-category-block.shared { border-color:#d8e0eb; background:#f6f8fb; }
+#ledgerFilters .ledger-category-block h4 { margin:0 0 7px; color:#1559b7; font-size:.88rem; line-height:1.3; }
+#ledgerFilters .ledger-category-block.expense h4 { color:var(--expense,#d81432); }
+#ledgerFilters .ledger-category-block.shared h4 { color:#344e73; }
+#ledgerFilters .ledger-category-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; margin:0; overflow:visible; }
+#ledgerFilters .ledger-category-grid .filter-chip { white-space:normal; overflow-wrap:anywhere; min-width:0; min-height:40px; line-height:1.25; padding:7px 5px; }
+#ledgerFilters .ledger-category-grid .ledger-kind-mark { margin-inline-end:3px; }
+#ledgerFilters #monthChips { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px; }
+#ledgerFilters #monthChips [data-month="all"] { grid-column:1/-1; }
+#ledgerFilters #monthChips .filter-chip { min-width:0; padding:6px 3px; min-height:38px; }
+#ledgerFilters #receiptStatusChips { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin-bottom:0; }
+#ledgerFilters #receiptStatusChips .filter-chip { min-width:0; min-height:40px; white-space:normal; overflow-wrap:anywhere; }
+@media screen and (min-width: 621px) {
+  #ledgerFilters .ledger-category-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+@media screen and (max-width: 620px) {
+  #page-ledger .section-header { margin-bottom:11px; }
+  #page-ledger .monthly-overview-wrap { margin-bottom:10px; }
+  #page-ledger #ledgerEntryCard { padding:10px; margin-bottom:10px; }
+  #ledgerFilters .ledger-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media screen and (max-width:350px) {
+  #ledgerFilters #monthChips { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+html[data-text-size="largest"] #ledgerFilters #monthChips { grid-template-columns:repeat(3,minmax(0,1fr)); }
+html[data-text-size="largest"] #ledgerFilters .ledger-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+
+#ledgerFilters .ledger-period-control { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.68fr); gap:8px; }
+#ledgerFilters .ledger-period-control .filter-label { word-break:keep-all; margin:0; }
+#ledgerFilters .ledger-period-control select { width:100%; min-width:0; margin:0; }
+@media screen and (max-width:350px) {
+  html[data-text-size="largest"] #ledgerSummary { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  html[data-text-size="largest"] #ledgerSummary .summary-row.total { grid-column:1/-1; border-left:0 !important; border-top:1px solid #dbe4ed !important; padding-left:0 !important; padding-top:6px !important; }
+  html[data-text-size="largest"] #ledgerSummary .summary-row > span { white-space:normal; min-width:0; overflow-wrap:anywhere; }
+}

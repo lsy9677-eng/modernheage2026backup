@@ -24,7 +24,7 @@ const mock={
  },
  setTimeout:(fn,delay)=>{if(delay===30)later.push(fn);return 1;},clearTimeout(){}, auditReportInput,
  createFilterChips(){},createMemberStatusChips(){},initReportYears(){},initSignaturePad(){},
- refreshMyDues(){},refreshDuesExemptionEditor(){}, setCategories(){},renderAll(){},renderReceipts(){},
+ clearWithdrawalView(){},refreshMyDues(){},refreshDuesExemptionEditor(){}, setCategories(){},renderAll(){},renderReceipts(){},
  accountMembersPrivate:[],
 };
 const ctx=vm.createContext(mock);

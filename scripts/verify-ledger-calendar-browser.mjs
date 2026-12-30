@@ -7,7 +7,8 @@ function take(start,end){
  const a=app.indexOf(start),b=app.indexOf(end,a);
  assert.ok(a>=0&&b>a);return app.slice(a,b);
 }
-const modules=['ledger-calendar.mjs','ledger-balances.mjs','audit-report.js'].map(file=>readFileSync(file,'utf8').replace(/^export /gm,'')).join('\n');
+// Exercise the generic signed-year warnings on synthetic 2026 records; the actual 2026 hard cutoff is covered by verify-audit-cutoff.mjs.
+const modules=take("const AUDITED_THROUGH =", "const pendingReceiptStatus").replace(/const AUDITED_THROUGH = '[^']+';/,"const AUDITED_THROUGH = '2025-12-17';")+"\n"+['ledger-calendar.mjs','ledger-balances.mjs','audit-report.js'].map(file=>readFileSync(file,'utf8').replace(/^export /gm,'')).join('\n');
 const browser=await chromium.launch({executablePath:process.env.MODERN_TEST_CHROMIUM||undefined,headless:true,args:['--no-sandbox']});
 try {
  for(const width of [320,390,1100]){
@@ -20,7 +21,7 @@ try {
     take('    <dialog id="ledgerDayDialog"','    <div class="modal-wrap" id="imgModal">')+
     ['transModal','receiptEditModal','linkedReceiptModal'].map(id=>'<div id="'+id+'" style="display:none"><button>테스트 닫기</button></div>').join(''));
  await page.addScriptTag({content:modules+`
-   const ITEMS_PER_PAGE=30;
+   const ITEMS_PER_PAGE=30; const receiptsReady=true; const requireReceiptData=async()=>true;
    const CATS={income:['회비'],expense:['코트']};
    const auth={currentUser:{uid:'test'}}, db={}, CLUB_ROOT='clubData';
    const visibleRoster=members=>members.filter(m=>m.active);
@@ -76,8 +77,15 @@ try {
     take('    async function confirmAuditLedgerChange(', '    // --- 내역 수정 모달 닫기 ---')+'\ncreateFilterChips();renderLedger();'});
  await page.addScriptTag({content:readFileSync('ui-polish.js','utf8')});
  assert.equal(await page.getByRole('heading',{name:'장부 검색·필터',exact:true}).isVisible(),true);
- assert.equal(await page.locator('#ledgerFilterOptions').evaluate(el=>el.open),true);
- await page.locator('#ledgerFilterOptions > summary').click();
+ assert.equal(await page.locator('#ledgerFilterOptions').evaluate(el=>el.open),false);
+ assert.equal(await page.locator('#ledgerCategoryQuick').isVisible(),true);
+ assert.equal(await page.locator('#catChips').isVisible(),false);
+ const quick = page.locator('#ledgerCategoryQuick');
+ await quick.locator('[data-category="income_all"]').click();
+ assert.equal(await page.locator('#ledgerFilterCategory').textContent(),'수입 전체');
+ assert.equal(await page.locator('#ledgerList [data-ledger-type="expense"]').count(),0);
+ await quick.locator('[data-category="all"]').click();
+ assert.equal(await page.locator('#ledgerFilterCategory').textContent(),'전체 항목');
  assert.equal(await page.getByRole('group',{name:'월 선택 · 복수 가능'}).isVisible(),false);
  await page.getByRole('button',{name:'검색·필터 ↓',exact:true}).click();
  assert.equal(await page.getByRole('group',{name:'월 선택 · 복수 가능'}).isVisible(),true);
@@ -87,6 +95,9 @@ try {
  assert.equal(await page.getByText('예정 대관',{exact:false}).count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  const initialRows=await page.locator('#ledgerList .trans-item').allTextContents();
+ assert.equal(await page.locator('#incomeCatChips [data-category="회비"]').count(),1);
+ assert.equal(await page.locator('#expenseCatChips [data-category="코트"]').count(),1);
+ assert.equal(await page.locator('#sharedCategoryBlock').isVisible(),false);
  const chipColors=await page.locator('#catChips [data-generated-category]').evaluateAll(buttons=>buttons.map(b=>[b.dataset.categoryKind,b.querySelector('.ledger-kind-mark').textContent,getComputedStyle(b).color]));
  assert.deepEqual(chipColors,[['income','+','rgb(21, 89, 183)'],['expense','−','rgb(216, 20, 50)']]);
  const expense=page.locator('#ledgerList [data-ledger-type="expense"]').first();

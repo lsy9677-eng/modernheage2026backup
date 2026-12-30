@@ -823,7 +823,7 @@ th:first-child, td:first-child {
     <link rel="stylesheet" href="./member-roster.css?v=20261230_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_schedule_edit">
-    <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
+    <link rel="stylesheet" href="./ledger-filters.css?v=20261230_grouped">
     <script defer src="./display-text-size.js?v=20261209_01"></script>
     <script defer src="./ui-polish.js?v=20261217_ledgerfilters"></script>
 </head>
@@ -989,7 +989,7 @@ th:first-child, td:first-child {
             <div class="ledger-filter-head">
                 <div>
                     <h3 id="ledgerFiltersTitle" tabindex="-1">장부 검색·필터</h3>
-                    <p>월, 항목, 영수증 상태를 고르면 장부와 달력에 함께 적용됩니다.</p>
+
                 </div>
                 <button type="button" class="ledger-filter-reset" onclick="resetLedgerFilters()">초기화</button>
             </div>
@@ -1004,8 +1004,13 @@ th:first-child, td:first-child {
                 <span id="ledgerFilterPeriod"></span><span id="ledgerFilterCategory"></span><span id="ledgerFilterReceipt"></span>
                 <span id="ledgerFilterQuery" hidden></span><span id="ledgerFilterCount"></span>
             </div>
-            <details id="ledgerFilterOptions" open>
-                <summary>월 · 항목 · 영수증 필터 <span aria-hidden="true" class="ledger-filter-open-label">열기 ▾</span><span aria-hidden="true" class="ledger-filter-close-label">접기 ▴</span></summary>
+            <div class="ledger-category-quick" id="ledgerCategoryQuick" role="group" aria-label="항목 빠른 선택">
+                <button type="button" class="filter-chip active" data-category="all" onclick="toggleCat(this, 'all')">전체 항목</button>
+                <button type="button" class="filter-chip group-btn" data-category="income_all" data-category-kind="income" onclick="toggleCat(this, 'income_all')"><span class="ledger-kind-mark" aria-hidden="true">+</span>수입 전체</button>
+                <button type="button" class="filter-chip group-btn" data-category="expense_all" data-category-kind="expense" onclick="toggleCat(this, 'expense_all')"><span class="ledger-kind-mark" aria-hidden="true">−</span>지출 전체</button>
+            </div>
+            <details id="ledgerFilterOptions">
+                <summary>상세 필터 · 월 / 항목 / 영수증 <span aria-hidden="true" class="ledger-filter-open-label">열기 ▾</span><span aria-hidden="true" class="ledger-filter-close-label">접기 ▴</span></summary>
             <div class="ledger-period-control">
                 <span class="filter-label" id="ledgerMonthLabel">월 선택 · 복수 가능</span>
                 <select id="ledgerFilterYear" aria-label="장부 월 필터 연도" onchange="setLedgerFilterYear(this.value)"></select>
@@ -1014,13 +1019,21 @@ th:first-child, td:first-child {
                 <button type="button" class="filter-chip" data-month="all" onclick="toggleMonth(this, 'all')">전체 기간</button>
             </div>
             <div class="ledger-category-heading">
-                <span class="filter-label" id="ledgerCategoryLabel">항목 선택</span>
-                <span class="ledger-kind-key"><span class="lc-income">+ 수입</span><span class="lc-expense">− 지출</span></span>
+                <span class="filter-label" id="ledgerCategoryLabel">항목 선택 · 복수 가능</span>
             </div>
-            <div class="chip-group" id="catChips" role="group" aria-labelledby="ledgerCategoryLabel">
-                <button type="button" class="filter-chip active" data-category="all" onclick="toggleCat(this, 'all')">전체</button>
-                <button type="button" class="filter-chip group-btn" data-category="income_all" data-category-kind="income" onclick="toggleCat(this, 'income_all')"><span class="ledger-kind-mark" aria-hidden="true">+</span>수입 전체</button>
-                <button type="button" class="filter-chip group-btn" data-category="expense_all" data-category-kind="expense" onclick="toggleCat(this, 'expense_all')"><span class="ledger-kind-mark" aria-hidden="true">−</span>지출 전체</button>
+            <div id="catChips" role="group" aria-labelledby="ledgerCategoryLabel">
+                <section class="ledger-category-block income" aria-labelledby="ledgerIncomeLabel">
+                    <h4 id="ledgerIncomeLabel">＋ 수입 항목</h4>
+                    <div class="chip-group ledger-category-grid" id="incomeCatChips" role="group" aria-labelledby="ledgerIncomeLabel"></div>
+                </section>
+                <section class="ledger-category-block expense" aria-labelledby="ledgerExpenseLabel">
+                    <h4 id="ledgerExpenseLabel">− 지출 항목</h4>
+                    <div class="chip-group ledger-category-grid" id="expenseCatChips" role="group" aria-labelledby="ledgerExpenseLabel"></div>
+                </section>
+                <section class="ledger-category-block shared" id="sharedCategoryBlock" aria-labelledby="ledgerSharedLabel" hidden>
+                    <h4 id="ledgerSharedLabel">± 공통 항목</h4>
+                    <div class="chip-group ledger-category-grid" id="sharedCatChips" role="group" aria-labelledby="ledgerSharedLabel"></div>
+                </section>
             </div>
             <span class="filter-label" id="ledgerReceiptLabel">영수증 상태</span>
             <div class="chip-group" id="receiptStatusChips" role="group" aria-labelledby="ledgerReceiptLabel">
@@ -3846,6 +3859,7 @@ window.addTrans = async () => {
 
         const cCon = document.getElementById('catChips');
         cCon.querySelectorAll('[data-generated-category]').forEach(button=>button.remove());
+        document.getElementById('sharedCategoryBlock').hidden=true;
         [...new Set([...CATS.income, ...CATS.expense])].forEach(c => {
             const btn=document.createElement('button');btn.type='button';btn.className='filter-chip';
             const kind=CATS.income.includes(c)?(CATS.expense.includes(c)?'both':'income'):'expense';
@@ -3855,7 +3869,10 @@ window.addTrans = async () => {
             mark.setAttribute('aria-hidden','true');
             mark.textContent=kind==='income'?'+':kind==='expense'?'−':'±';
             btn.append(mark,document.createTextNode(c));
-            btn.onclick = () => toggleCat(btn, c); cCon.appendChild(btn);
+            btn.onclick = () => toggleCat(btn, c);
+            const target=kind==='income'?'incomeCatChips':kind==='expense'?'expenseCatChips':'sharedCatChips';
+            if(kind==='both')document.getElementById('sharedCategoryBlock').hidden=false;
+            document.getElementById(target).appendChild(btn);
         });
     }
 
@@ -3920,25 +3937,25 @@ window.addTrans = async () => {
         renderLedger();
     };
     window.toggleCat = (btn, val) => {
-        if(val==='all') { window.selectedCats.clear(); window.selectedCats.add('all'); document.querySelectorAll('#catChips .filter-chip').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+        if(val==='all') { window.selectedCats.clear(); window.selectedCats.add('all'); document.querySelectorAll('#ledgerCategoryQuick [data-category],#catChips [data-category]').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
         else if(val==='income_all') {
-            CATS.income.forEach(c => window.selectedCats.add(c)); window.selectedCats.delete('all');
-            document.querySelector('#catChips .filter-chip').classList.remove('active');
+            window.selectedCats = new Set(CATS.income);
+            document.querySelector('#ledgerCategoryQuick [data-category="all"]').classList.remove('active');
             updateCatChipVisuals();
         } else if(val==='expense_all') {
-            CATS.expense.forEach(c => window.selectedCats.add(c)); window.selectedCats.delete('all');
-            document.querySelector('#catChips .filter-chip').classList.remove('active');
+            window.selectedCats = new Set(CATS.expense);
+            document.querySelector('#ledgerCategoryQuick [data-category="all"]').classList.remove('active');
             updateCatChipVisuals();
         } else {
-            if(window.selectedCats.has('all')) { window.selectedCats.delete('all'); document.querySelector('#catChips .filter-chip').classList.remove('active'); }
+            if(window.selectedCats.has('all')) { window.selectedCats.delete('all'); document.querySelector('#ledgerCategoryQuick [data-category="all"]').classList.remove('active'); }
             if(window.selectedCats.has(val)) window.selectedCats.delete(val); else window.selectedCats.add(val);
-            if(window.selectedCats.size===0) { window.selectedCats.add('all'); document.querySelector('#catChips .filter-chip').classList.add('active'); }
+            if(window.selectedCats.size===0) { window.selectedCats.add('all'); document.querySelector('#ledgerCategoryQuick [data-category="all"]').classList.add('active'); }
             updateCatChipVisuals();
         } window.curLedgerPage=1; renderLedger();
     }
 
     function updateCatChipVisuals() {
-        document.querySelectorAll('#catChips .filter-chip').forEach(b => {
+        document.querySelectorAll('#ledgerCategoryQuick [data-category],#catChips [data-category]').forEach(b => {
             if(b.classList.contains('group-btn') || b.dataset.category === 'all') return;
             if(window.selectedCats.has(b.dataset.category)) b.classList.add('active'); else b.classList.remove('active');
         });
@@ -4165,7 +4182,7 @@ window.renderLedger = () => {
         const query=document.getElementById('ledgerFilterQuery');
         if(query){query.hidden=!searchRaw;put('ledgerFilterQuery','검색: '+searchEl.value.trim());}
         put('ledgerFilterCount','장부 '+visible.length+'건');
-        document.querySelectorAll('#catChips [data-category],#receiptStatusChips [data-receipt]').forEach(button=>{
+        document.querySelectorAll('#ledgerCategoryQuick [data-category],#catChips [data-category],#receiptStatusChips [data-receipt]').forEach(button=>{
             const key=button.dataset.category;
             const checked=key===undefined ? state===button.dataset.receipt :
                 key==='all' ? allCats : key==='income_all' ? incomeSet : key==='expense_all' ? expenseSet : window.selectedCats.has(key);
