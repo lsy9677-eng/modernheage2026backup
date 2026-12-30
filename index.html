@@ -818,7 +818,7 @@ th:first-child, td:first-child {
 
 </style>
     <meta name="theme-color" content="#172e52">
-    <link rel="stylesheet" href="./finance.css?v=20261217_vivid">
+    <link rel="stylesheet" href="./finance.css?v=20261230_goldlogo">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
     <link rel="stylesheet" href="./member-roster.css?v=20261230_compact">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
@@ -856,7 +856,7 @@ th:first-child, td:first-child {
     <header>
         <div class="header-top">
             <div class="club-title">
-                <span class="brand-mark" aria-hidden="true">M</span>
+                <img class="brand-mark brand-logo" src="./modern-gold-logo.png" width="52" height="52" alt="" aria-hidden="true">
                 <span class="brand-copy">모던테니스<small>회계 관리</small></span>
                 <span class="ver-tag">ONLINE</span>
             </div>
@@ -892,7 +892,7 @@ th:first-child, td:first-child {
                 <button type="button" class="btn-sub ledger-filter-shortcut" aria-controls="ledgerFilters" onclick="openLedgerFilters()">검색·필터 ↓</button>
                 <button class="btn-sub admin-only" style="background:#fff7e6; color:#a75b00; border:1px solid #ffd59a;" onclick="openMonthEndCheck()">✅ 월말점검</button>
                 <button class="btn-sub admin-only" style="background:#f4efff; color:#6c5ce7; border:1px solid #d8ccff;" onclick="openChangeHistory()">🕘 변경이력</button>
-                <button class="btn-sub" style="background:#fff; color:var(--primary); border:1px solid var(--primary);" onclick="goTab('report')">📊 결산및 감사보고</button>
+                <button class="btn-sub" style="background:#fff; color:var(--primary); border:1px solid var(--primary);" onclick="goTab('report')">📊 결산·감사보고</button>
             </div>
         </div>
         <div id="backupHealthBar" class="backup-health-bar owner-only warn" onclick="openRestorePointManager()" title="자동 복구점 상태를 확인합니다.">
@@ -980,10 +980,6 @@ th:first-child, td:first-child {
             <button type="button" class="btn-main" id="btnAdd" onclick="addTrans()">입력 완료</button>
             </section>
         </div>
-
-        <a class="committee-result-link" href="./committee-sign.html?view=results" aria-label="운영위원회 승인 기록 회원 공지">
-            <span>회원 공지 · 운영위원회 승인 기록</span><span aria-hidden="true">›</span>
-        </a>
 
         <section class="filter-container ledger-filters" id="ledgerFilters" aria-labelledby="ledgerFiltersTitle">
             <div class="ledger-filter-head">
