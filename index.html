@@ -879,9 +879,9 @@ th:first-child, td:first-child {
     <div id="dispBank" style="font-weight:bold; color:#191919; font-size:1.05rem; margin-top:2px;"></div>
 </div>
         <div class="stats-row">
-            <div class="stat-card"><span class="stat-label">수입</span><span class="stat-val" style="color:#74b9ff;" id="dispInc">—</span></div>
-            <div class="stat-card"><span class="stat-label">지출</span><span class="stat-val" style="color:var(--expense);" id="dispExp">—</span></div>
-            <div class="stat-card"><span class="stat-label" style="color:var(--accent);">찬조금</span><span class="stat-val" style="color:var(--accent);" id="dispDon">—</span></div>
+            <div class="stat-card"><span class="stat-label">누적 수입</span><span class="stat-val" style="color:#74b9ff;" id="dispInc">—</span></div>
+            <div class="stat-card"><span class="stat-label">누적 지출</span><span class="stat-val" style="color:var(--expense);" id="dispExp">—</span></div>
+            <div class="stat-card"><span class="stat-label" style="color:var(--accent);">누적 찬조금</span><span class="stat-val" style="color:var(--accent);" id="dispDon">—</span></div>
         </div>
     </header>
 
@@ -903,18 +903,6 @@ th:first-child, td:first-child {
             <div class="bh-open">복구점 ›</div>
         </div>
 
-        <div class="monthly-overview-wrap" id="monthlyOverviewWrap">
-            <div class="monthly-overview-head">
-                <div class="monthly-overview-title">이번 달 회계 요약</div>
-                <div class="monthly-overview-period" id="monthlyOverviewPeriod"></div>
-            </div>
-            <div class="monthly-overview-grid">
-                <div class="monthly-overview-card income"><span class="monthly-overview-label">수입</span><span class="monthly-overview-value" id="monthlyOverviewIncome">—</span></div>
-                <div class="monthly-overview-card expense"><span class="monthly-overview-label">지출</span><span class="monthly-overview-value" id="monthlyOverviewExpense">—</span></div>
-                <div class="monthly-overview-card donation"><span class="monthly-overview-label">찬조금</span><span class="monthly-overview-value" id="monthlyOverviewDonation">—</span></div>
-                <div class="monthly-overview-card receipt"><span class="monthly-overview-label">영수증 미등록</span><span class="monthly-overview-value" id="monthlyOverviewMissing">0건</span></div>
-            </div>
-        </div>
 <div class="card ledger-editor-only" id="ledgerEntryCard">
             <div class="ledger-entry-choices" role="group" aria-label="장부 입력 추가">
                 <button type="button" class="ledger-entry-choice income" id="ledgerIncomeEntry" aria-expanded="false" aria-controls="ledgerEntryForm" onclick="openLedgerEntry('income', {focus:true})">＋ 수입 입력</button>
@@ -1041,12 +1029,13 @@ th:first-child, td:first-child {
             </details>
         </section>
 
+        <h3 class="ledger-list-scope-title" id="ledgerListScope" aria-live="polite">장부 합계</h3>
+        <div class="ledger-summary-box" id="ledgerSummary"></div>
+
         <details class="lc-panel" id="ledgerCalendarPanel" open>
             <summary><span><strong>장부 달력</strong><small>수입 · 지출 · 일정</small></span><span class="lc-fold-label" aria-hidden="true"><span class="lc-close-label">접기 ▴</span><span class="lc-open-label">펼치기 ▾</span></span></summary>
             <section id="ledgerCalendar" aria-label="월별 장부와 일정"></section>
         </details>
-        <h3 class="ledger-list-scope-title" id="ledgerListScope" aria-live="polite">장부 합계</h3>
-        <div class="ledger-summary-box" id="ledgerSummary"></div>
         <div class="ledger-list-order" id="ledgerListOrder">
             <span>거래일 최신순</span>
             <label id="ledgerFutureOption" hidden>
@@ -1840,7 +1829,7 @@ th:first-child, td:first-child {
 
 <script type="module">
     import { saveMemberReportPng } from './member-report-export.mjs?v=20261223_dues';
-    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261217_schedule_edit';
+    import { ledgerMonth, renderLedgerCalendar, openLedgerDay, calendarBirthdays, koreaLedgerHoliday, ledgerPeriodLabel, ledgerTotals } from './ledger-calendar.mjs?v=20261230_single_summary';
     import { buildLedgerBalances, compareLedgerNewestFirst } from './ledger-balances.mjs?v=20261209';
     import { planReceiptLinks } from './receipt-match.mjs?v=20261216_chain';
     import { visibleRoster, applyMemberLifecycle, watchRosterYear } from './roster-policy.js?v=20261030_01';
@@ -2221,7 +2210,6 @@ window.onload = () => {
                 if(!sessionMatches(epoch, uid) || ledgerAllDataReady) return;
                 ledgerFirstAmounts = mergeLedgerTransactions(clubData, snap.val());
                 renderLedgerHeadline(ledgerFirstAmounts);
-                window.updateMonthlyOverviewCards?.();
                 document.getElementById('loadingOverlay').style.display = 'none';
             } catch {
                 // The existing full-load path handles denial or network errors as before.
@@ -2330,7 +2318,6 @@ window.onload = () => {
             ledgerFirstAmounts = null;
             renderLedgerHeadline(null);
             document.getElementById('dispTotalWithUnpaid').textContent = '';
-            window.updateMonthlyOverviewCards?.();
             myDuesDataUid = null;
             refreshMyDues();
             stops.forEach(stop => stop()); stops = [];
@@ -4187,8 +4174,6 @@ window.renderLedger = () => {
             button.setAttribute('aria-pressed',String(checked));
         });
     }
-
-    if(window.updateMonthlyOverviewCards) window.updateMonthlyOverviewCards();
 
     // 3. 요약 정보 계산 (수정 없음)
     const {income:sumInc,expense:sumExp}=ledgerTotals(filtered);
@@ -7396,36 +7381,6 @@ window.viewLinkedReceipt = async (transId, button=null) => {
 };
 
 
-
-// 2026-09-23 13단계: 이번 달 회계 요약 카드
-window.updateMonthlyOverviewCards = function(){
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth()+1).padStart(2,'0');
-    const ym = `${y}-${m}`;
-    const source = ledgerAllDataReady ? window.trans : ledgerFirstAmounts;
-    const rows = (source || []).filter(t => String(t.date || '').startsWith(ym));
-    let inc = 0, exp = 0, don = 0, missing = 0;
-    rows.forEach(t => {
-        const amt = Number(t.amt || 0);
-        if(t.type === 'income') {
-            inc += amt;
-            if(String(t.cat || '').trim() === '찬조금') don += amt;
-        } else if(t.type === 'expense') {
-            exp += amt;
-            if (ledgerAllDataReady && receiptsReady && t.receiptOmitted !== true) {
-                try { if(!window.getReceiptForTransaction || !window.getReceiptForTransaction(t.id)) missing++; } catch(e) { missing++; }
-            }
-        }
-    });
-    const setText = (id, text) => { const el=document.getElementById(id); if(el) el.textContent=text; };
-    setText('monthlyOverviewPeriod', `${y}년 ${Number(m)}월`);
-    const format = value => source===null?'—':formatStandard(value);
-    setText('monthlyOverviewIncome', format(inc));
-    setText('monthlyOverviewExpense', format(exp));
-    setText('monthlyOverviewDonation', format(don));
-    setText('monthlyOverviewMissing', ledgerAllDataReady && receiptsReady ? `${missing}건` : '—');
-};
 
 // 2026-09-23 12단계: 미등록 영수증 연속 등록
 window.batchReceiptQueue = [];

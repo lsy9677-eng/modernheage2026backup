@@ -119,16 +119,6 @@ export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,
         todayBtn.title='선택할 달에 이번 달이 포함되어 있지 않습니다.';
     }
     nav.append(prev,heading,next,todayBtn);
-    const totals=ledgerTotals(rows);
-    const monthSummary=node('section','',{class:'lc-month-summary','aria-label':m+'월 달력 합계'});
-    monthSummary.append(node('strong','달력 · '+m+'월 합계'));
-    const metrics=node('div','',{class:'lc-month-metrics'});
-    for(const [label,amount,cls] of [['+ 수입',totals.income,'lc-income'],['− 지출',totals.expense,'lc-expense'],['합계',totals.net,'']]){
-        const cell=node('div','',{class:cls});
-        cell.append(node('span',label),node('b',integer.format(amount)+'원'));
-        metrics.append(cell);
-    }
-    monthSummary.append(metrics);
     const legend=node('div','',{class:'lc-legend'});
     legend.append(node('span','+ 수입　− 지출　◆ 일정', {class:'lc-guide'}));
     if(onBirthdays){
@@ -180,7 +170,7 @@ export function renderLedgerCalendar(root,{month,rows,schedules,birthdays,today,
         if(d.count&&!d.income&&!d.expense)b.append(node('span',d.count+'건',{class:'lc-empty-amount','aria-hidden':'true'}));
         grid.append(b);
     }
-    root.replaceChildren(nav,monthSummary,legend,grid);
+    root.replaceChildren(nav,legend,grid);
     if(focused)Array.from(root.querySelectorAll('[data-cal-key]')).find(el=>el.dataset.calKey===focused)?.focus({preventScroll:true});
 }
 
