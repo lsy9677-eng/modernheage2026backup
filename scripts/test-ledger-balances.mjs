@@ -51,10 +51,11 @@ test('ledger renders income on the left, expenses in the middle and balance last
     const context={
         window:{trans:[a,b],selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1},
         document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        formatKoreaISODate:()=>"2026-12-17",escapeHtmlText:x=>String(x||""),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
+        formatKoreaISODate:()=>"2026-12-17",escapeHtmlText:x=>String(x||""),receiptsReady:true,ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
         getReceiptForTransaction:id=>id===2?{id:3}:null,formatStandard:x=>x.toLocaleString('ko-KR')+'원'
     };
-    vm.runInNewContext(code+'\nwindow.renderLedger()',context);
+    const auditPolicy=html.slice(html.indexOf('const AUDITED_THROUGH ='),html.indexOf('const isAuditedDate =')).trim()+'\n'+html.match(/^const isAuditedDate =[^\r\n]+/m)[0];
+    vm.runInNewContext(auditPolicy+'\n'+code+'\nwindow.renderLedger()',context);
     assert.deepEqual(types,['expense','income']);
     const out=el.ledgerList.innerHTML;
     const [expense,income]=out.split('<div class="ledger-amount-grid">').slice(1);
@@ -62,7 +63,7 @@ test('ledger renders income on the left, expenses in the middle and balance last
         assert.match(rendered,/>수입<\/span>[\s\S]*?>지출<\/span>[\s\S]*?>거래 후 잔액<\/span>/);
     assert.match(expense,/value empty">—[\s\S]*?value expense">−20,000원[\s\S]*?value balance">60,000원/);
     assert.match(income,/value income">\+80,000원[\s\S]*?value empty">—[\s\S]*?value balance">80,000원/);
-    assert.match(expense,/viewLinkedReceipt\(2\)/);
+    assert.match(expense,/viewLinkedReceipt\(2,this\)/);
     assert.match(html,/\.ledger-amount-value\.income\s*\{\s*color:var\(--income\)/);
     assert.match(html,/\.ledger-amount-value\.expense\s*\{\s*color:var\(--expense\)/);
 });
@@ -81,10 +82,11 @@ test('all months shows recent trade dates first, and explicitly includes future 
     const el=Object.fromEntries(ids.map(id=>[id,{innerHTML:'',value:'',appendChild(node){this.innerHTML+=node.innerHTML;}}]));
     const window={trans,selectedMonths:new Set(['all']),selectedCats:new Set(['all']),curLedgerPage:1};
     const context={window,document:{getElementById:id=>el[id],createElement:()=>({style:{},dataset:{}})},
-        escapeHtmlText:x=>String(x||''),ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
+        escapeHtmlText:x=>String(x||''),receiptsReady:true,ITEMS_PER_PAGE:20,buildLedgerBalances,compareLedgerNewestFirst,ledgerTotals,
         formatKoreaISODate:()=> '2026-12-17',getReceiptForTransaction:()=>null,formatStandard:x=> x+'원'};
     context.renderLedger=()=>window.renderLedger();
-    vm.runInNewContext(code+'\nwindow.renderLedger()',context);
+    const auditPolicy=html.slice(html.indexOf('const AUDITED_THROUGH ='),html.indexOf('const isAuditedDate =')).trim()+'\n'+html.match(/^const isAuditedDate =[^\r\n]+/m)[0];
+    vm.runInNewContext(auditPolicy+'\n'+code+'\nwindow.renderLedger()',context);
     const dates=()=>[...el.ledgerList.innerHTML.matchAll(/class="ti-date">(.*?)</g)].map(m=>m[1]);
     assert.deepEqual(dates(),['2026-12-17','2026-12-17','2026-01-16']);
     assert.match(el.ledgerList.innerHTML,/같은 날 이후 등록[\s\S]+오늘[\s\S]+최근 수정된 과거/);

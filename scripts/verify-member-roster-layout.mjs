@@ -25,7 +25,7 @@ try {
         const withdrawalKindLabel=k=> k==='expelled'?'제명':'일반 탈회';
         const escapeHtmlText=x=>String(x ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
         const syncWithdrawalYears=()=>{},archivedWithdrawalYear=()=>null,updateChipCounts=()=>{};
-        const formatShort=x=>x>=10000?Math.floor(x/10000)+'만':x.toLocaleString();
+        const getKoreaParts=()=>({year:2026,month:12,day:30}); const formatShort=x=>x>=10000?Math.floor(x/10000)+'만':x.toLocaleString();
         window.isAdmin=true;
         window.memFilters={onlyRole:false,statuses:new Set(['all'])};
         window.selectedRoleGroups=new Set();

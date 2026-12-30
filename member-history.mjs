@@ -15,7 +15,7 @@ export function withdrawalHistory(member) {
     }));
     if (member?.status==='탈회' && !entries.length) {
         const date=memberDate(member.withdrawalDate);
-        const year=/^(19|20|21)\d{2}$/.test(String(member.withdrawnYear||'')) ? Number(member.withdrawnYear) : 0;
+        const year=date ? Number(date.slice(0,4)) : /^(19|20|21)\d{2}$/.test(String(member.withdrawnYear||'')) ? Number(member.withdrawnYear) : 2026;
         entries.push({date,year,kind:'',reason:''});
     }
     return entries;

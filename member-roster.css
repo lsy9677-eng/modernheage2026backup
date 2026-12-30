@@ -61,15 +61,15 @@
 .mem-contact-actions[hidden] { display:none; }
 .mem-contact-actions a { min-height:44px; display:grid; place-items:center; border:1px solid #9cafcd; border-radius:10px; color:#173c79; background:#eef4ff; font-weight:800; text-decoration:none; padding:6px; }
 
-:is(#myDuesBody,#memberReadCard) .mem-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px; }
-:is(#myDuesBody,#memberReadCard) .mem-month { display:grid; justify-items:center; min-width:0; font-size:.65rem; line-height:1.25; font-variant-numeric:tabular-nums; color:#364962; }
-:is(#myDuesBody,#memberReadCard) .mem-month b { display:grid; place-items:center; width:100%; box-sizing:border-box; min-height:1.25em; border:1px solid #a8b5c6; border-radius:3px; font-size:1.06em; line-height:1.12; background:#fff; }
-:is(#myDuesBody,#memberReadCard) .mem-month--paid b { background:#233653; color:#fff; border-color:#233653; }
-:is(#myDuesBody,#memberReadCard) .mem-month--unpaid b { border-color:#882338; color:#882338; }
-:is(#myDuesBody,#memberReadCard) .mem-month--pause b, :is(#myDuesBody,#memberReadCard) .mem-month--pausedPaid b { background:repeating-linear-gradient(135deg,#fff 0 3px,#dbe1eb 3px 5px); border-color:#65748a; color:#233653; }
-:is(#myDuesBody,#memberReadCard) .mem-month--outside b, :is(#myDuesBody,#memberReadCard) .mem-month--exempt b { background:#eef2f6; border-color:transparent; }
-:is(#myDuesBody,#memberReadCard) .mem-month--future b, :is(#myDuesBody,#memberReadCard) .mem-month--unknown b { border-style:dashed; }
-:is(#myDuesBody,#memberReadCard) .mem-pay-note { display:block; margin-top:.2rem; color:#4c5c75; font-size:.68rem; white-space:normal; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-months { display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); gap:2px; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month { display:grid; justify-items:center; min-width:0; font-size:.65rem; line-height:1.25; font-variant-numeric:tabular-nums; color:#364962; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month b { display:grid; place-items:center; width:100%; box-sizing:border-box; min-height:1.25em; border:1px solid #a8b5c6; border-radius:3px; font-size:1.06em; line-height:1.12; background:#fff; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--paid b { background:#233653; color:#fff; border-color:#233653; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--unpaid b { border-color:#882338; color:#882338; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--pause b, :is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--pausedPaid b { background:repeating-linear-gradient(135deg,#fff 0 3px,#dbe1eb 3px 5px); border-color:#65748a; color:#233653; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--outside b, :is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--exempt b { background:#eef2f6; border-color:transparent; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--future b, :is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--unknown b { border-style:dashed; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-pay-note { display:block; margin-top:.2rem; color:#4c5c75; font-size:.68rem; white-space:normal; }
 
 .mem-pause-editor { margin:0 0 12px; padding:9px; min-width:0; border:1px solid #cbd5e4; border-radius:9px; }
 .mem-pause-editor[hidden] { display:none; }
@@ -95,7 +95,7 @@
 .my-dues-dialog form { margin-top:.8rem; }
 
 .dues-exemption-badge { display:inline-block; flex:none; padding:.15em .4em; border-radius:5px; background:#e5f4ed; color:#145a40; font-size:.75rem; font-weight:800; white-space:nowrap; }
-:is(#myDuesBody,#memberReadCard) .mem-month--waived b { background:#e5f4ed; color:#145a40; border-color:#9ac0b0; }
+:is(#myDuesBody,#memberReadCard,#withdrawalArchiveBody) .mem-month--waived b { background:#e5f4ed; color:#145a40; border-color:#9ac0b0; }
 #duesExemptionEditor select { width:100%; max-width:12em; display:block; padding:.34em .48em; }
 #duesExemptionEditor button { margin-bottom:.45em; }
 
@@ -113,3 +113,7 @@
 #memTable tbody tr.mem-payment-pending { background:#fff4d6; box-shadow:inset 4px 0 #c58a16; }
 #memTable tbody tr.mem-payment-pending .mem-last-paid { color:#684100; font-weight:850; }
 .mem-badge--payment-pending { color:#684100; background:#ffe6a7; border-color:#c58a16; }
+
+.mem-archive-badge { white-space:normal; overflow-wrap:anywhere; max-width:100%; box-sizing:border-box; }
+#withdrawalArchiveBody { overflow-wrap:anywhere; }
+#withdrawalArchiveBody > p { margin:.5rem 0; line-height:1.5; }

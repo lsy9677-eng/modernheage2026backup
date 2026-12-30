@@ -820,7 +820,7 @@ th:first-child, td:first-child {
     <meta name="theme-color" content="#172e52">
     <link rel="stylesheet" href="./finance.css?v=20261217_vivid">
     <link rel="stylesheet" href="./ui-polish.css?v=20261216_ledger2">
-    <link rel="stylesheet" href="./member-roster.css?v=20261223_dues">
+    <link rel="stylesheet" href="./member-roster.css?v=20261230_withdrawal">
     <link rel="stylesheet" href="./ledger-receipts.css?v=20261216_receipts2">
     <link rel="stylesheet" href="./ledger-calendar.css?v=20261217_schedule_edit">
     <link rel="stylesheet" href="./ledger-filters.css?v=20261217_vivid">
@@ -1249,7 +1249,7 @@ th:first-child, td:first-child {
                 <h2 id="memberReportDialogTitle">회원 명부 내보내기</h2>
                 <div class="member-report-tools">
                     <button type="button" class="member-report-primary" id="memberReportPng" onclick="saveMemberReportImage()">고화질 이미지</button>
-                    <button type="button" onclick="exportTableToExcel('memReportTable', '회원명부')">엑셀</button>
+                    <button type="button" onclick="exportTableToExcel('memReportTable', document.getElementById('memberReportTitle').textContent.includes('탈회 명부') ? document.getElementById('memberReportTitle').textContent : '회원명부')">엑셀</button>
                     <button type="button" onclick="window.print()">인쇄 · PDF</button>
                     <button type="button" onclick="closeMemberReport()">닫기</button>
                 </div>
@@ -1305,6 +1305,7 @@ th:first-child, td:first-child {
     <label id="memberWithdrawalReview" class="member-withdrawal-review admin-only" for="memberWithdrawalYear">탈회 연도별 확인
         <select id="memberWithdrawalYear" onchange="renderMembers()"><option value="">기본 명부</option></select>
     </label>
+    <p id="withdrawalArchiveNote" class="member-summary-note" role="status" hidden></p>
     <div class="chip-group" id="statusChips" style="flex-wrap:nowrap; overflow-x:auto; padding-bottom:5px;">
         </div>
 </div>
@@ -1466,6 +1467,12 @@ th:first-child, td:first-child {
         <h2 id="myDuesTitle">내 회비 납부 현황</h2>
         <div id="myDuesBody"></div>
         <form method="dialog"><button class="btn-main" type="submit">확인</button></form>
+    </dialog>
+    <dialog id="withdrawalArchiveDialog" class="my-dues-dialog" aria-labelledby="withdrawalArchiveTitle">
+        <h2 id="withdrawalArchiveTitle">탈회 이력</h2>
+        <div id="withdrawalArchiveBody"></div>
+        <button id="withdrawalCurrentMember" type="button" class="btn-sub">현재 회원 정보 관리</button>
+        <form method="dialog"><button class="btn-main" type="submit">닫기</button></form>
     </dialog>
     <div class="modal-wrap" id="memModal">
         <div class="modal">
@@ -1839,7 +1846,8 @@ th:first-child, td:first-child {
     import { auditReportInput, hashAuditReport, selectAuditApproval, auditSignaturePoint, auditChangeYears, hasStoredAuditApproval } from './audit-report.js?v=20261218_edit_guard';
     import { toPublicAccountMembers } from './member-privacy.js?v=20261217_lifecycle';
     import { memberYearMonths, memberYearFullyPaid, memberPaymentNeedsAttention, monthLabels, monthKey, normalizePausePeriods } from './member-months.mjs?v=20261223_dues';
-    import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261217_private_history";
+    import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261230_withdrawal";
+    import { archiveYears, withdrawalsInYear, archiveRoster, collectArchiveMetrics, duesYearOf, archiveHistoryNeedsReview } from "./member-withdrawal-archive.mjs?v=20261230_withdrawal";
     import { memberDate, exactPausePeriods, validateDatedPauses, memberLifecycleLines, withdrawalYear } from './member-lifecycle.mjs?v=20261217_lifecycle';
     import { isDuesYear, isDuesMemberId, hasDuesExemption, duesExemptionKind } from './dues-exemption.mjs?v=20261217_exemption';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
@@ -1905,6 +1913,7 @@ function watchAccountMembers(enabled) {
     stopAccountMembersWatch = null;
     accountMembersPrivate = null;
     window.accountMembersLoaded = false;
+    clearWithdrawalView();
     if(!enabled) { window.applyClubMembers?.(); return; }
     stopAccountMembersWatch = onValue(ref(db, `${CLUB_ROOT}/members_acc`), snapshot => {
         accountMembersPrivate = snapshot.val() || [];
@@ -2333,6 +2342,7 @@ window.onload = () => {
             duesExemptions = {}; duesExemptionsReady = false; duesExemptionsSettled = false;
             window.settings = {}; window.auditState = {}; window.auditDataReady = false;
             window.accountMembersLoaded = false;
+            clearWithdrawalView();
             clubErrorShown = false;
             if (!uid) {
                 window.closeAuditReport?.();
@@ -4269,8 +4279,9 @@ window.renderLedger = () => {
     // --- 회원 명부 ---
     function syncPaymentsFromLedger() {
         window.members.forEach(m => { m.paid = Array(12).fill(false); });
+        const year = getKoreaParts().year;
         window.trans.forEach(t => {
-            if (t.type !== 'income') return;
+            if (duesYearOf(t)!==year) return;
             const member = resolveMemberFromTrans(t);
             if (!member) return;
             const indexes = extractPaidMonthIndexes(t);
@@ -4903,13 +4914,13 @@ function checkRoleMatch(memberRole, groupKey) {
     // setCategories는 위에서 이미 처리됨
 
     // 현재 화면에서 조회 중인 명부 조건 그대로 가져오기
-    const archivedWithdrawalYear = () => window.isAdmin && /^(19|20|21)\d{2}$/.test(document.getElementById('memberWithdrawalYear').value)
+    const archivedWithdrawalYear = () => window.isAdmin && window.accountMembersLoaded && /^(19|20|21)\d{2}$/.test(document.getElementById('memberWithdrawalYear').value)
         ? Number(document.getElementById('memberWithdrawalYear').value) : null;
     function syncWithdrawalYears() {
         const field=document.getElementById('memberWithdrawalYear');
-        if (!window.isAdmin) { field.value=''; return; }
+        if (!window.isAdmin || !window.accountMembersLoaded) { clearWithdrawalView(); return; }
         const value=field.value;
-        const years=[...new Set(window.members.filter(m=>m.status==='탈회').map(m=>withdrawalYear(m)))].sort((a,b)=>b-a);
+        const years=archiveYears(window.members);
         if ([...field.options].slice(1).map(o=>o.value).join(',')!==years.join(',')) {
             field.replaceChildren(new Option('기본 명부',''),...years.map(year=>new Option(year+'년 탈회',String(year))));
             if (years.includes(Number(value))) field.value=value;
@@ -4918,7 +4929,7 @@ function checkRoleMatch(memberRole, groupKey) {
     window.getFilteredMembersForDisplay = () => {
         const key = document.getElementById('searchMem').value;
         const year=archivedWithdrawalYear();
-        if (year) return window.members.filter(m=>m.status==='탈회' && withdrawalYear(m)===year && (!key || m.name.includes(key)));
+        if (year) return archiveRoster(window.members,year,key);
         let list = visibleRoster(window.members);
 
         if(key) list = list.filter(m => m.name.includes(key));
@@ -4955,20 +4966,24 @@ function checkRoleMatch(memberRole, groupKey) {
         for (const t of window.trans || []) {
             if (t.type !== 'income' || !['월회비','가입비','찬조금'].includes(t.cat)) continue;
             const txKey = JSON.stringify([t.memberId || '',t.desc || '']);
-            if (personal && !String(t.date || '').startsWith(calendar.year+'-')) continue;
+            const inLedgerYear=String(t.date || '').startsWith(calendar.year+'-');
+            const inDuesYear=duesYearOf(t)===calendar.year;
+            if (!inLedgerYear && !inDuesYear) continue;
             if (!resolved.has(txKey)) resolved.set(txKey,personal ? resolvePersonalDuesMember(t,members) : resolveMemberFromTrans(t));
             const matched = resolved.get(txKey);
             if (!matched) continue;
-            for (const i of extractPaidMonthIndexes(t)) paid.get(matched)[i] = true;
+            if(inDuesYear) for (const i of extractPaidMonthIndexes(t)) paid.get(matched)[i] = true;
             const matchedName = normalizeMemberName(matched.name);
             for (const m of members) {
                 if (m !== matched && (m.id != null && matched.id != null
                     ? String(m.id) !== String(matched.id)
                     : normalizeMemberName(m.name) !== matchedName)) continue;
                 const row = stats.get(m);
-                if (t.cat === '찬조금') row.donation += Number(t.amt || 0);
-                else row.dues += Number(t.amt || 0);
-                if (t.cat === '가입비' && !row.join) row.join = t;
+                if(inLedgerYear){
+                    if (t.cat === '찬조금') row.donation += Number(t.amt || 0);
+                    else row.dues += Number(t.amt || 0);
+                    if (t.cat === '가입비' && !row.join) row.join = t;
+                }
             }
         }
         for (const [m,row] of stats) {
@@ -4982,6 +4997,57 @@ function checkRoleMatch(memberRole, groupKey) {
         return stats;
     }
 
+    function archiveMetrics(year) {
+        return collectArchiveMetrics(window.members,window.trans,year,extractPaidMonthIndexes,getMemberMatchScore);
+    }
+    function archiveEventText(member,year) {
+        return withdrawalsInYear(member,year).map(entry=>withdrawalKindLabel(entry.kind)+' · '+(entry.date || '날짜 미등록')).join(' / ');
+    }
+    function clearWithdrawalView() {
+        const field=document.getElementById('memberWithdrawalYear');
+        field.value='';field.replaceChildren(new Option('기본 명부',''));
+        closeWithdrawalArchive();
+        if(document.getElementById('memberReportTitle').textContent.includes('탈회 명부')) {
+            if(!document.getElementById('memberReportPage').hidden) window.closeMemberReport?.();
+            document.getElementById('memReportBodyNew').replaceChildren();
+            document.getElementById('memReportTotals').replaceChildren();
+            document.getElementById('memReportDate').textContent='';
+            document.getElementById('memberReportTitle').textContent='모던 테니스 회원 명부';
+        }
+    }
+    function closeWithdrawalArchive() {
+        const dialog=document.getElementById('withdrawalArchiveDialog');
+        if(dialog.open) dialog.close();
+        document.getElementById('withdrawalArchiveBody').replaceChildren();
+        const button=document.getElementById('withdrawalCurrentMember');
+        button.onclick=null;button.hidden=true;
+        document.getElementById('withdrawalArchiveTitle').textContent='탈회 이력';
+    }
+    document.getElementById('withdrawalArchiveDialog').addEventListener('close',()=>{
+        if(!document.getElementById('withdrawalArchiveDialog').open) closeWithdrawalArchive();
+    });
+    function openWithdrawalArchive(memberId,year) {
+        if(!window.isAdmin || !window.accountMembersLoaded || archivedWithdrawalYear()!==year) return;
+        const rows=archiveRoster(window.members,year).filter(m=>String(m.id)===String(memberId));
+        if(rows.length!==1 || !memberId) { alert('회원 고유번호가 확인되지 않아 상세 이력을 열 수 없습니다. 관리자 명부에서 원본을 확인해 주세요.'); return; }
+        const member=rows[0], row=archiveMetrics(year).get(member);
+        const dialog=document.getElementById('withdrawalArchiveDialog');
+        document.getElementById('withdrawalArchiveTitle').textContent=year+'년 '+member.name+' 탈회 이력';
+        const history=withdrawalsInYear(member,year).map(e=>'<p><b>'+escapeHtmlText(withdrawalKindLabel(e.kind))+' · '+escapeHtmlText(e.date || '날짜 미등록')+'</b><br>'+escapeHtmlText(e.reason || '사유 미기록')+'</p>').join('');
+        const months=row.paid.map((paid,i)=>'<span class="mem-month '+(paid?'mem-month--paid':'mem-month--unknown')+'" title="'+(i+1)+'월 '+(paid?'납부 기록 있음':'납부 기록 없음')+'"><span>'+(i+1)+'</span><b>'+(paid?'✓':'–')+'</b></span>').join('');
+        const transactions=row.transactions.map(t=>'<p>'+escapeHtmlText(t.date)+' · '+escapeHtmlText(t.cat)+' · '+escapeHtmlText(formatStandard(t.amt))+'<br>'+escapeHtmlText(t.desc || '')+(t.countedInLedger?'':' · 다른 연도 실제 입금, 이 연도 회비 귀속')+'</p>').join('');
+        document.getElementById('withdrawalArchiveBody').innerHTML='<p class="member-summary-meta">현재 상태: '+escapeHtmlText(member.status || '미기록')+' · 열람 전용</p>'+history+
+            '<dl class="member-summary-totals"><div><dt>납부 (가입비 포함)</dt><dd>'+formatStandard(row.dues)+'</dd></div><div><dt>찬조</dt><dd>'+formatStandard(row.donation)+'</dd></div></dl>'+
+            '<h3 class="member-summary-subtitle">'+year+'년 귀속 기준 월별 납부 기록</h3><div class="mem-months">'+months+'</div><p class="member-summary-note">✓ 납부 기록 있음 · – 납부 기록 없음. 당시 확정 자료가 없어 미납액을 추정하지 않습니다.</p>'+
+            '<h3 class="member-summary-subtitle">'+year+'년 장부 내역</h3>'+ (transactions || '<p>연결된 내역이 없습니다.</p>')+
+            (row.ambiguous ? '<p class="member-summary-note">연결 또는 귀속연도가 불확실한 장부는 해당 집계에서 제외했습니다.</p>' : '')+
+            (archiveHistoryNeedsReview(member)?'<p class="member-summary-note">현재 탈회 정보와 과거 이력이 다릅니다. 원본을 확인해 주세요.</p>':'')+
+            '<p class="member-summary-note">날짜 미등록 기존 탈회 자료는 기존 명부의 2026년 분류 정책을 따릅니다.</p>';
+        const button=document.getElementById('withdrawalCurrentMember');
+        button.hidden=false;
+        button.onclick=()=>{if(window.isAdmin && window.accountMembersLoaded){closeWithdrawalArchive();openModal(String(member.id),member.name,{edit:true});}};
+        if(!dialog.open) dialog.showModal();
+    }
     function sortMemberView(list, metrics) {
         const {key,order} = window.sortState;
         const factor = order === 'asc' ? 1 : -1;
@@ -5111,9 +5177,12 @@ function checkRoleMatch(memberRole, groupKey) {
     },true);
 
     window.renderMembers = () => {
-        const metrics = buildMemberViewMetrics();
         syncWithdrawalYears();
         const archive=archivedWithdrawalYear();
+        const metrics = archive ? archiveMetrics(archive) : buildMemberViewMetrics();
+        const note=document.getElementById('withdrawalArchiveNote');
+        note.hidden=false;
+        note.textContent=archive ? archive+'년 탈회 기록 · 금액은 거래일, 월별 회비는 귀속연도 기준 · 미납액 미집계'+(metrics.unmatchedCount?' · 전체 장부 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : getKoreaParts().year+'년 장부 거래일 기준 · 월별 회비는 귀속연도 기준';
         updateChipCounts();
         syncMemberSortControls();
         const tb = document.getElementById('memBody');
@@ -5136,13 +5205,13 @@ function checkRoleMatch(memberRole, groupKey) {
                     <span class="m-idx">${idx+1}</span>
                     <div class="mem-name-line">
                         <button type="button" class="m-name" data-member-id="${memberId}" data-member-name="${name}" title="${name}" aria-label="${name} 개인 현황">${name}</button>
-                        ${m.role ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
-                        ${memberStatusBadge(m)}${duesPaymentBadge(row,m)}${row.paymentPending ? '<span class="mem-badge mem-badge--payment-pending">! 납부 필요</span>' : ''}
+                        ${m.role && !archive ? `<span class="m-role">${escapeHtmlText(m.role)}</span>` : ''}
+                        ${archive ? '<span class="mem-badge mem-badge--withdrawn mem-archive-badge">× '+escapeHtmlText(archiveEventText(m,archive))+'</span>'+(row.ambiguous||archiveHistoryNeedsReview(m)?'<span class="mem-badge mem-badge--payment-pending">! 확인 필요</span>':'') : memberStatusBadge(m)+duesPaymentBadge(row,m)}${row.paymentPending ? '<span class="mem-badge mem-badge--payment-pending">! 납부 필요</span>' : ''}
                     </div>
                 </div>
                 </td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
-                ${cell('미납',row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
+                ${cell('미납',archive ? '미집계' : row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
                 ${cell('최종 납부',row.lastPaid>=0 ? (row.paymentPending?'! ':'')+(row.lastPaid+1)+'월' : '—','mem-last-paid')}
             </tr>`;
@@ -5150,14 +5219,14 @@ function checkRoleMatch(memberRole, groupKey) {
         if (!list.length) tb.innerHTML = '<tr class="mem-empty"><td colspan="5">조건에 맞는 회원이 없습니다.</td></tr>';
         tf.innerHTML = `<tr><td class="mem-total-label">총 ${list.length}명 합계</td>
             ${cell('납부',formatShort(sumDues),'money-cell mem-dues')}
-            ${cell('미납',formatShort(sumUnpaid),'money-cell mem-unpaid')}
+            ${cell('미납',archive ? '미집계' : formatShort(sumUnpaid),'money-cell mem-unpaid')}
             ${cell('찬조',formatShort(sumDon),'money-cell mem-donation')}
             <td class="mem-desktop-only"></td></tr>`;
         checkBulkBtnVisibility();
     };
     document.getElementById('memBody').addEventListener('click',e=>{
         const name = e.target.closest('button[data-member-name]');
-        if (name) openModal(name.dataset.memberId,name.dataset.memberName);
+        if (name) { const year=archivedWithdrawalYear(); if(year) openWithdrawalArchive(name.dataset.memberId,year); else openModal(name.dataset.memberId,name.dataset.memberName); }
     });
     document.getElementById('memBody').addEventListener('change',e=>{
         if (e.target.matches('.mem-chk')) checkBulkBtnVisibility();
@@ -5168,24 +5237,27 @@ function checkRoleMatch(memberRole, groupKey) {
     window.openMemberReport = () => {
         const viewer = document.getElementById('memberReportPage');
         memberReportOpener = document.activeElement;
-        const metrics = buildMemberViewMetrics();
+        syncWithdrawalYears();
+        const archive=archivedWithdrawalYear();
+        const metrics = archive ? archiveMetrics(archive) : buildMemberViewMetrics();
         const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
+        document.getElementById('memberReportTitle').textContent=archive ? '모던 테니스 '+archive+'년 탈회 명부' : '모던 테니스 회원 명부';
         const today = formatKoreaISODate();
-        document.getElementById('memReportDate').textContent = `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명${list.some(m=>metrics.get(m).paymentPending) ? ' · ! 납부 필요: 이번 달 회비 납부 기록 없음' : ''}`;
+        document.getElementById('memReportDate').textContent = archive ? archive+'년 장부 거래일 기준 · '+list.length+'명 · 미납액 미집계'+(metrics.unmatchedCount?' · 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명${list.some(m=>metrics.get(m).paymentPending) ? ' · ! 납부 필요: 이번 달 회비 납부 기록 없음' : ''}`;
         const money = (amount, emphasis = '') => `<td class="report-money${emphasis}">${formatStandard(amount)}</td>`;
         let sumDues = 0, sumUnpaid = 0, sumDon = 0;
         const rows = list.map((m, i) => {
             const sums = metrics.get(m), unpaid = sums.unpaid.amount;
             sumDues += sums.dues; sumUnpaid += unpaid; sumDon += sums.donation;
-            const detail = memberLifecycleLines(m,today).map(line=>`<span class="report-detail">${escapeHtmlText(line)}</span>`).join('');
+            const detail = (archive ? [...withdrawalsInYear(m,archive).map(e=>e.date || '날짜 미등록'),...(sums.ambiguous||archiveHistoryNeedsReview(m)?['! 확인 필요']:[])] : memberLifecycleLines(m,today)).map(line=>`<span class="report-detail">${escapeHtmlText(line)}</span>`).join('');
             return `<tr${sums.paymentPending ? ' class="report-payment-pending"' : ''}><td>${i+1}</td><td class="report-person report-name">${escapeHtmlText(m.name)}</td>
-                <td class="report-person">${escapeHtmlText(m.role || '—')}${sums.waived ? '<span class="report-detail">회비 면제</span>' : ''}</td>
-                <td class="report-person">${escapeHtmlText(m.status)}${detail}</td>
-                ${money(sums.dues)}${money(unpaid,unpaid>0?' report-overdue':'')}${money(sums.donation)}
+                <td class="report-person">${escapeHtmlText(archive ? '—' : m.role || '—')}${sums.waived ? '<span class="report-detail">회비 면제</span>' : ''}</td>
+                <td class="report-person">${escapeHtmlText(archive ? "탈회" : m.status)}${detail}</td>
+                ${money(sums.dues)}${archive?'<td>미집계</td>':money(unpaid,unpaid>0?' report-overdue':'')}${money(sums.donation)}
                 <td${sums.paymentPending ? ' class="report-payment-flag-cell"' : ''}>${sums.lastPaid === -1 ? '—' : (sums.paymentPending?'! ':'')+(sums.lastPaid+1)+'월'}${sums.paymentPending?'\n<span class="report-payment-flag">납부 필요</span>':''}</td></tr>`;
         }).join('');
         document.getElementById('memReportBodyNew').innerHTML = rows || '<tr><td colspan="8">조건에 맞는 회원이 없습니다.</td></tr>';
-        document.getElementById('memReportTotals').innerHTML = `<tr><th scope="row" colspan="4">표시 회원 합계 (${list.length}명)</th>${money(sumDues)}${money(sumUnpaid,sumUnpaid>0?' report-overdue':'')}${money(sumDon)}<td></td></tr>`;
+        document.getElementById('memReportTotals').innerHTML = `<tr><th scope="row" colspan="4">표시 회원 합계 (${list.length}명)</th>${money(sumDues)}${archive?'<td>미집계</td>':money(sumUnpaid,sumUnpaid>0?' report-overdue':'')}${money(sumDon)}<td></td></tr>`;
         viewer.hidden = false;
         viewer.parentElement.classList.add('member-report-root');
         document.body.classList.add('member-report-open');
@@ -5215,7 +5287,7 @@ function checkRoleMatch(memberRole, groupKey) {
                 table:document.getElementById('memReportTable'),
                 title:document.getElementById('memberReportTitle').textContent,
                 subtitle:document.getElementById('memReportDate').textContent,
-                filename:`회원명부_${formatKoreaFileDate()}.png`
+                filename:`${document.getElementById('memberReportTitle').textContent.includes('탈회 명부') ? document.getElementById('memberReportTitle').textContent : '회원명부'}_${formatKoreaFileDate()}.png`
             });
             status.textContent = 'PNG 다운로드를 시작했습니다.';
         } catch (error) {
@@ -5237,7 +5309,7 @@ function checkRoleMatch(memberRole, groupKey) {
         if(checked > 0) { btn.style.display = 'block'; btn.innerText = `📩 선택 문자발송 (${checked}명)`; } else btn.style.display = 'none';
     }
     window.sendBulkSMS = () => {
-        if (!window.isAdmin) return;
+        if (!window.isAdmin || archivedWithdrawalYear()) return;
         const checked = document.querySelectorAll('.mem-chk:checked');
         if(checked.length === 0) return;
         let phones = []; checked.forEach(chk => { const p = chk.value.replace(/-/g, '').trim(); if(p) phones.push(p); });
@@ -5250,8 +5322,9 @@ function checkRoleMatch(memberRole, groupKey) {
             : (window.members || []).find(m => String(m.id) === String(memberRef)) || (window.members || []).find(m => m.name === memberRef);
 
         let dues = 0, donation = 0;
+        const year = getKoreaParts().year;
         window.trans.forEach(t => {
-            if (t.type !== 'income') return;
+            if (t.type !== 'income' || !String(t.date || '').startsWith(year+'-')) return;
             if (!member) return;
             if (!transMatchesMember(t, member)) return;
             if (t.cat === '월회비' || t.cat === '가입비') dues += Number(t.amt || 0);

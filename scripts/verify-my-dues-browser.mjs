@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import * as monthApi from '../member-months.mjs';
 import * as exclusion from '../dues-exemption.mjs';
+import {duesYearOf} from '../member-withdrawal-archive.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const src=readFileSync('index.html','utf8');
 const historySource=readFileSync('member-history.mjs','utf8').split('\n').slice(1).join('\n').replaceAll('export ','');
@@ -65,6 +66,9 @@ try{
     const monthLabels=${JSON.stringify(monthApi.monthLabels)};
     const memberYearMonths=${monthApi.memberYearMonths};
     const memberYearFullyPaid=${monthApi.memberYearFullyPaid};
+    const memberPaymentNeedsAttention=${monthApi.memberPaymentNeedsAttention};
+    const validYear=value=>/^(19|20|21)\\d{2}$/.test(String(value))?Number(value):0;
+    const duesYearOf=${duesYearOf};
     window.closeAccountPopups=()=>document.getElementById('accountDialog').close();
  `+take('    function normalizeMemberName(', '    function fillTemplate(')+take('    function buildMemberViewMetrics(', '    function sortMemberView(')+take('    function memberPaymentMeter(', '    window.renderMembers =')+
      take('    window.getUnpaidInfo =', '    window.openFeeSettings')+take('    window.addMemberPauseRow =', '    // --- 회원 삭제')+
