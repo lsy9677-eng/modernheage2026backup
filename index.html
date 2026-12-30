@@ -1502,6 +1502,7 @@ th:first-child, td:first-child {
 
     <optgroup label="=== 현 집행부 ===">
         <option value="회장">회장</option>
+        <option value="수석부회장">수석부회장</option>
         <option value="부회장">부회장</option>
         <option value="총무">총무</option>
 <option value="(부)총무">(부)총무</option>        
@@ -2038,7 +2039,7 @@ const auth = getAuth(app);
     window.memFilters = { statuses: new Set(['all']), onlyRole: false };
    // [추가] 직책 그룹 정의 및 선택 상태 변수
 const ROLE_GROUPS_DEF = {
-    'executive': ['회장', '부회장', '총무', '(부)총무', '경기이사', '(부)경기이사', '시설이사', '여성이사', '홍보이사'],
+    'executive': ['회장', '수석부회장', '부회장', '총무', '(부)총무', '경기이사', '(부)경기이사', '시설이사', '여성이사', '홍보이사'],
     'advisor': ['고문', '전년회장', '전회장'],
     'auditor': ['감사']
 };
@@ -2102,7 +2103,7 @@ window.toggleExcludeInactive = (el) => {
         expense: ['식대', '간식', '비품', '볼구입', '코트비', '단체전 관련', '월례대회 관련', '창립기념대회', '기타지출']
     };
     
-    const ROLE_RANK = [ '회장', '부회장', '(부)회장', '총무', '(부)총무', '부총무', '경기이사', '(부)경기이사', '부경기이사', '시설이사', '여성이사', '대외홍보이사', '홍보이사', '고문', '전년회장', '(전년)회장', '(전년회장)', '전회장', '(전)회장', '(전회장)', '감사' ];
+    const ROLE_RANK = [ '회장', '수석부회장', '부회장', '(부)회장', '총무', '(부)총무', '부총무', '경기이사', '(부)경기이사', '부경기이사', '시설이사', '여성이사', '대외홍보이사', '홍보이사', '고문', '전년회장', '(전년)회장', '(전년회장)', '전회장', '(전)회장', '(전회장)', '감사' ];
     const STATUS_LIST = ['직책', '남성', '여성', '부부(남)', '부부(여)', '휴회', '탈회'];
     const BADGE_COLOR = { '남성': '#00b894', '여성': '#e84393', '부부(남)': '#0984e3', '부부(여)': '#fd79a8', '휴회': '#b2bec3', '탈회': '#636e72' };
     
@@ -4407,6 +4408,7 @@ function checkRoleMatch(memberRole, groupKey) {
 
    function getRoleRank(roleName) {
         if(!roleName) return 999;
+        if (roleName.replace(/\s/g, '') === '수석부회장') return ROLE_RANK.indexOf('수석부회장');
         let bestIndex = -1;
         ROLE_RANK.forEach((rankName, index) => { if (roleName.includes(rankName)) { if (index > bestIndex) bestIndex = index; } });
         return bestIndex === -1 ? 999 : bestIndex;

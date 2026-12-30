@@ -31,7 +31,7 @@ try {
         window.selectedRoleGroups=new Set();
         window.sortState={key:'name',order:'asc'};
         const members=[
-          {id:1,name:'가나다',status:'남성',role:'경기이사',phone:'01000000001',row:{dues:480000,unpaid:{amount:0},donation:10000000,lastPaid:11,fullPaid:true}},
+          {id:1,name:'가나다',status:'남성',role:'수석부회장',phone:'01000000001',row:{dues:480000,unpaid:{amount:0},donation:10000000,lastPaid:11,fullPaid:true}},
           {id:2,name:'라마바',status:'휴회',phone:'01000000002',row:{dues:180000,unpaid:{amount:0},donation:50000,lastPaid:5,fullPaid:false}},
           {id:3,name:'다라라',status:'탈회',history:[{kind:'ordinary',reason:'비공개 사유'}],row:{dues:280000,unpaid:{amount:0},donation:50000,lastPaid:6,fullPaid:false}},
           {id:4,name:'아주긴테스트이름길이확인',status:'탈회',history:[{kind:'expelled',reason:'비공개 제명사유'}],row:{dues:0,unpaid:{amount:0},donation:0,lastPaid:-1,fullPaid:false}},

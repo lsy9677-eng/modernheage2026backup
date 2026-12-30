@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {eligibleCommitteeMembers,standingMembersForMotion} from '../committee-standing.mjs';
+import {directoryCategory,recommendedAppRole} from '../account-directory.mjs';
+const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+test('Senior vice president can be selected, sorted between chair and vice president, and included in the executive filter',()=>{
+ const options=source.match(/<select id="editRole"[^>]*>([\s\S]*?)<\/select>/)[1];
+ assert.match(options,/<option value="회장">회장<\/option>\s*<option value="수석부회장">수석부회장<\/option>\s*<option value="부회장">부회장<\/option>/);
+ const rank=source.match(/const ROLE_RANK = \[[^\n]+\];/)[0];
+ const fn=source.match(/function getRoleRank\(roleName\) \{[\s\S]*?\r?\n    \}/)[0];
+ const getRank=Function(rank+'\n'+fn+'\nreturn getRoleRank;')();
+ assert.ok(getRank('회장')<getRank('수석부회장'));
+ assert.ok(getRank('수석부회장')<getRank('부회장'));
+ assert.equal(getRank('수석 부회장'),getRank('수석부회장'));
+ assert.ok(getRank('부회장')<getRank('총무'));
+ assert.ok(getRank('고문')>getRank('총무'));
+ const groups=source.match(/const ROLE_GROUPS_DEF = \{[\s\S]*?\r?\n\};/)[0];
+ const groupFn=source.match(/function checkRoleMatch\(memberRole, groupKey\) \{[\s\S]*?\r?\n\}/)[0];
+ const matches=Function(groups+'\n'+groupFn+'\nreturn checkRoleMatch;')();
+ assert.equal(matches('수석부회장','executive'),true);
+ assert.equal(matches('전년회장','executive'),false);
+});
+test('Senior vice president is an executive and only an explicitly designated member receives voting eligibility; no accounting grant',()=>{
+ const roster=[{id:1,name:'테스트',role:'수석부회장',status:'남성'}];
+ const eligible=eligibleCommitteeMembers(roster);
+ assert.deepEqual(eligible,[{memberId:'1',name:'테스트',role:'수석부회장'}]);
+ assert.deepEqual(standingMembersForMotion(eligible,new Set()),[]);
+ assert.deepEqual(standingMembersForMotion(eligible,new Set(['1'])),eligible);
+ const item={auto:true,state:'auto',rosterRole:'수석부회장'};
+ assert.equal(directoryCategory(item),'executive');
+ assert.equal(recommendedAppRole(item),'');
+});
