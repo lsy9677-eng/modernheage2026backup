@@ -1848,6 +1848,7 @@ th:first-child, td:first-child {
     import { privateReason, withdrawalKind, withdrawalKindLabel, withdrawalHistory, nextWithdrawalHistory, rosterIdentityMatches, redactRosterReasons } from "./member-history.mjs?v=20261230_withdrawal";
     import { archiveYears, withdrawalsInYear, archiveRoster, collectArchiveMetrics, duesYearOf, archiveHistoryNeedsReview } from "./member-withdrawal-archive.mjs?v=20261230_withdrawal";
     import { memberDate, exactPausePeriods, validateDatedPauses, memberLifecycleLines, withdrawalYear } from './member-lifecycle.mjs?v=20261217_lifecycle';
+    import { priorYearArrears, combineArrears } from "./dues-carryover.mjs?v=20270101_carry";
     import { isDuesYear, isDuesMemberId, hasDuesExemption, duesExemptionKind } from './dues-exemption.mjs?v=20261217_exemption';
     import { installCalendarReminders } from './calendar-reminders.js?v=20261030_02';
     import { parseKakaoBankDepositAlert, readBankAlertFromLocation } from './bank-alert.js?v=20261105_01';
@@ -3492,7 +3493,8 @@ window.saveAndExit = () => {
             return;
         }
 
-        const months = (cat === "월회비") ? (parseMonthsFromDesc(desc) || "회비") : "";
+        const creditYear=String(desc||'').match(/(?:^|[^0-9])((?:19|20|21)\d{2})\s*년/);
+        const months = (cat === "월회비") ? ((creditYear ? creditYear[1]+'년 ' : '')+(parseMonthsFromDesc(desc) || "회비")) : "";
         const vars = { NAME: member.name, MONTHS: months, AMOUNT: formatKrw(amt) };
 
         const body = (cat === "찬조금")
@@ -3505,6 +3507,7 @@ window.saveAndExit = () => {
 
 let selectedDuesMonths = new Set();
 let selectedDuesMemberName = '';
+let selectedDuesYear = 0;
 let selectedDuesMonthlyFee = 0;
 let showFutureDuesMonths = false;
 
@@ -3517,9 +3520,14 @@ function getSelectedDuesMonthText() {
 }
 
 function applySelectedDuesMonths() {
-    if (!selectedDuesMemberName || selectedDuesMonths.size === 0) return;
+    if (!selectedDuesMemberName) return;
+    if (!selectedDuesMonths.size) {
+        document.getElementById('tDesc').value=selectedDuesMemberName+' '+selectedDuesYear+'년 ';
+        document.getElementById('tAmt').value='';
+        return;
+    }
     const monthText = getSelectedDuesMonthText();
-    document.getElementById('tDesc').value = `${selectedDuesMemberName} ${monthText} 회비`;
+    document.getElementById('tDesc').value = `${selectedDuesMemberName} ${selectedDuesYear ? selectedDuesYear+'년 ' : ''}${monthText} 회비`;
     if (selectedDuesMonthlyFee > 0) {
         document.getElementById('tAmt').value = selectedDuesMonthlyFee * selectedDuesMonths.size;
     }
@@ -3528,6 +3536,7 @@ function applySelectedDuesMonths() {
 function resetSelectedDuesMonths() {
     selectedDuesMonths.clear();
     selectedDuesMemberName = '';
+    selectedDuesYear = 0;
     selectedDuesMonthlyFee = 0;
     showFutureDuesMonths = false;
     const area = document.getElementById('quickMonthArea');
@@ -3640,6 +3649,8 @@ function areLikelyDuplicateTrans(a, b) {
         if (!ma || !mb || ma !== mb) return false;
 
         if (catA === '월회비') {
+            const ay=duesYearOf(a),by=duesYearOf(b);
+            if(ay && by && ay!==by) return false;
             const am = duplicateDuesMonths(a.desc);
             const bm = duplicateDuesMonths(b.desc);
             if (am.size && bm.size) {
@@ -4775,10 +4786,11 @@ function checkRoleMatch(memberRole, groupKey) {
 
             if (!val.trim() || filtered.length === 0) { list.classList.remove('show'); return; }
 
+            const metrics=buildMemberViewMetrics();
             list.innerHTML = filtered.map((m) => {
                 const fee = currentFees[m.status] || 0;
                 const sums = getMemberSums(m);
-                const unpaidInfo = getUnpaidInfo(m);
+                const unpaidInfo = metrics.get(m).unpaid;
                 const paidMonths = (m.paid || []).filter(Boolean).length;
                 const unpaidMonthsText = unpaidInfo.months.length > 0 ? `미납: ${unpaidInfo.months.join(', ')}` : '미납 없음';
                 const hasPhone = !!normalizePhone(m.phone);
@@ -4830,6 +4842,7 @@ function checkRoleMatch(memberRole, groupKey) {
         // ✅ 월회비 금액 자동 입력
         selectedDuesMonths.clear();
         selectedDuesMemberName = name;
+        selectedDuesYear = getKoreaParts().year;
         selectedDuesMonthlyFee = fee > 0 ? fee : 0;
         if (fee > 0) document.getElementById('tAmt').value = fee;
         updateQuickMonthArea(name);
@@ -4864,19 +4877,42 @@ function checkRoleMatch(memberRole, groupKey) {
         const btnsDiv = document.getElementById('quickMonthBtns');
         if (cat !== '월회비' || !memberName) { resetSelectedDuesMonths(); return; }
 
-        const m = window.members.find(x => x.name === memberName);
-        if (!m) { resetSelectedDuesMonths(); return; }
+        const matches=window.members.filter(x=>x.name===memberName);
+        if(matches.length!==1) {
+            resetSelectedDuesMonths();
+            if(matches.length>1) document.getElementById('tAmt').value='';
+            return;
+        }
+        const m=matches[0];
 
-        if (selectedDuesMemberName !== memberName) selectedDuesMonths.clear();
+        const calendar=getKoreaParts();
+        if (selectedDuesMemberName !== memberName) {selectedDuesMonths.clear(); selectedDuesYear=calendar.year;}
         selectedDuesMemberName = memberName;
-        selectedDuesMonthlyFee = Number(currentFees[m.status] || 0);
+        const view=buildMemberViewMetrics().get(m);
+        const prior=view?.unpaid?.carryYears||[];
+        if (!selectedDuesYear || selectedDuesYear!==calendar.year && !prior.some(y=>y.year===selectedDuesYear)) {
+            selectedDuesYear=calendar.year;
+            selectedDuesMonths.clear();
+        }
+        const historical=prior.find(y=>y.year===selectedDuesYear);
+        selectedDuesMonthlyFee = historical?.rate ?? Number(currentFees[m.status] || 0);
 
-        const nowIdx = getKoreaParts().month - 1;
-        const lastIdx = showFutureDuesMonths ? 11 : nowIdx;
+        const nowIdx = calendar.month - 1;
+        const lastIdx = historical || showFutureDuesMonths ? 11 : nowIdx;
         btnsDiv.innerHTML = '';
+        if(prior.length) {
+            const select=document.createElement('select');
+            select.setAttribute('aria-label','회비 귀속연도');
+            select.style.flexBasis='100%';
+            select.append(new Option(calendar.year+'년 회비',String(calendar.year)),...prior.map(y=>new Option(y.year+'년 이월 미납 · '+formatStandard(y.amount),String(y.year))));
+            select.value=String(selectedDuesYear);
+            select.onchange=()=>{selectedDuesYear=Number(select.value);selectedDuesMonths.clear();document.getElementById('tDesc').value=memberName+' '+selectedDuesYear+'년 ';document.getElementById('tAmt').value='';updateQuickMonthArea(memberName);};
+            btnsDiv.appendChild(select);
+        }
         for (let i = 0; i <= lastIdx; i++) {
             const month = i + 1;
-            const paid = m.paid && m.paid[i];
+            if(historical && !historical.months.includes(month)) continue;
+            const paid = !historical && m.paid && m.paid[i];
             const selected = selectedDuesMonths.has(month);
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -4893,7 +4929,7 @@ function checkRoleMatch(memberRole, groupKey) {
             }
             btnsDiv.appendChild(btn);
         }
-        if (nowIdx < 11) {
+        if (!historical && nowIdx < 11) {
             const moreBtn = document.createElement('button');
             moreBtn.type = 'button';
             moreBtn.style.cssText = 'padding:6px 11px; border-radius:8px; border:1px dashed #6c5ce7; background:#f6f3ff; color:#6c5ce7; font-size:0.78rem; font-weight:700; cursor:pointer;';
@@ -4957,7 +4993,7 @@ function checkRoleMatch(memberRole, groupKey) {
     // each member and again inside the sort comparator.
     function buildMemberViewMetrics({personal = false} = {}) {
         const members = window.members || [];
-        const stats = new Map(members.map(m => [m, {dues:0,donation:0,join:null}]));
+        const stats = new Map(members.map(m => [m, {dues:0,donation:0,join:null,paidByYear:new Map(),ambiguousYears:new Set()}]));
         const resolved = new Map();
         const calendar = getKoreaParts();
         const today = new Date(calendar.year,calendar.month-1,calendar.day,12);
@@ -4967,7 +5003,30 @@ function checkRoleMatch(memberRole, groupKey) {
             if (t.type !== 'income' || !['월회비','가입비','찬조금'].includes(t.cat)) continue;
             const txKey = JSON.stringify([t.memberId || '',t.desc || '']);
             const inLedgerYear=String(t.date || '').startsWith(calendar.year+'-');
-            const inDuesYear=duesYearOf(t)===calendar.year;
+            const creditedYear=duesYearOf(t);
+            const inDuesYear=creditedYear===calendar.year;
+            if(t.cat==='가입비' || t.cat==='월회비') {
+                const explicit=String(t.memberId||'').trim();
+                const candidates=explicit ? members.filter(m=>String(m.id)===explicit) : members.filter(m=>getMemberMatchScore(t.desc,m)>=0);
+                if(explicit && candidates.length===0 && creditedYear>=2026 && creditedYear<calendar.year) {
+                    for(const candidate of members.filter(m=>getMemberMatchScore(t.desc,m)>=0)) stats.get(candidate).ambiguousYears.add(creditedYear);
+                }
+                if(candidates.length===1) {
+                    const historical=stats.get(candidates[0]);
+                    if(t.cat==='가입비' && memberDate(t.date) && (!historical.join || t.date<historical.join.date)) historical.join=t;
+                    if(creditedYear>=2026 && creditedYear<calendar.year) {
+                        const months=historical.paidByYear.get(creditedYear)||Array(12).fill(false);
+                        for(const i of extractPaidMonthIndexes(t)) months[i]=true;
+                        historical.paidByYear.set(creditedYear,months);
+                    } else if(t.cat==='월회비' && !creditedYear) {
+                        for(let y=2026;y<calendar.year;y++) historical.ambiguousYears.add(y);
+                    }
+                } else if(creditedYear>=2026 && creditedYear<calendar.year) {
+                    for(const candidate of candidates) stats.get(candidate).ambiguousYears.add(creditedYear);
+                } else if(t.cat==='월회비' && !creditedYear) {
+                    for(const candidate of candidates) for(let y=2026;y<calendar.year;y++) stats.get(candidate).ambiguousYears.add(y);
+                }
+            }
             if (!inLedgerYear && !inDuesYear) continue;
             if (!resolved.has(txKey)) resolved.set(txKey,personal ? resolvePersonalDuesMember(t,members) : resolveMemberFromTrans(t));
             const matched = resolved.get(txKey);
@@ -4988,10 +5047,11 @@ function checkRoleMatch(memberRole, groupKey) {
         }
         for (const [m,row] of stats) {
             row.member = personal ? {...m,paid:paid.get(m)} : m;
-            row.unpaid = getUnpaidInfo(row.member,{today, join:row.join});
+            const carry=priorYearArrears(row.member,{year:calendar.year,join:row.join,paidByYear:row.paidByYear,ambiguousYears:row.ambiguousYears,exemptions:duesExemptions,exemptionsReady:duesExemptionsReady,currentRates:currentFees});
+            row.unpaid = combineArrears(getUnpaidInfo(row.member,{today, join:row.join}),carry,calendar.year);
             row.lastPaid = getLastPaidIndex(row.member);
             row.waived = duesExemptionKind(row.member,calendar.year,duesExemptions);
-            row.fullPaid = memberYearFullyPaid(row.member,{year:calendar.year,joinTransaction:row.join,waived:!!row.waived});
+            row.fullPaid = row.unpaid.amount===0 && !row.unpaid.reviewYears.length && memberYearFullyPaid(row.member,{year:calendar.year,joinTransaction:row.join,waived:!!row.waived});
             row.paymentPending = memberPaymentNeedsAttention(row.member,{...calendar,joinTransaction:row.join,waived:!!row.waived,lastPaid:row.lastPaid,monthlyFee:currentFees[row.member.status]});
         }
         return stats;
@@ -5077,7 +5137,7 @@ function checkRoleMatch(memberRole, groupKey) {
     function memberPaymentMeter(member,row,calendar) {
         const months = memberYearMonths(member,{
             ...calendar,joinTransaction:row.join,waived:!!row.waived,
-            unpaidMonths:row.unpaid.amount > 0 ? row.unpaid.months : []
+            unpaidMonths:row.unpaid.currentMonths || row.unpaid.months
         });
         const segments = months.map(({num,state})=>{
             const [symbol,label] = monthLabels[state];
@@ -5125,7 +5185,7 @@ function checkRoleMatch(memberRole, groupKey) {
         return label ? `<span class="mem-badge${cls}">${inactive ? '<span aria-hidden="true">'+(member.status==='휴회'?'Ⅱ':'×')+'</span> ' : ''}${escapeHtmlText(label)}</span>` : '';
     }
     const duesPaymentBadge = (row,member) => EXCLUDED_STATUSES.includes(member.status) ? '' :
-        row.waived ? '<span class="mem-badge mem-badge--waived">회비 면제</span>' :
+        row.waived ? '<span class="mem-badge mem-badge--waived">'+(row.unpaid.carryAmount?'올해 회비 면제':'회비 면제')+'</span>' :
         row.fullPaid ? '<span class="mem-badge mem-badge--complete">✓ 완납</span>' : '';
     function memberReadSummary(member,row,calendar) {
         return `<p class="member-summary-meta">${escapeHtmlText(member.name)} · ${escapeHtmlText(member.role || '일반 회원')} · ${calendar.year}년</p>
@@ -5138,6 +5198,8 @@ function checkRoleMatch(memberRole, groupKey) {
                 <div><dt>최종 납부월</dt><dd>${row.lastPaid>=0 ? (row.lastPaid+1)+'월' : '기록 없음'}</dd></div>
             </dl>
             ${row.unpaid.amount>0 ? '<p class="member-summary-note">미납월: '+row.unpaid.months.join(', ')+'</p>' : ''}
+            ${row.unpaid.carryAmount ? `<p class="member-summary-note">이전 연도 이월 ${formatStandard(row.unpaid.carryAmount)} · 올해 미납 ${formatStandard(row.unpaid.currentAmount)}</p>` : ""}
+            ${row.unpaid.reviewYears?.length ? `<p class="member-summary-note">! ${row.unpaid.reviewYears.join(", ")}년 이월 확인 필요 (미확정 금액 미집계)</p>` : ""}
             <h3 class="member-summary-subtitle">월별 납부 · 1~12월</h3>
             ${memberPaymentMeter(row.member,row,calendar)}
             <p class="member-summary-note">✓ 납부 · ! 미납 · 면 회비 면제 · · 기한 전 · – 대상 아님 · ∕ 휴회 · ? 미기록</p>`;
@@ -5182,7 +5244,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const metrics = archive ? archiveMetrics(archive) : buildMemberViewMetrics();
         const note=document.getElementById('withdrawalArchiveNote');
         note.hidden=false;
-        note.textContent=archive ? archive+'년 탈회 기록 · 금액은 거래일, 월별 회비는 귀속연도 기준 · 미납액 미집계'+(metrics.unmatchedCount?' · 전체 장부 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : getKoreaParts().year+'년 장부 거래일 기준 · 월별 회비는 귀속연도 기준';
+        note.textContent=archive ? archive+'년 탈회 기록 · 금액은 거래일, 월별 회비는 귀속연도 기준 · 미납액 미집계'+(metrics.unmatchedCount?' · 전체 장부 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : getKoreaParts().year+'년 장부 거래일 기준 · 미납 ↳ 이전 연도 이월 포함';
         updateChipCounts();
         syncMemberSortControls();
         const tb = document.getElementById('memBody');
@@ -5211,7 +5273,7 @@ function checkRoleMatch(memberRole, groupKey) {
                 </div>
                 </td>
                 ${cell('납부',row.dues>0 ? formatShort(row.dues) : '—','money-cell mem-dues')}
-                ${cell('미납',archive ? '미집계' : row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—','money-cell mem-unpaid')}
+                ${cell('미납',archive ? '미집계' : (row.unpaid.amount>0 ? formatShort(row.unpaid.amount) : '—')+(row.unpaid.carryAmount ? ' <small title="이전 연도 이월 포함" aria-label="이월 포함">↳</small>' : '')+(row.unpaid.reviewYears?.length ? ' <small title="이월 확인 필요">!</small>' : ''),'money-cell mem-unpaid')}
                 ${cell('찬조',row.donation>0 ? formatShort(row.donation) : '—','money-cell mem-donation')}
                 ${cell('최종 납부',row.lastPaid>=0 ? (row.paymentPending?'! ':'')+(row.lastPaid+1)+'월' : '—','mem-last-paid')}
             </tr>`;
@@ -5243,7 +5305,7 @@ function checkRoleMatch(memberRole, groupKey) {
         const list = sortMemberView(getFilteredMembersForDisplay(),metrics);
         document.getElementById('memberReportTitle').textContent=archive ? '모던 테니스 '+archive+'년 탈회 명부' : '모던 테니스 회원 명부';
         const today = formatKoreaISODate();
-        document.getElementById('memReportDate').textContent = archive ? archive+'년 장부 거래일 기준 · '+list.length+'명 · 미납액 미집계'+(metrics.unmatchedCount?' · 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명${list.some(m=>metrics.get(m).paymentPending) ? ' · ! 납부 필요: 이번 달 회비 납부 기록 없음' : ''}`;
+        document.getElementById('memReportDate').textContent = archive ? archive+'년 장부 거래일 기준 · '+list.length+'명 · 미납액 미집계'+(metrics.unmatchedCount?' · 연결 미확인 '+metrics.unmatchedCount+'건 제외':'') : `기준일 ${formatKoreaDateText()} · 표시 회원 ${list.length}명 · 미납 이월 포함${list.some(m=>metrics.get(m).paymentPending) ? ' · ! 납부 필요: 이번 달 회비 납부 기록 없음' : ''}`;
         const money = (amount, emphasis = '') => `<td class="report-money${emphasis}">${formatStandard(amount)}</td>`;
         let sumDues = 0, sumUnpaid = 0, sumDon = 0;
         const rows = list.map((m, i) => {
@@ -5335,6 +5397,7 @@ function checkRoleMatch(memberRole, groupKey) {
 
     window.getUnpaidInfo = (m, snapshot) => {
         if (!m) return { amount:0, months:[] };
+        if (!snapshot) return buildMemberViewMetrics().get(m)?.unpaid || {amount:0,months:[]};
         if (EXCLUDED_STATUSES.includes(m.status)) return { amount:0, months:[] };
         const now = snapshot?.today || new Date();
         const currentYear = snapshot ? now.getFullYear() : getKoreaParts(now).year;
@@ -5369,8 +5432,6 @@ function checkRoleMatch(memberRole, groupKey) {
 
         if (Number.isNaN(startCheckMonth) || startCheckMonth < 0) startCheckMonth = 0;
         if (startCheckMonth > 11) startCheckMonth = 11;
-
-        if (!snapshot) syncPaymentsFromLedger();
 
         let count = 0;
         let months = [];
@@ -6619,8 +6680,10 @@ function initReportYears() {
     window.renderUnpaid = () => {
         const list = document.getElementById('unpaidList'); list.innerHTML = '';
         const totalDisplay = document.getElementById('totalUnpaidDisplay');
+        const metrics=buildMemberViewMetrics();
         let target = window.members.filter(m => !EXCLUDED_STATUSES.includes(m.status));
-        let data = target.map(m => { return { member: m, info: getUnpaidInfo(m) }; }).filter(i => i.info.amount > 0);
+        let data = target.map(m => { return { member: m, info: metrics.get(m).unpaid }; }).filter(i => i.info.amount > 0);
+        const reviews=visibleRoster(window.members).filter(m=>metrics.get(m).unpaid.reviewYears.length);
         
         data.sort((a,b) => {
             if(window.unpaidSort === 'amount') return b.info.amount - a.info.amount;
@@ -6628,7 +6691,7 @@ function initReportYears() {
         });
 
         let total = data.reduce((s, i) => s + i.info.amount, 0);
-        totalDisplay.innerHTML = `<div style="background:#e74c3c; color:white; padding:12px; border-radius:12px; text-align:center; box-shadow:0 4px 10px rgba(231, 76, 60, 0.3);">💰 총 미납액: <b>${formatStandard(total)}</b></div>`;
+        totalDisplay.innerHTML = `<div style="background:#e74c3c; color:white; padding:12px; border-radius:12px; text-align:center; box-shadow:0 4px 10px rgba(231, 76, 60, 0.3);">💰 총 미납액(이월 포함): <b>${formatStandard(total)}</b></div>${reviews.length ? `<p class="member-summary-note">! 이월 확인 필요 ${reviews.length}명 · 미확정 이전 연도 금액은 합계에서 제외</p>` : ""}`;
        data.forEach(item => {
         const m = item.member; 
         const div = document.createElement('div'); 
@@ -6644,14 +6707,21 @@ function initReportYears() {
                     <span class="u-name">${m.name}</span>
                     <span class="u-badge" style="background:${BADGE_COLOR[m.status]}">${m.status}</span>
                 </div>
-                <div class="u-months">${item.info.months.join(', ')} 미납</div>
+                <div class="u-months">${item.info.months.join(', ')} 미납</div>${item.info.carryAmount ? `<div class="u-months">이월 ${formatStandard(item.info.carryAmount)} · 올해 ${formatStandard(item.info.currentAmount)}</div>` : ""}
             </div>
             <div style="text-align:right;">
                 <span class="u-amt">${formatStandard(item.info.amount)}</span>
-                ${m.phone ? `<div class="u-sms-btn" onclick="location.href='sms:${m.phone}?body=${encodedMsg}'">📩</div>` : ''}
+                ${m.phone && !item.info.reviewYears.length ? `<div class="u-sms-btn" onclick="location.href='sms:${m.phone}?body=${encodedMsg}'">📩</div>` : ''}
             </div>`;
         list.appendChild(div);
     });
+        for(const m of reviews) {
+            const info=metrics.get(m).unpaid;
+            const div=document.createElement('div');
+            div.className='unpaid-card';
+            div.innerHTML='<div class="u-info"><div class="u-top"><span class="u-name">'+escapeHtmlText(m.name)+'</span></div><div class="u-months">! '+info.reviewYears.join(', ')+'년 이월 확인 필요 · 미확정액 미집계</div></div>';
+            list.appendChild(div);
+        }
 }
 
 
@@ -7861,8 +7931,12 @@ window.uploadReceipt = async () => {
         
         // 미납 포함 자산 계산
         let totalUnpaid = 0;
-        window.members.forEach(m => { totalUnpaid += getUnpaidInfo(m).amount; });
-        document.getElementById('dispTotalWithUnpaid').innerText = `(미납포함: ${formatStandard(currentAsset + totalUnpaid)})`;
+        let unresolved=0;
+        for (const row of buildMemberViewMetrics().values()) {
+            totalUnpaid += row.unpaid.amount;
+            if(row.unpaid.reviewYears?.length) unresolved++;
+        }
+        document.getElementById('dispTotalWithUnpaid').innerText = `(미납포함: ${formatStandard(currentAsset + totalUnpaid)})${unresolved?' · 이월 확인 필요 '+unresolved+'명':''}`;
    renderBankInfo(); 
     }
     

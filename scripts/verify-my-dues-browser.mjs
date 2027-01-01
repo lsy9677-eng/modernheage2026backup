@@ -7,6 +7,7 @@ import {duesYearOf} from '../member-withdrawal-archive.mjs';
 const {chromium}=createRequire(import.meta.url)(process.env.MODERN_TEST_PLAYWRIGHT || 'playwright');
 const src=readFileSync('index.html','utf8');
 const historySource=readFileSync('member-history.mjs','utf8').split('\n').slice(1).join('\n').replaceAll('export ','');
+const carrySource=readFileSync('dues-carryover.mjs','utf8').split('\n').filter(line=>!line.startsWith('import ')).join('\n').replaceAll('export ','');
 const lifecycleSource=readFileSync('member-lifecycle.mjs','utf8').replaceAll('export function ','function ');
 function take(a,b) {
  const i=src.indexOf(a),j=src.indexOf(b,i+a.length);
@@ -68,7 +69,7 @@ try{
     const memberYearFullyPaid=${monthApi.memberYearFullyPaid};
     const memberPaymentNeedsAttention=${monthApi.memberPaymentNeedsAttention};
     const validYear=value=>/^(19|20|21)\\d{2}$/.test(String(value))?Number(value):0;
-    const duesYearOf=${duesYearOf};
+    const duesYearOf=${duesYearOf};\n    ${carrySource}
     window.closeAccountPopups=()=>document.getElementById('accountDialog').close();
  `+take('    function normalizeMemberName(', '    function fillTemplate(')+take('    function buildMemberViewMetrics(', '    function sortMemberView(')+take('    function memberPaymentMeter(', '    window.renderMembers =')+
      take('    window.getUnpaidInfo =', '    window.openFeeSettings')+take('    window.addMemberPauseRow =', '    // --- 회원 삭제')+

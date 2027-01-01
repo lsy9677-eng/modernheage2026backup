@@ -20,7 +20,7 @@ function setup(){
  PUBLIC_CLUB_KEYS:['trans','transItems','deletedTrans','events','settings','auditState','membersPublic'],
  receiptsNeeded:null,receiptReadVersion:0,receiptViewerPhotos:[],renderReceipts:noop,clearWithdrawalView:noop,
  accountMembersPrivate:null, myDuesDataUid:null, duesExemptions:{},duesExemptionsReady:false,duesExemptionsSettled:false,
- currentFees:{},formatKoreaISODate:()=> '2026-12-21',createFilterChips:noop,createMemberStatusChips:noop,initReportYears:noop,initSignaturePad:noop,refreshMyDues:noop,refreshDuesExemptionEditor:noop,setCategories:noop,renderBankInfo:noop,getUnpaidInfo:()=>({amount:30}),
+ currentFees:{},formatKoreaISODate:()=> '2026-12-21',createFilterChips:noop,createMemberStatusChips:noop,initReportYears:noop,initSignaturePad:noop,refreshMyDues:noop,refreshDuesExemptionEditor:noop,setCategories:noop,renderBankInfo:noop,getUnpaidInfo:()=>({amount:30}),buildMemberViewMetrics:()=>new Map(c.members.map(m=>[m,{unpaid:{amount:30}}])),
  getReceiptForTransaction:id=>c.receipts.find(r=>r.transactionId===id),
  Date:class extends Date{constructor(...args){super(...(args.length?args:['2026-12-21T05:00:00Z']))}},
  formatStandard:x=>x+'원',

@@ -16,20 +16,21 @@ try {
     const url=new URL(route.request().url());
     if(url.origin!=='https://fixture.invalid')return route.abort();
     if(url.pathname==='/')return route.fulfill({status:200,contentType:'text/html',body:html});
-    if(!/^\/(member-withdrawal-archive|member-history|member-lifecycle|roster-policy)\.(mjs|js)$/.test(url.pathname))return route.abort();
+    if(!/^\/(member-withdrawal-archive|member-history|member-lifecycle|roster-policy|dues-carryover|dues-exemption|member-months)\.(mjs|js)$/.test(url.pathname))return route.abort();
     return route.fulfill({status:200,contentType:'text/javascript',body:readFileSync(url.pathname.slice(1),'utf8')});
  });
  await page.goto('https://fixture.invalid/');
  const prefix=`
  import {archiveYears,withdrawalsInYear,archiveRoster,collectArchiveMetrics,duesYearOf,archiveHistoryNeedsReview} from './member-withdrawal-archive.mjs';
  import {withdrawalHistory,withdrawalKindLabel} from './member-history.mjs';
- import {memberLifecycleLines} from './member-lifecycle.mjs';
+ import {memberLifecycleLines,memberDate} from './member-lifecycle.mjs';
+ import {priorYearArrears,combineArrears} from './dues-carryover.mjs';
  import {visibleRoster as visible} from './roster-policy.js';
  const visibleRoster=rows=>visible(rows,2027);
  const formatKoreaDateText=()=> '2027년 1월 1일',formatKoreaISODate=()=> '2027-01-01',getKoreaParts=()=>({year:2027,month:1,day:1});
  const escapeHtmlText=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
  const formatStandard=x=>Number(x).toLocaleString('ko-KR')+'원',formatShort=x=>Number(x).toLocaleString('ko-KR');
- const EXCLUDED_STATUSES=['휴회','탈회'],currentFees={'남성':40000},duesExemptions={};
+ const EXCLUDED_STATUSES=['휴회','탈회'],currentFees={'남성':40000},duesExemptions={},duesExemptionsReady=true;
  const getUnpaidInfo=()=>({amount:0,months:[]}),getLastPaidIndex=m=>m.paid.lastIndexOf(true),duesExemptionKind=()=>'',memberYearFullyPaid=()=>false,memberPaymentNeedsAttention=()=>false;
  const syncMemberSortControls=()=>{},updateChipCounts=()=>{},checkBulkBtnVisibility=()=>{},getRoleRank=()=>0;
  window.accountMembersLoaded=true;window.isAdmin=true;
